@@ -18,7 +18,7 @@ services:
     #command: npm i
 
   backend:
-    image: ghcr.io/profiidev/images/rust-musl-watch:main@sha256:b40f893446b80ba8d5c5ac9c80031b92b4355a21b388fd3b2c30fc1830ecb03e
+    image: ghcr.io/profiidev/images/rust-musl-watch:main@sha256:81c7e21d8def81cbc02fefad297c9d7d661af4d8663b6669b8836f7f5ae5468a
     user: '${HOST_UID:-0}:${HOST_GID:-0}'
     volumes:
       - ./.cargo:/app/.cargo
@@ -35,7 +35,7 @@ services:
         condition: service_healthy
 
   postgres:
-    image: postgres:18@sha256:3a4264520e121176619f54ff867d12774bc81e95e7b84db58d63bccdb6144b81
+    image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
     volumes:
       - ./postgres:/var/lib/postgresql
