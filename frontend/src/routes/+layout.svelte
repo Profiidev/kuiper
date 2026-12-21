@@ -106,7 +106,7 @@
 {:else}
   <Sidebar
     {user}
-    app_name="my-app"
+    app_name="Kuiper"
     avatar={user ? `${avatarUrl}/${user.uuid}` : undefined}
     {version}
     {items}
