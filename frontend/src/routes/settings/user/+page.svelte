@@ -156,9 +156,9 @@
           text={`${generalSettings?.site_url}api/auth/oidc/callback`}
           variant="outline"
         >
-          <span class="truncate"
-            >{`${generalSettings?.site_url}api/auth/oidc/callback`}</span
-          >
+          <span class="truncate">
+            {`${generalSettings?.site_url}api/auth/oidc/callback`}
+          </span>
         </CopyButton>
       </div>
       <Separator orientation="vertical" class="hidden lg:block" />
@@ -208,8 +208,8 @@
         {:else}
           <Save />
         {/if}
-        {isError ? 'Retry' : 'Save Changes'}</Button
-      >
+        {isError ? 'Retry' : 'Save Changes'}
+      </Button>
     </div>
   {/snippet}
 </BaseForm>
