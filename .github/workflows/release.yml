@@ -24,7 +24,7 @@ jobs:
 
     strategy:
       matrix:
-        item: [{ df_path: ./, image: "my-app" }]
+        item: [{ df_path: ./, image: "kuiper" }]
         platform: ["linux/amd64", "linux/arm64"]
         include:
           - platform: linux/amd64
@@ -108,7 +108,7 @@ jobs:
     strategy:
       matrix:
         item: [
-          { image: "my-app" },
+          { image: "kuiper" },
         ]
     if: github.event_name != 'pull_request'
     steps:
@@ -169,7 +169,7 @@ jobs:
           event-type: bump-chart
           repository: profiidev/helm-charts
           token: ${{ steps.app-token.outputs.token }}
-          client-payload: '{"chart_name": "my-app", "chart_version": "${{ github.ref_name }}" }'
+          client-payload: '{"chart_name": "kuiper", "chart_version": "${{ github.ref_name }}" }'
 
   cleanup:
     name: Cleanup
@@ -187,7 +187,7 @@ jobs:
       fail-fast: false
       matrix:
         package:
-          - ${{ github.event.repository.name }}/my-app
+          - ${{ github.event.repository.name }}/kuiper
 
     steps:
       - uses: dataaxiom/ghcr-cleanup-action@d52806a0dc70b430571a37da1fde39733ffd640f # v1
