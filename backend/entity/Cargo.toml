@@ -1,0 +1,12 @@
+[package]
+name = "entity"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+sea-orm = "2.0.4"
+serde = { version = "1.0.229", features = ["derive"] }
+
+[lib]
+name = "entity"
+path = "src/lib.rs"

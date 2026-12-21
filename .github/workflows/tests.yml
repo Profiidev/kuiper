@@ -1,0 +1,134 @@
+name: Tests
+on:
+  pull_request:
+
+jobs:
+  backend_test:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+          components: clippy,rustfmt
+
+      - name: Cache cargo and rust files
+        id: rust_cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          cache-on-failure: true
+          shared-key: "backend_test_cache"
+
+      - uses: taiki-e/install-action@fe3acb53a98b62c772db35de75ce0e4595e7ca8c # v2.90.8
+        with:
+          tool: cargo-nextest
+      - name: "Backend Test"
+        run: cd backend && cargo nextest run --all-features --nff
+
+      - name: Upload Test Result File
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-results-backend
+          path: ${{ github.workspace }}/target/nextest/default/junit-backend.xml
+          retention-days: 5
+
+  frontend_unit:
+    name: Frontend Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: bahmutov/npm-install@20216767ca67f0f7b4d095dc5859c5700a6581cb # v1.12.1
+      - name: Generate svelte data
+        run: |
+          echo "BACKEND_URL=http://localhost:8000" > frontend/.env
+          cd frontend && npm run sync && cd ..
+
+      - name: Run tests
+        run: cd frontend && npm run test:unit -- --reporter junit --reporter default --outputFile test-results-frontend-unit.xml
+
+      - name: Upload Test Result File
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-results-frontend-unit
+          path: ${{ github.workspace }}/frontend/test-results-frontend-unit.xml
+          retention-days: 5
+
+  frontend_e2e_find_files:
+    name: Find E2E Test Files
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.find_files.outputs.FILES }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Find E2E Test Files
+        id: find_files
+        run: |
+          FILES=$(find frontend/src/tests/e2e -name '*.spec.ts' -exec basename {} \; | jq -R . | jq -s -c .)
+          echo "Found files: $FILES"
+          echo "FILES=$FILES" >> $GITHUB_OUTPUT
+
+  frontend_e2e:
+    name: Frontend E2E Tests
+    runs-on: ubuntu-latest
+    needs: frontend_e2e_find_files
+    strategy:
+      fail-fast: false
+      matrix:
+        file: ${{ fromJson(needs.frontend_e2e_find_files.outputs.files) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: bahmutov/npm-install@20216767ca67f0f7b4d095dc5859c5700a6581cb # v1.12.1
+      - name: Generate svelte data
+        run: |
+          echo "BACKEND_URL=http://localhost:8000" > frontend/.env
+          cd frontend && npm run sync && cd ..
+
+      - name: Install Playwright Browsers
+        run: cd frontend && npx playwright install --with-deps && cd ..
+
+      - name: Build Frontend
+        run: cd frontend && npm run build && cd ..
+
+      - name: Run tests
+        run: cd frontend && npm run test:e2e src/tests/e2e/${{ matrix.file }}
+
+      - name: Rename JUnit Report
+        run: |
+          mv ${{ github.workspace }}/frontend/test-results/frontend-e2e.xml ${{ github.workspace }}/frontend/test-results/frontend-e2e-${{ matrix.file }}.xml
+
+      - name: Upload Test Result File
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-results-frontend-e2e-${{ matrix.file }}
+          path: ${{ github.workspace }}/frontend/test-results/frontend-e2e-${{ matrix.file }}.xml
+          retention-days: 5
+
+      - name: Upload Test Report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: test-report-frontend-e2e-${{ matrix.file }}
+          path: ${{ github.workspace }}/frontend/playwright-report/
+          retention-days: 5
+
+  frontend_e2e_gather:
+    needs:
+      - frontend_e2e
+    name: Gather E2E Test Results
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Output build results
+        run: |
+          RESULT="${{ needs.frontend_e2e.result }}"
+          if [[ $RESULT == "success" || $RESULT == "skipped" ]]; then
+            echo "Build succeeded for all packages"
+            exit 0
+          else
+            echo "Build failed for one or more packages"
+            exit 1
+          fi

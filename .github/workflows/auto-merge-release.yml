@@ -1,0 +1,27 @@
+name: Auto Merge PR with Release Version
+
+on:
+  pull_request:
+    types:
+      - labeled
+
+jobs:
+  merge:
+    permissions:
+      id-token: write
+      contents: read
+    if: ${{ github.event.label.name == 'release-version' && github.event.pull_request.user.login == 'profidev-commit-bot[bot]' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: profiidev/gluon@d715c4a8bd804db764307ad041e73c1c60ec7382 # v0
+        id: app-token
+        with:
+          url: https://gluon.profidev.io
+          profile: pr-automation
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Enable auto-merge for PR
+        run: gh pr merge ${{ github.event.pull_request.number }} --auto --squash
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
