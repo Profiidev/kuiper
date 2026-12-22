@@ -6,6 +6,7 @@
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import { Button } from '@profidev/pleiades/components/ui/button';
   import * as Card from '@profidev/pleiades/components/ui/card';
+  import { Badge } from '@profidev/pleiades/components/ui/badge';
   import { ScrollArea } from '@profidev/pleiades/components/ui/scroll-area';
   import { tick } from 'svelte';
   import { arrayProxy } from 'sveltekit-superforms';
@@ -14,6 +15,8 @@
     DEFAULT,
     FIRST_PORT,
     INHERIT,
+    OFF,
+    dnsProxy,
     portOptions,
     providerOptions
   } from '../spec';
@@ -49,14 +52,18 @@
   key="ingress"
   label="Ingress provider"
   single
-  data={providerOptions(providers, 'IngressProvider', false)}
+  data={providerOptions(providers, 'IngressProvider')}
 />
 
-<div class="flex flex-col gap-3">
-  <span class="text-sm font-medium">Hosts</span>
+<!-- without an ingress provider no host is exposed -->
+<div class="flex flex-col gap-3" hidden={$form.ingress?.[0] === OFF}>
+  <div class="flex items-center gap-2">
+    <span class="text-sm font-medium">Hosts</span>
+    <Badge variant="secondary">{$hosts.length}</Badge>
+  </div>
   <!-- fixed height, so adding hosts or paths does not move the form -->
-  <ScrollArea class="h-80 rounded-md border" bind:viewportRef={list}>
-    <div class="flex flex-col gap-3 p-2 pr-4">
+  <ScrollArea class="h-86 rounded-3xl border" bind:viewportRef={list}>
+    <div class="flex flex-col gap-3 p-2">
       {#each $hosts as _, i (i)}
         <Card.Root class="gap-3 py-4" aria-label="Host {i + 1}">
           <Card.Content class="flex flex-col gap-3 px-4">
@@ -81,28 +88,40 @@
                 <Trash />
               </Button>
             </div>
-            <div class="grid gap-2 sm:grid-cols-3">
+            {@const proxy = dnsProxy(
+              providers,
+              ($hosts[i] as { dns: string[] }).dns[0] ?? ''
+            )}
+            <div
+              class={[
+                'grid gap-2',
+                proxy ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+              ]}
+            >
               <FormSelect
                 {...props}
                 key="hosts[{i}].cert"
                 label="Certificate"
                 single
-                data={providerOptions(providers, 'CertProvider', false)}
+                data={providerOptions(providers, 'CertProvider')}
               />
               <FormSelect
                 {...props}
                 key="hosts[{i}].dns"
                 label="DNS"
                 single
-                data={providerOptions(providers, 'DnsProvider', false)}
+                data={providerOptions(providers, 'DnsProvider')}
               />
-              <FormSelect
-                {...props}
-                key="hosts[{i}].proxied"
-                label="Proxy"
-                single
-                data={proxied}
-              />
+              <!-- only DNS providers with a proxy setting, e.g. Cloudflare -->
+              {#if proxy}
+                <FormSelect
+                  {...props}
+                  key="hosts[{i}].proxied"
+                  label="DNS proxy"
+                  single
+                  data={proxied}
+                />
+              {/if}
             </div>
             <RowList
               {...props}
@@ -111,6 +130,7 @@
               addLabel="Add path"
               columns="1fr 1fr"
               labelled
+              scroll="h-20"
               newRow={() => ({ path: '/', port: [FIRST_PORT] })}
             >
               {#snippet row(j)}
@@ -147,7 +167,8 @@
           cert: [DEFAULT],
           dns: [DEFAULT],
           host: '',
-          paths: [],
+          // a host almost always routes somewhere, so start with one path
+          paths: [{ path: '/', port: [FIRST_PORT] }],
           proxied: [INHERIT]
         }
       ];

@@ -130,3 +130,10 @@
     @apply font-sans;
   }
 }
+
+/* shortcut: Pleiades TagsInput is 36px high while Input is 32px, drop once Pleiades matches them */
+.min-h-\[36px\]:has(> input) {
+  min-height: 2rem;
+  padding-block: 0;
+  border-radius: var(--radius-lg);
+}

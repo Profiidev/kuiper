@@ -152,10 +152,17 @@ pub trait ProviderKind:
   fn variant(&self) -> &'static str;
   /// CRDs the variant creates objects of.
   fn required_crds(&self) -> Vec<&'static str>;
+  /// Apps may choose per host whether traffic is proxied, see [`crd::Host::proxied`].
+  fn proxy(&self) -> bool {
+    false
+  }
 }
 
 macro_rules! provider_kind {
   ($kind:ty, $spec:ty, |$s:ident| $crds:expr) => {
+    provider_kind!($kind, $spec, |$s| $crds, |_p| false);
+  };
+  ($kind:ty, $spec:ty, |$s:ident| $crds:expr, |$p:ident| $proxy:expr) => {
     impl ProviderKind for $kind {
       type Spec = $spec;
 
@@ -175,6 +182,11 @@ macro_rules! provider_kind {
         let $s = &self.spec;
         $crds
       }
+
+      fn proxy(&self) -> bool {
+        let $p = &self.spec;
+        $proxy
+      }
     }
   };
 }
@@ -187,7 +199,11 @@ provider_kind!(CertProvider, crd::CertProviderSpec, |s| {
     vec![]
   }
 });
-provider_kind!(DnsProvider, crd::DnsProviderSpec, |_s| vec![]);
+provider_kind!(DnsProvider, crd::DnsProviderSpec, |_s| vec![], |p| {
+  p.external_dns
+    .as_ref()
+    .is_some_and(|d| d.cloudflare_proxied.is_some())
+});
 provider_kind!(DatabaseProvider, crd::DatabaseProviderSpec, |_s| vec![
   "databases.kinda.rocks"
 ]);

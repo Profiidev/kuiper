@@ -150,6 +150,19 @@ fn optional<'a, S>(
   }
 }
 
+/// Provider of a host setting: `null` turns it off, a missing one picks the default.
+fn chosen<'a, S>(
+  category: &str,
+  providers: &'a [(String, S)],
+  choice: &Option<Option<String>>,
+  is_default: impl Fn(&S) -> bool,
+) -> PlanResult<Option<(&'a str, &'a S)>> {
+  match choice {
+    Some(None) => Ok(None),
+    _ => optional(category, providers, choice.as_ref().and_then(Option::as_deref), is_default),
+  }
+}
+
 /// Ingress, certificate and DNS of every host.
 fn hosts(
   app: &App,
@@ -158,13 +171,13 @@ fn hosts(
   plan: &mut Plan,
 ) -> PlanResult<()> {
   let spec = &app.spec;
-  if spec.hosts.is_empty() {
+  if spec.hosts.is_empty() || spec.ingress == Some(None) {
     return Ok(());
   }
   let (_, ingress) = pick(
     "ingress",
     &providers.ingress,
-    spec.ingress.as_deref(),
+    spec.ingress.clone().flatten().as_deref(),
     |p| p.default,
   )?;
 
@@ -172,7 +185,7 @@ fn hosts(
   let mut certs: BTreeMap<&str, (&CertProviderSpec, Vec<String>)> = BTreeMap::new();
   let mut host_certs = Vec::new();
   for host in &spec.hosts {
-    let cert = optional("cert", &providers.cert, host.cert.as_deref(), |p| p.default)?;
+    let cert = chosen("cert", &providers.cert, &host.cert, |p| p.default)?;
     if let Some((name, provider)) = cert {
       certs
         .entry(name)
@@ -198,7 +211,7 @@ fn hosts(
     if let Some(cert) = cert {
       extras.merge(cert_extras[cert].clone());
     }
-    if let Some((_, dns)) = optional("DNS", &providers.dns, host.dns.as_deref(), |p| p.default)? {
+    if let Some((_, dns)) = chosen("DNS", &providers.dns, &host.dns, |p| p.default)? {
       let mut out = dns.contribute(app, host)?;
       extras.merge(std::mem::take(&mut out.ingress));
       extra.merge(out);
@@ -714,6 +727,37 @@ mod test {
     assert_eq!(plan.urls, ["http://a.example.com"]);
     let ingress = find(&plan.objects, "Ingress", "web-a-example-com");
     assert!(ingress.data["spec"].get("tls").is_none());
+  }
+
+  #[test]
+  fn null_turns_off_cert_dns_and_ingress() {
+    let off = app(json!({
+      "image": "nginx",
+      "ports": [{ "name": "http", "port": 80 }],
+      "hosts": [{ "host": "a.example.com", "cert": null, "dns": null }],
+    }));
+    assert_eq!(off.spec.hosts[0].cert, Some(None));
+    let plan_off = plan(&off, &providers(), "nginx").unwrap();
+    assert_eq!(plan_off.urls, ["http://a.example.com"]);
+    let ingress = find(&plan_off.objects, "Ingress", "web-a-example-com");
+    assert!(ingress.data["spec"].get("tls").is_none());
+    assert!(
+      ingress
+        .metadata
+        .annotations
+        .as_ref()
+        .is_none_or(|a| !a.contains_key("external-dns.kubernetes.io/hostname"))
+    );
+
+    let no_ingress = app(json!({
+      "image": "nginx",
+      "ports": [{ "name": "http", "port": 80 }],
+      "hosts": [{ "host": "a.example.com" }],
+      "ingress": null,
+    }));
+    let plan_none = plan(&no_ingress, &Providers::default(), "nginx").unwrap();
+    assert!(plan_none.urls.is_empty());
+    assert_eq!(plan_none.objects.len(), 2, "{:#?}", plan_none.objects);
   }
 
   #[test]

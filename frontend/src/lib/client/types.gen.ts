@@ -68,7 +68,7 @@ export type AppSpec = {
    */
   imagePullSecrets?: Array<string>;
   /**
-   * Name of the ingress provider, the default one if omitted.
+   * Name of the ingress provider: the default one if omitted. Null exposes no host.
    */
   ingress?: string | null;
   network?: NetworkClaim | null;
@@ -273,11 +273,11 @@ export type GroupViewPath = {
 
 export type Host = {
   /**
-   * Name of the cert provider, the default one if omitted.
+   * Name of the cert provider: the default one if omitted, none if null.
    */
   cert?: string | null;
   /**
-   * Name of the DNS provider, the default one if omitted.
+   * Name of the DNS provider: the default one if omitted, none if null.
    */
   dns?: string | null;
   host: string;
@@ -286,7 +286,7 @@ export type Host = {
    */
   paths?: Array<HostPath>;
   /**
-   * Overrides the proxy setting of the DNS provider.
+   * Overrides the proxy setting of the DNS provider, if it supports one.
    */
   proxied?: boolean | null;
 };
@@ -426,6 +426,10 @@ export type ProviderInfo = {
   kind: string;
   message: string;
   name: string;
+  /**
+   * Apps may choose per host whether traffic is proxied.
+   */
+  proxy: boolean;
   ready: boolean;
   reason: string;
   variant: string;

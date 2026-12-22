@@ -72,7 +72,8 @@ test.describe('app create', () => {
 
     await page.getByRole('button', { name: 'Add host' }).click();
     await page.getByLabel('Host', { exact: true }).fill('web.example.com');
-    await page.getByRole('button', { name: 'Add path' }).click();
+    // a new host starts with one path
+    await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/');
     await page.getByLabel('Path', { exact: true }).fill('/api');
     await page
       .getByRole('group', { name: /^Paths/ })
@@ -108,6 +109,122 @@ test.describe('app create', () => {
 
     await page.getByRole('button', { name: 'Remove Ports 2' }).click();
     await expect(page.getByText('Name is used twice')).toHaveCount(0);
+  });
+
+  /** The select below a field label. */
+  const select = (page: Page, label: string) =>
+    page.getByText(label, { exact: true }).locator('..').getByRole('combobox');
+
+  // a centred form that keeps its height does not move
+  const formHeight = async (page: Page) =>
+    (await page.locator('[data-slot="card"]').first().boundingBox())?.height;
+
+  test('names the first port http and counts the ports', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    const ports = page.getByRole('group', { name: 'Ports', exact: true });
+    const names = page.getByLabel('Port name');
+
+    await expect(ports.locator('[data-slot="badge"]')).toHaveText('1');
+    await expect(names.first()).toHaveValue('http');
+    await page.getByRole('button', { name: 'Add port' }).click();
+    await expect(names.nth(1)).toHaveValue('');
+    await expect(ports.locator('[data-slot="badge"]')).toHaveText('2');
+
+    await page.getByRole('button', { name: 'Remove Ports 1' }).click();
+    await page.getByRole('button', { name: 'Remove Ports 1' }).click();
+    await page.getByRole('button', { name: 'Add port' }).click();
+    await expect(names.first()).toHaveValue('http');
+  });
+
+  test('scrolls ports, hosts and paths instead of moving the form', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/create');
+    const height = await formHeight(page);
+    for (let i = 1; i < 9; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByRole('button', { name: 'Add port' }).click();
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByLabel('Port name').nth(i).fill(`p${i}`);
+    }
+    expect(await formHeight(page)).toBe(height);
+    await expect(page.getByLabel('Port name').last()).toBeInViewport();
+    await fillApp(page, 'web');
+
+    const routingHeight = await formHeight(page);
+    for (let i = 0; i < 3; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByRole('button', { name: 'Add host' }).click();
+    }
+    await expect(
+      page.getByText('Hosts').locator('..').getByText('3')
+    ).toBeVisible();
+    for (let i = 0; i < 4; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByRole('button', { name: 'Add path' }).last().click();
+    }
+    const paths = page
+      .getByRole('group', {
+        exact: true,
+        name: 'Paths (none: / to the first port)'
+      })
+      .last();
+    await expect(paths.locator('[data-slot="badge"]').first()).toHaveText('5');
+    expect(await formHeight(page)).toBe(routingHeight);
+  });
+
+  test('turns off cert, DNS and ingress', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    const pick = async (label: string, option: string) => {
+      await select(page, label).click();
+      await page.getByRole('option', { exact: true, name: option }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('option')).toHaveCount(0);
+    };
+
+    await page.getByRole('button', { name: 'Add host' }).click();
+    await page.getByLabel('Host', { exact: true }).fill('web.example.com');
+    // the default DNS provider has a proxy setting, the other one not
+    await expect(select(page, 'DNS proxy')).toBeVisible();
+    await pick('DNS', 'plain (externalDns)');
+    await expect(page.getByText('DNS proxy')).toHaveCount(0);
+    await pick('DNS', 'None');
+    await pick('Certificate', 'None');
+
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
+    );
+    await next(page, 4);
+    await page.getByRole('button', { name: 'Create' }).click();
+    const body = (await request).postDataJSON();
+    expect(body.spec.hosts[0]).toMatchObject({ cert: null, dns: null });
+    expect(body.spec.ingress).toBeUndefined();
+  });
+
+  test('hides the hosts without an ingress provider', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await select(page, 'Ingress provider').click();
+    await page.getByRole('option', { exact: true, name: 'None' }).click();
+    await expect(page.getByRole('button', { name: 'Add host' })).toBeHidden();
+
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
+    );
+    await next(page, 4);
+    await page.getByRole('button', { name: 'Create' }).click();
+    expect((await request).postDataJSON().spec.ingress).toBeNull();
+  });
+
+  test('tag inputs are as high as text inputs', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page);
+    await page.getByRole('button', { name: 'Add external secret' }).click();
+    const input = await page.getByLabel('Path in the store').boundingBox();
+    const tags = await page.getByPlaceholder('KEY').locator('..').boundingBox();
+    expect(tags?.height).toBe(input?.height);
   });
 
   test('reports a taken name', async ({ page }) => {

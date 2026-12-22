@@ -3,6 +3,7 @@ import {
   DEFAULT,
   FIRST_PORT,
   OFF,
+  dnsProxy,
   portOptions,
   providerOptions,
   secretEdit
@@ -23,6 +24,7 @@ const full: AppSpec = {
   files: [{ content: 'hi', path: '/etc/a' }],
   hosts: [
     { host: 'a.example.com' },
+    { cert: null, dns: null, host: 'c.example.com' },
     {
       cert: 'le',
       dns: 'cf',
@@ -77,6 +79,7 @@ describe('settings mapping', () => {
       files: full.files,
       hosts: [
         { host: 'a.example.com', paths: [] },
+        { cert: null, dns: null, host: 'c.example.com', paths: [] },
         {
           cert: 'le',
           dns: 'cf',
@@ -150,6 +153,22 @@ describe('settings mapping', () => {
     });
   });
 
+  it('maps no provider to null and the default to a missing field', () => {
+    const form = formatData({
+      hosts: [{ cert: null, dns: null, host: 'a.b' }, { host: 'c.d' }],
+      image: 'x',
+      ingress: null
+    });
+    expect(form.ingress).toEqual([OFF]);
+    expect(form.hosts[0].cert).toEqual([OFF]);
+    expect(form.hosts[0].dns).toEqual([OFF]);
+    expect(form.hosts[1].cert).toEqual([DEFAULT]);
+    const spec = reformatData(form);
+    expect(spec.ingress).toBeNull();
+    expect(spec.hosts?.[0]).toMatchObject({ cert: null, dns: null });
+    expect(json(spec.hosts?.[1])).toEqual({ host: 'c.d', paths: [] });
+  });
+
   it('maps the proxy choice', () => {
     const form = formatData({ hosts: [{ host: 'a.b' }], image: 'x' });
     const proxied = (value: string) =>
@@ -186,7 +205,7 @@ describe('settings validation', () => {
   it('rejects references to missing ports', () => {
     const form = formatData(full);
     expect(errors({ ...form, ports: [{ name: 'http', port: 80 }] })).toEqual([
-      'hosts.1.paths.0.port: Port grpc does not exist'
+      'hosts.2.paths.0.port: Port grpc does not exist'
     ]);
   });
 
@@ -233,6 +252,27 @@ describe('helpers', () => {
       providerOptions(providers, 'CertProvider').map((o) => o.value)
     ).toEqual([OFF, DEFAULT, 'le']);
     expect(providerOptions(providers, 'CertProvider', false)).toHaveLength(2);
+  });
+
+  it('lists no provider first, named None', () => {
+    expect(providerOptions([], 'CertProvider')[0]).toEqual({
+      label: 'None',
+      value: OFF
+    });
+  });
+
+  it('knows which DNS choice offers a proxy setting', () => {
+    const providers = [
+      { default: true, kind: 'DnsProvider', name: 'cf', proxy: true },
+      { default: false, kind: 'DnsProvider', name: 'plain', proxy: false },
+      { default: false, kind: 'CertProvider', name: 'le', proxy: true }
+    ] as ProviderInfo[];
+    expect(dnsProxy(providers, DEFAULT)).toBe(true);
+    expect(dnsProxy(providers, 'cf')).toBe(true);
+    expect(dnsProxy(providers, 'plain')).toBe(false);
+    expect(dnsProxy(providers, OFF)).toBe(false);
+    expect(dnsProxy(providers, 'le')).toBe(false);
+    expect(dnsProxy(providers.slice(1), DEFAULT)).toBe(false);
   });
 
   it('lists named ports after the first port option', () => {

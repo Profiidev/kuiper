@@ -10,7 +10,7 @@ use k8s_openapi::{
 };
 use kube::{CustomResource, CustomResourceExt};
 use schemars::JsonSchema;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
 pub const GROUP: &str = "kuiper.profidev.io";
@@ -67,9 +67,9 @@ pub struct AppSpec {
   /// Secrets of type `kubernetes.io/dockerconfigjson` in the namespace of the app.
   #[serde(default)]
   pub image_pull_secrets: Vec<String>,
-  /// Name of the ingress provider, the default one if omitted.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub ingress: Option<String>,
+  /// Name of the ingress provider: the default one if omitted. Null exposes no host.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub ingress: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub database: Option<DatabaseClaim>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -105,13 +105,13 @@ pub struct Host {
   /// Defaults to `/` on the first port.
   #[serde(default)]
   pub paths: Vec<HostPath>,
-  /// Name of the cert provider, the default one if omitted.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub cert: Option<String>,
-  /// Name of the DNS provider, the default one if omitted.
-  #[serde(default, skip_serializing_if = "Option::is_none")]
-  pub dns: Option<String>,
-  /// Overrides the proxy setting of the DNS provider.
+  /// Name of the cert provider: the default one if omitted, none if null.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub cert: Option<Option<String>>,
+  /// Name of the DNS provider: the default one if omitted, none if null.
+  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  pub dns: Option<Option<String>>,
+  /// Overrides the proxy setting of the DNS provider, if it supports one.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub proxied: Option<bool>,
 }
@@ -124,6 +124,11 @@ pub struct HostPath {
   /// Name of the port, the first port if omitted.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub port: Option<String>,
+}
+
+/// Keeps an explicit `null` apart from a missing field.
+fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Result<Option<T>, D::Error> {
+  T::deserialize(d).map(Some)
 }
 
 fn root() -> String {
@@ -478,7 +483,8 @@ pub struct ExternalDns {
   /// Record target, e.g. `cluster.profidev.io`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub target: Option<String>,
-  /// Default of `cloudflare-proxied`, unset if omitted.
+  /// Default of `cloudflare-proxied`, unset if omitted. Apps can only choose the proxy setting of
+  /// a host when this is set.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub cloudflare_proxied: Option<bool>,
   /// Only publish the hostnames of the annotation, not the rules of the Ingress.

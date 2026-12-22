@@ -231,6 +231,15 @@ const nonEmpty = <T>(values: T[]) => (values.length > 0 ? values : undefined);
 const claimValue = (claim?: { provider?: string | null } | null) =>
   claim ? (claim.provider ?? DEFAULT) : OFF;
 const provider = (value: string) => (value === DEFAULT ? undefined : value);
+/** Missing picks the default provider, null none. */
+const fromChoice = (value?: string | null) =>
+  value === null ? OFF : (value ?? DEFAULT);
+const toChoice = (value: string[]) => {
+  const selected = one(value, DEFAULT);
+  // The API takes null for no provider
+  // oxlint-disable-next-line unicorn/no-null
+  return selected === OFF ? null : provider(selected);
+};
 const claim = <T extends object>(value: string[], rest: T) => {
   const selected = one(value, OFF);
   return selected === OFF
@@ -274,8 +283,8 @@ const formatIntegrations = (spec: AppSpec) => ({
 });
 
 const formatHost = (h: Host) => ({
-  cert: [h.cert ?? DEFAULT],
-  dns: [h.dns ?? DEFAULT],
+  cert: [fromChoice(h.cert)],
+  dns: [fromChoice(h.dns)],
   host: h.host,
   paths: (h.paths ?? []).map((p) => ({
     path: p.path ?? '/',
@@ -326,7 +335,7 @@ export const formatData = (spec: AppSpec): SettingsForm => ({
   ...formatAdvanced(spec),
   hosts: (spec.hosts ?? []).map(formatHost),
   image: spec.image,
-  ingress: [spec.ingress ?? DEFAULT],
+  ingress: [fromChoice(spec.ingress)],
   ports: spec.ports ?? [],
   replicas: spec.replicas ?? 1
 });
@@ -352,8 +361,8 @@ export const reformatData = (form: SettingsForm): AppSpec => {
     hosts: form.hosts.map((h) => {
       const proxied = one(h.proxied, INHERIT);
       return {
-        cert: provider(one(h.cert, DEFAULT)),
-        dns: provider(one(h.dns, DEFAULT)),
+        cert: toChoice(h.cert),
+        dns: toChoice(h.dns),
         host: h.host,
         paths: h.paths.map((p) => ({
           path: p.path,
@@ -364,7 +373,7 @@ export const reformatData = (form: SettingsForm): AppSpec => {
     }),
     image: form.image.trim(),
     imagePullSecrets: form.imagePullSecrets,
-    ingress: provider(one(form.ingress, DEFAULT)),
+    ingress: toChoice(form.ingress),
     network: claim(form.network, {
       egressPorts: form.egressPorts.map(Number)
     }),

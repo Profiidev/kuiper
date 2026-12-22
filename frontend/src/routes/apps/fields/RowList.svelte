@@ -3,6 +3,7 @@
   import Trash from '@lucide/svelte/icons/trash';
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import { Button } from '@profidev/pleiades/components/ui/button';
+  import { Badge } from '@profidev/pleiades/components/ui/badge';
   import { ScrollArea } from '@profidev/pleiades/components/ui/scroll-area';
   import { tick, type Snippet } from 'svelte';
   import { arrayProxy } from 'sveltekit-superforms';
@@ -20,8 +21,8 @@
     columns?: string;
     /** The row fields have visible labels, so the trash button moves down. */
     labelled?: boolean;
-    /** Rows scroll in a fixed height box, so the form keeps its size. */
-    scroll?: boolean;
+    /** Height class of a box the rows scroll in, so the form keeps its size. */
+    scroll?: string;
     row: Snippet<[number]>;
   }
 
@@ -34,7 +35,7 @@
     disabled = false,
     columns = '1fr',
     labelled = false,
-    scroll = false,
+    scroll,
     row
   }: Props = $props();
 
@@ -46,7 +47,10 @@
 </script>
 
 <div class="flex flex-col gap-2" role="group" aria-label={label}>
-  <span class="text-sm font-medium">{label}</span>
+  <div class="flex items-center gap-2">
+    <span class="text-sm font-medium">{label}</span>
+    <Badge variant="secondary">{$values.length}</Badge>
+  </div>
   {#snippet rows()}
     {#each $values as _, i (i)}
       <div
@@ -73,8 +77,8 @@
     {/each}
   {/snippet}
   {#if scroll}
-    <ScrollArea class="h-52 rounded-md border" bind:viewportRef={list}>
-      <div class="flex flex-col gap-2 p-2 pr-4">
+    <ScrollArea class="rounded-2xl border {scroll}" bind:viewportRef={list}>
+      <div class="flex flex-col gap-2 p-2">
         {@render rows()}
       </div>
     </ScrollArea>
