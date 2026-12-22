@@ -48,7 +48,9 @@ export const parseEnv = (text: string): Record<string, string> => {
   const env: Record<string, string> = {};
   for (const line of lines(text)) {
     const at = line.indexOf('=');
-    if (at <= 0) throw new Error(`"${line}" is not KEY=value`);
+    if (at <= 0) {
+      throw new Error(`"${line}" is not KEY=value`);
+    }
     env[line.slice(0, at).trim()] = line.slice(at + 1);
   }
   return env;
@@ -61,8 +63,9 @@ export const formatEnv = (env: Record<string, string> = {}) =>
 
 const number = (value: string, what: string) => {
   const n = Number(value);
-  if (!Number.isInteger(n) || n <= 0)
+  if (!Number.isInteger(n) || n <= 0) {
     throw new Error(`${what} "${value}" is no number`);
+  }
   return n;
 };
 
@@ -70,7 +73,9 @@ const number = (value: string, what: string) => {
 export const parsePorts = (text: string): Port[] =>
   lines(text).map((line) => {
     const [name, port] = line.split(':');
-    if (!name || !port) throw new Error(`"${line}" is not name:port`);
+    if (!name || !port) {
+      throw new Error(`"${line}" is not name:port`);
+    }
     return { name: name.trim(), port: number(port.trim(), 'Port') };
   });
 
@@ -92,11 +97,15 @@ export const parseHosts = (text: string): Host[] =>
         continue;
       }
       const [key, value] = token.split('=');
-      if (key === 'cert' && value) entry.cert = value;
-      else if (key === 'dns' && value) entry.dns = value;
-      else if (key === 'proxied' && (value === 'true' || value === 'false'))
+      if (key === 'cert' && value) {
+        entry.cert = value;
+      } else if (key === 'dns' && value) {
+        entry.dns = value;
+      } else if (key === 'proxied' && (value === 'true' || value === 'false')) {
         entry.proxied = value === 'true';
-      else throw new Error(`Unknown host option "${token}"`);
+      } else {
+        throw new Error(`Unknown host option "${token}"`);
+      }
     }
     return entry;
   });
@@ -122,8 +131,9 @@ export const formatHosts = (hosts: Host[] = []) =>
 export const parseVolumes = (text: string): Volume[] =>
   lines(text).map((line) => {
     const [name, mountPath, size] = line.split(':');
-    if (!name || !mountPath?.startsWith('/') || !size)
+    if (!name || !mountPath?.startsWith('/') || !size) {
       throw new Error(`"${line}" is not name:/path:size`);
+    }
     return { mountPath, name, size };
   });
 
@@ -146,9 +156,11 @@ export const parseExternal = (text: string): ExternalSecretRef[] =>
     const [key, ...tokens] = line.split(/\s+/);
     const ref: ExternalSecretRef = { key };
     for (const token of tokens) {
-      if (token.startsWith('provider='))
+      if (token.startsWith('provider=')) {
         ref.provider = token.slice('provider='.length);
-      else ref.properties = token.split(',').filter(Boolean);
+      } else {
+        ref.properties = token.split(',').filter(Boolean);
+      }
     }
     return ref;
   });
@@ -195,15 +207,21 @@ const MANAGED = [
 
 export const toForm = (spec: AppSpec): SpecForm => {
   const advanced: Record<string, unknown> = { ...spec };
-  for (const key of MANAGED) delete advanced[key];
+  for (const key of MANAGED) {
+    delete advanced[key];
+  }
   const secrets = { ...spec.secrets };
   delete secrets.generate;
   delete secrets.external;
   advanced.secrets = secrets;
   const strip = (value: object | null | undefined, ...keys: string[]) => {
-    if (!value) return value;
+    if (!value) {
+      return value;
+    }
     const copy: Record<string, unknown> = { ...value };
-    for (const key of ['provider', ...keys]) delete copy[key];
+    for (const key of ['provider', ...keys]) {
+      delete copy[key];
+    }
     return copy;
   };
   advanced.database = strip(spec.database);
@@ -214,8 +232,10 @@ export const toForm = (spec: AppSpec): SpecForm => {
     const empty =
       value == null ||
       (Array.isArray(value) && value.length === 0) ||
-      (typeof value === 'object' && Object.keys(value as object).length === 0);
-    if (empty) delete advanced[key];
+      (typeof value === 'object' && Object.keys(value).length === 0);
+    if (empty) {
+      delete advanced[key];
+    }
   }
 
   return {
@@ -247,14 +267,15 @@ export const fromForm = (form: SpecForm): AppSpec => {
   const field = <T>(name: keyof SpecForm, parse: () => T): T => {
     try {
       return parse();
-    } catch (e) {
-      throw new FieldError(name, (e as Error).message);
+    } catch (error) {
+      throw new FieldError(name, (error as Error).message);
     }
   };
   const advanced = field('advanced', () => {
     const value = JSON.parse(form.advanced.trim() || '{}');
-    if (typeof value !== 'object' || Array.isArray(value) || value === null)
+    if (typeof value !== 'object' || Array.isArray(value) || value === null) {
       throw new Error('Advanced settings must be a JSON object');
+    }
     return value as Partial<AppSpec>;
   });
   const command = form.command.trim().split(/\s+/).filter(Boolean);
@@ -323,9 +344,14 @@ export const parseSecretEdit = (
   const values: Record<string, string | null> = {};
   for (const line of lines(text)) {
     const at = line.indexOf('=');
-    if (at === 0) throw new Error(`"${line}" has no key`);
-    if (at < 0) values[line] = null;
-    else values[line.slice(0, at).trim()] = line.slice(at + 1);
+    if (at === 0) {
+      throw new Error(`"${line}" has no key`);
+    }
+    if (at === -1) {
+      values[line] = null;
+    } else {
+      values[line.slice(0, at).trim()] = line.slice(at + 1);
+    }
   }
   return values;
 };

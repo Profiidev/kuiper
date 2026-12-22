@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { FieldError } from '#routes/apps/spec.ts';
 import {
   DEFAULT,
-  FieldError,
   OFF,
   formatHosts,
   fromForm,
@@ -188,8 +188,8 @@ describe('spec form', () => {
     const bad = (patch: object) => {
       try {
         fromForm({ ...toForm(full), ...patch });
-      } catch (e) {
-        return (e as FieldError).field;
+      } catch (error) {
+        return (error as FieldError).field;
       }
       throw new Error('no error');
     };

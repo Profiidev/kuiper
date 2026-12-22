@@ -19,7 +19,9 @@
       <Card.Title>Deployment</Card.Title>
     </Card.Header>
     <Card.Content class="space-y-2 text-sm">
-      <p class="break-all">Image: <span class="font-mono">{app.spec.image}</span></p>
+      <p class="break-all">
+        Image: <span class="font-mono">{app.spec.image}</span>
+      </p>
       <p class="break-all">
         Digest: <span class="font-mono">{app.status.digest ?? '-'}</span>
       </p>

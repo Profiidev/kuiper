@@ -85,7 +85,7 @@ describe('create submit', () => {
     await expect(submitCreate(form)).resolves.toEqual({
       path: '/apps/apps/web'
     });
-    const body = createApp.mock.calls[0][0].body;
+    const { body } = createApp.mock.calls[0][0];
     expect(body).toMatchObject({
       create_namespace: true,
       name: 'web',

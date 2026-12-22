@@ -26,7 +26,7 @@ describe('Permission enum', () => {
   });
 
   it('pairs a view and edit permission for each admin resource', () => {
-    // apps use create/admin and providers are read only
+    // Apps use create/admin and providers are read only
     const resources = new Set(
       Object.values(Permission)
         .map((p) => p.split(':')[0])

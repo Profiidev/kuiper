@@ -19,10 +19,10 @@ export const submitCreate = async (
   try {
     spec = reformatData(form);
     secrets = parseEnv(form.secrets);
-  } catch (e) {
+  } catch (error) {
     // the field may be on an earlier step where its error is not shown, so name it
-    const field = e instanceof FieldError ? e.field : 'secrets';
-    return { error: `${field}: ${(e as Error).message}` };
+    const field = error instanceof FieldError ? error.field : 'secrets';
+    return { error: `${field}: ${(error as Error).message}` };
   }
 
   const res = await createApp({
@@ -34,20 +34,26 @@ export const submitCreate = async (
       spec
     }
   });
-  if (res.data) return { path: `/apps/${res.data.namespace}/${res.data.name}` };
+  if (res.data) {
+    return { path: `/apps/${res.data.namespace}/${res.data.name}` };
+  }
   switch (res.response?.status) {
-    case 409:
+    case 409: {
       return {
         error: 'An app or namespace with this name already exists.'
       };
-    case 403:
+    }
+    case 403: {
       return {
         error:
           'You can only use namespaces of your own apps, create a new one instead.'
       };
-    case 400:
+    }
+    case 400: {
       return { error: `Invalid app: ${String(res.error)}` };
-    default:
+    }
+    default: {
       return { error: 'Error creating app.' };
+    }
   }
 };

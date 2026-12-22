@@ -31,11 +31,11 @@ starts postgres, a single node k3s with Traefik, the backend (applies the CRDs, 
 
 Backend settings, besides those of the template:
 
-| Variable              | Default | Meaning                                                    |
-| --------------------- | ------- | ---------------------------------------------------------- |
-| `K8S_ENABLED`         | `false` | Run the operator and the app API                           |
-| `INSECURE_REGISTRIES` | empty   | Comma separated registries reached via plain HTTP          |
-| `KUBECONFIG`          | in-cluster | Cluster to manage                                       |
+| Variable              | Default    | Meaning                                           |
+| --------------------- | ---------- | ------------------------------------------------- |
+| `K8S_ENABLED`         | `false`    | Run the operator and the app API                  |
+| `INSECURE_REGISTRIES` | empty      | Comma separated registries reached via plain HTTP |
+| `KUBECONFIG`          | in-cluster | Cluster to manage                                 |
 
 `backend crds` prints the CRDs, `backend crds --apply` applies them to the cluster.
 
@@ -51,11 +51,11 @@ the `traefik/whoami` and `registry` images.
 
 ## Permissions
 
-| Permission      | Allows                                                                |
-| --------------- | --------------------------------------------------------------------- |
-| `app:create`    | Create apps; in a new namespace or one of the user's own apps         |
-| `app:admin`     | See and edit all apps, use any namespace                              |
-| `provider:view` | List the providers                                                    |
+| Permission      | Allows                                                        |
+| --------------- | ------------------------------------------------------------- |
+| `app:create`    | Create apps; in a new namespace or one of the user's own apps |
+| `app:admin`     | See and edit all apps, use any namespace                      |
+| `provider:view` | List the providers                                            |
 
 Users see the apps listed in `spec.access` by user or group. The creator is added
 automatically. Apps created with kubectl without `access` are only visible to admins.
