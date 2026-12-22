@@ -1,0 +1,863 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: groups.positron.profidev.io
+spec:
+  group: positron.profidev.io
+  names:
+    kind: Group
+    plural: groups
+    singular: group
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.id
+      name: ID
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for GroupSpec via `CustomResource`
+        properties:
+          spec:
+            description: A Positron group. Members are managed with `GroupMembership` or in the UI.
+            properties:
+              adopt:
+                default: false
+                description: Take over an existing group with the same name.
+                type: boolean
+              deletionPolicy:
+                default: Delete
+                description: What happens to the Positron object when its resource is deleted.
+                enum:
+                - Delete
+                - Retain
+                type: string
+              name:
+                minLength: 1
+                type: string
+              permissions:
+                description: Permissions of the group. Managed in the UI if omitted.
+                items:
+                  type: string
+                nullable: true
+                type: array
+            required:
+            - name
+            type: object
+          status:
+            nullable: true
+            properties:
+              conditions:
+                default: []
+                items:
+                  description: >-
+                    Condition contains details for one aspect of the current state of this API
+                    Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: >-
+                        lastTransitionTime is the last time the condition transitioned from one status
+                        to another. This should be when the underlying condition changed.  If that is not
+                        known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: >-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      type: string
+                    observedGeneration:
+                      description: >-
+                        observedGeneration represents the .metadata.generation that the condition was
+                        set based upon. For instance, if .metadata.generation is currently 12, but the
+                        .status.conditions[x].observedGeneration is 9, the condition is out of date with
+                        respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: >-
+                        reason contains a programmatic identifier indicating the reason for the
+                        condition's last transition. Producers of specific condition types may define expected
+                        values and meanings for this field, and whether the values are considered a
+                        guaranteed API. The value should be a CamelCase string. This field may not be empty.
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              id:
+                description: Id of the Positron object. For links the id of the group or OAuth client.
+                format: uuid
+                nullable: true
+                type: string
+              memberId:
+                description: "Only set for links: id of the linked user or group."
+                format: uuid
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+            type: object
+        required:
+        - spec
+        title: Group
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: groupmemberships.positron.profidev.io
+spec:
+  group: positron.profidev.io
+  names:
+    kind: GroupMembership
+    plural: groupmemberships
+    singular: groupmembership
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.group
+      name: Group
+      type: string
+    - jsonPath: .spec.user
+      name: User
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for GroupMembershipSpec via `CustomResource`
+        properties:
+          spec:
+            description: Adds one user to one group. Other members are not touched.
+            properties:
+              deletionPolicy:
+                default: Delete
+                description: What happens to the Positron object when its resource is deleted.
+                enum:
+                - Delete
+                - Retain
+                type: string
+              group:
+                description: Name of the group.
+                type: string
+              user:
+                description: Email of the user.
+                type: string
+            required:
+            - group
+            - user
+            type: object
+          status:
+            nullable: true
+            properties:
+              conditions:
+                default: []
+                items:
+                  description: >-
+                    Condition contains details for one aspect of the current state of this API
+                    Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: >-
+                        lastTransitionTime is the last time the condition transitioned from one status
+                        to another. This should be when the underlying condition changed.  If that is not
+                        known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: >-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      type: string
+                    observedGeneration:
+                      description: >-
+                        observedGeneration represents the .metadata.generation that the condition was
+                        set based upon. For instance, if .metadata.generation is currently 12, but the
+                        .status.conditions[x].observedGeneration is 9, the condition is out of date with
+                        respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: >-
+                        reason contains a programmatic identifier indicating the reason for the
+                        condition's last transition. Producers of specific condition types may define expected
+                        values and meanings for this field, and whether the values are considered a
+                        guaranteed API. The value should be a CamelCase string. This field may not be empty.
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              id:
+                description: Id of the Positron object. For links the id of the group or OAuth client.
+                format: uuid
+                nullable: true
+                type: string
+              memberId:
+                description: "Only set for links: id of the linked user or group."
+                format: uuid
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+            type: object
+        required:
+        - spec
+        title: GroupMembership
+        type: object
+        x-kubernetes-validations:
+        - message: group and user are immutable
+          rule: self.spec.group == oldSelf.spec.group && self.spec.user == oldSelf.spec.user
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: oauthclients.positron.profidev.io
+spec:
+  group: positron.profidev.io
+  names:
+    kind: OAuthClient
+    plural: oauthclients
+    singular: oauthclient
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.id
+      name: ID
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for OAuthClientSpec via `CustomResource`
+        properties:
+          spec:
+            description: An OAuth client. Access is managed with `OAuthClientAccess` or in the UI.
+            properties:
+              additionalRedirectUris:
+                description: Managed in the UI if omitted.
+                items:
+                  type: string
+                nullable: true
+                type: array
+              adopt:
+                default: false
+                description: Take over an existing client with the same name. Replaces its client secret.
+                type: boolean
+              confidential:
+                default: true
+                description: Public clients have no client secret. Immutable.
+                type: boolean
+              deletionPolicy:
+                default: Delete
+                description: What happens to the Positron object when its resource is deleted.
+                enum:
+                - Delete
+                - Retain
+                type: string
+              name:
+                minLength: 1
+                type: string
+              redirectUri:
+                type: string
+              requirePkce:
+                description: Managed in the UI if omitted.
+                nullable: true
+                type: boolean
+              scopes:
+                description: Default scopes, e.g. `openid`. Managed in the UI if omitted.
+                items:
+                  type: string
+                nullable: true
+                type: array
+              secret:
+                default:
+                  clientIdKey: client-id
+                  clientSecretKey: client-secret
+                  generate: []
+                  labels: {}
+                  name: null
+                description: Where the client id and secret are stored.
+                properties:
+                  clientIdKey:
+                    default: client-id
+                    type: string
+                  clientSecretKey:
+                    default: client-secret
+                    type: string
+                  generate:
+                    default: []
+                    description: |-
+                      Additional keys filled with a random value of 32 characters, e.g. for a
+                      cookie secret. Existing values are never changed.
+                    items:
+                      pattern: ^[-._a-zA-Z0-9]+$
+                      type: string
+                    type: array
+                  labels:
+                    additionalProperties:
+                      type: string
+                    default: {}
+                    description: Additional labels of the Secret.
+                    type: object
+                  name:
+                    description: Name of the Secret, defaults to the name of the resource.
+                    nullable: true
+                    type: string
+                type: object
+            required:
+            - name
+            - redirectUri
+            type: object
+          status:
+            nullable: true
+            properties:
+              conditions:
+                default: []
+                items:
+                  description: >-
+                    Condition contains details for one aspect of the current state of this API
+                    Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: >-
+                        lastTransitionTime is the last time the condition transitioned from one status
+                        to another. This should be when the underlying condition changed.  If that is not
+                        known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: >-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      type: string
+                    observedGeneration:
+                      description: >-
+                        observedGeneration represents the .metadata.generation that the condition was
+                        set based upon. For instance, if .metadata.generation is currently 12, but the
+                        .status.conditions[x].observedGeneration is 9, the condition is out of date with
+                        respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: >-
+                        reason contains a programmatic identifier indicating the reason for the
+                        condition's last transition. Producers of specific condition types may define expected
+                        values and meanings for this field, and whether the values are considered a
+                        guaranteed API. The value should be a CamelCase string. This field may not be empty.
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              id:
+                description: Id of the Positron object. For links the id of the group or OAuth client.
+                format: uuid
+                nullable: true
+                type: string
+              memberId:
+                description: "Only set for links: id of the linked user or group."
+                format: uuid
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+            type: object
+        required:
+        - spec
+        title: OAuthClient
+        type: object
+        x-kubernetes-validations:
+        - message: confidential is immutable
+          rule: self.spec.confidential == oldSelf.spec.confidential
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: oauthclientaccesses.positron.profidev.io
+spec:
+  group: positron.profidev.io
+  names:
+    kind: OAuthClientAccess
+    plural: oauthclientaccesses
+    singular: oauthclientaccess
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .spec.client
+      name: Client
+      type: string
+    - jsonPath: .spec.group
+      name: Group
+      type: string
+    - jsonPath: .spec.user
+      name: User
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for OAuthClientAccessSpec via `CustomResource`
+        properties:
+          spec:
+            description: >-
+              Allows one group or one user to use an OAuth client. Other access is not
+              touched.
+            properties:
+              client:
+                description: Name of the OAuth client.
+                type: string
+              deletionPolicy:
+                default: Delete
+                description: What happens to the Positron object when its resource is deleted.
+                enum:
+                - Delete
+                - Retain
+                type: string
+              group:
+                description: Name of the group.
+                nullable: true
+                type: string
+              user:
+                description: Email of the user.
+                nullable: true
+                type: string
+            required:
+            - client
+            type: object
+          status:
+            nullable: true
+            properties:
+              conditions:
+                default: []
+                items:
+                  description: >-
+                    Condition contains details for one aspect of the current state of this API
+                    Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: >-
+                        lastTransitionTime is the last time the condition transitioned from one status
+                        to another. This should be when the underlying condition changed.  If that is not
+                        known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: >-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      type: string
+                    observedGeneration:
+                      description: >-
+                        observedGeneration represents the .metadata.generation that the condition was
+                        set based upon. For instance, if .metadata.generation is currently 12, but the
+                        .status.conditions[x].observedGeneration is 9, the condition is out of date with
+                        respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: >-
+                        reason contains a programmatic identifier indicating the reason for the
+                        condition's last transition. Producers of specific condition types may define expected
+                        values and meanings for this field, and whether the values are considered a
+                        guaranteed API. The value should be a CamelCase string. This field may not be empty.
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              id:
+                description: Id of the Positron object. For links the id of the group or OAuth client.
+                format: uuid
+                nullable: true
+                type: string
+              memberId:
+                description: "Only set for links: id of the linked user or group."
+                format: uuid
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+            type: object
+        required:
+        - spec
+        title: OAuthClientAccess
+        type: object
+        x-kubernetes-validations:
+        - message: exactly one of group and user must be set
+          rule: has(self.spec.group) != has(self.spec.user)
+        - message: client, group and user are immutable
+          rule: >-
+            self.spec.client == oldSelf.spec.client && has(self.spec.group) ==
+            has(oldSelf.spec.group) && (!has(self.spec.group) || self.spec.group == oldSelf.spec.group)
+            && (!has(self.spec.user) || self.spec.user == oldSelf.spec.user)
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: oauthpolicies.positron.profidev.io
+spec:
+  group: positron.profidev.io
+  names:
+    kind: OAuthPolicy
+    plural: oauthpolicies
+    singular: oauthpolicy
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.id
+      name: ID
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for OAuthPolicySpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              adopt:
+                default: false
+                description: Take over an existing policy with the same name.
+                type: boolean
+              claim:
+                type: string
+              default:
+                description: Value of the claim for users that match no mapping.
+                type: string
+              deletionPolicy:
+                default: Delete
+                description: What happens to the Positron object when its resource is deleted.
+                enum:
+                - Delete
+                - Retain
+                type: string
+              mappings:
+                description: Group mappings in order of priority. Managed in the UI if omitted.
+                items:
+                  properties:
+                    group:
+                      description: Name of the group.
+                      type: string
+                    value:
+                      description: Value of the claim for members of the group.
+                      type: string
+                  required:
+                  - group
+                  - value
+                  type: object
+                nullable: true
+                type: array
+              name:
+                minLength: 1
+                type: string
+            required:
+            - claim
+            - default
+            - name
+            type: object
+          status:
+            nullable: true
+            properties:
+              conditions:
+                default: []
+                items:
+                  description: >-
+                    Condition contains details for one aspect of the current state of this API
+                    Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: >-
+                        lastTransitionTime is the last time the condition transitioned from one status
+                        to another. This should be when the underlying condition changed.  If that is not
+                        known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: >-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      type: string
+                    observedGeneration:
+                      description: >-
+                        observedGeneration represents the .metadata.generation that the condition was
+                        set based upon. For instance, if .metadata.generation is currently 12, but the
+                        .status.conditions[x].observedGeneration is 9, the condition is out of date with
+                        respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: >-
+                        reason contains a programmatic identifier indicating the reason for the
+                        condition's last transition. Producers of specific condition types may define expected
+                        values and meanings for this field, and whether the values are considered a
+                        guaranteed API. The value should be a CamelCase string. This field may not be empty.
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              id:
+                description: Id of the Positron object. For links the id of the group or OAuth client.
+                format: uuid
+                nullable: true
+                type: string
+              memberId:
+                description: "Only set for links: id of the linked user or group."
+                format: uuid
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+            type: object
+        required:
+        - spec
+        title: OAuthPolicy
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: oauthscopes.positron.profidev.io
+spec:
+  group: positron.profidev.io
+  names:
+    kind: OAuthScope
+    plural: oauthscopes
+    singular: oauthscope
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=="Ready")].status
+      name: Ready
+      type: string
+    - jsonPath: .status.conditions[?(@.type=="Ready")].reason
+      name: Reason
+      type: string
+    - jsonPath: .status.id
+      name: ID
+      type: string
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: Auto-generated derived type for OAuthScopeSpec via `CustomResource`
+        properties:
+          spec:
+            properties:
+              adopt:
+                default: false
+                description: Take over an existing scope with the same name.
+                type: boolean
+              deletionPolicy:
+                default: Delete
+                description: What happens to the Positron object when its resource is deleted.
+                enum:
+                - Delete
+                - Retain
+                type: string
+              name:
+                minLength: 1
+                type: string
+              policies:
+                description: Names of the policies. Managed in the UI if omitted.
+                items:
+                  type: string
+                nullable: true
+                type: array
+              scope:
+                description: The scope as requested by clients.
+                minLength: 1
+                type: string
+            required:
+            - name
+            - scope
+            type: object
+          status:
+            nullable: true
+            properties:
+              conditions:
+                default: []
+                items:
+                  description: >-
+                    Condition contains details for one aspect of the current state of this API
+                    Resource.
+                  properties:
+                    lastTransitionTime:
+                      description: >-
+                        lastTransitionTime is the last time the condition transitioned from one status
+                        to another. This should be when the underlying condition changed.  If that is not
+                        known, then using the time when the API field changed is acceptable.
+                      format: date-time
+                      type: string
+                    message:
+                      description: >-
+                        message is a human readable message indicating details about the transition.
+                        This may be an empty string.
+                      type: string
+                    observedGeneration:
+                      description: >-
+                        observedGeneration represents the .metadata.generation that the condition was
+                        set based upon. For instance, if .metadata.generation is currently 12, but the
+                        .status.conditions[x].observedGeneration is 9, the condition is out of date with
+                        respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: >-
+                        reason contains a programmatic identifier indicating the reason for the
+                        condition's last transition. Producers of specific condition types may define expected
+                        values and meanings for this field, and whether the values are considered a
+                        guaranteed API. The value should be a CamelCase string. This field may not be empty.
+                      type: string
+                    status:
+                      description: status of the condition, one of True, False, Unknown.
+                      type: string
+                    type:
+                      description: type of condition in CamelCase or in foo.example.com/CamelCase.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - message
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+              id:
+                description: Id of the Positron object. For links the id of the group or OAuth client.
+                format: uuid
+                nullable: true
+                type: string
+              memberId:
+                description: "Only set for links: id of the linked user or group."
+                format: uuid
+                nullable: true
+                type: string
+              observedGeneration:
+                format: int64
+                nullable: true
+                type: integer
+            type: object
+        required:
+        - spec
+        title: OAuthScope
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}
+

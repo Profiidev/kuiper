@@ -1,0 +1,163 @@
+//! Secrets Kuiper writes itself: generated values, the webhook token and the values entered in
+//! the UI. Existing values are never replaced by reconciles.
+use std::collections::BTreeMap;
+
+use centaurus::error::Result;
+use k8s_openapi::{ByteString, api::core::v1::Secret};
+use kube::{
+  Api, Client, Resource, ResourceExt,
+  api::{ObjectMeta, Patch, PatchParams, PostParams},
+};
+use rand::{RngExt, distr::Alphanumeric};
+use serde_json::json;
+
+use super::{apply::MANAGER, crd::App, render::APP_LABEL};
+
+pub const WEBHOOK_KEY: &str = "token";
+
+pub fn random(length: usize) -> String {
+  let mut rng = rand::rng();
+  (0..length)
+    .map(|_| rng.sample(Alphanumeric) as char)
+    .collect()
+}
+
+fn api(client: &Client, app: &App) -> Api<Secret> {
+  Api::namespaced(client.clone(), &app.namespace().unwrap_or_default())
+}
+
+/// Keys of `wanted` that the secret does not have yet, with new random values.
+pub fn missing(
+  existing: &BTreeMap<String, ByteString>,
+  wanted: &[(String, usize)],
+) -> BTreeMap<String, String> {
+  wanted
+    .iter()
+    .filter(|(key, _)| !existing.contains_key(key))
+    .map(|(key, length)| (key.clone(), random(*length)))
+    .collect()
+}
+
+/// Creates the secret or adds the keys it misses. Other keys stay as they are.
+pub async fn ensure(
+  client: &Client,
+  app: &App,
+  name: &str,
+  wanted: &[(String, usize)],
+) -> Result<()> {
+  let api = api(client, app);
+  match api.get_opt(name).await? {
+    Some(secret) => {
+      let add = missing(&secret.data.unwrap_or_default(), wanted);
+      if !add.is_empty() {
+        api
+          .patch(
+            name,
+            &PatchParams::default(),
+            &Patch::Merge(json!({ "stringData": add })),
+          )
+          .await?;
+      }
+    }
+    None => {
+      let secret = Secret {
+        metadata: metadata(app, name),
+        string_data: Some(missing(&BTreeMap::new(), wanted)),
+        ..Default::default()
+      };
+      api.create(&PostParams::default(), &secret).await?;
+    }
+  }
+  Ok(())
+}
+
+fn metadata(app: &App, name: &str) -> ObjectMeta {
+  ObjectMeta {
+    name: Some(name.into()),
+    labels: Some(BTreeMap::from([
+      (
+        "app.kubernetes.io/managed-by".to_string(),
+        MANAGER.to_string(),
+      ),
+      (APP_LABEL.to_string(), app.name_any()),
+    ])),
+    owner_references: app.controller_owner_ref(&()).map(|o| vec![o]),
+    ..Default::default()
+  }
+}
+
+pub async fn read(client: &Client, app: &App, name: &str) -> Result<BTreeMap<String, String>> {
+  let secret = api(client, app).get_opt(name).await?;
+  Ok(
+    secret
+      .and_then(|s| s.data)
+      .unwrap_or_default()
+      .into_iter()
+      .map(|(k, v)| (k, String::from_utf8_lossy(&v.0).into_owned()))
+      .collect(),
+  )
+}
+
+/// Replaces all values of the secret.
+pub async fn write(
+  client: &Client,
+  app: &App,
+  name: &str,
+  values: BTreeMap<String, String>,
+) -> Result<()> {
+  let secret = Secret {
+    metadata: metadata(app, name),
+    data: Some(
+      values
+        .into_iter()
+        .map(|(k, v)| (k, ByteString(v.into_bytes())))
+        .collect(),
+    ),
+    ..Default::default()
+  };
+  let mut value = serde_json::to_value(&secret)?;
+  value["apiVersion"] = "v1".into();
+  value["kind"] = "Secret".into();
+  api(client, app)
+    .patch(
+      name,
+      &PatchParams::apply(MANAGER).force(),
+      &Patch::Apply(&value),
+    )
+    .await?;
+  Ok(())
+}
+
+/// Compares in constant time, so the token can not be guessed byte by byte.
+pub fn token_matches(expected: &str, given: &str) -> bool {
+  let (a, b) = (expected.as_bytes(), given.as_bytes());
+  a.len() == b.len() && a.iter().zip(b).fold(0, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod test {
+  use super::*;
+
+  #[test]
+  fn random_has_length_and_varies() {
+    assert_eq!(random(40).len(), 40);
+    assert!(random(32).chars().all(|c| c.is_ascii_alphanumeric()));
+    assert_ne!(random(32), random(32));
+  }
+
+  #[test]
+  fn missing_keeps_existing_keys() {
+    let existing = BTreeMap::from([("A".to_string(), ByteString(b"old".to_vec()))]);
+    let add = missing(&existing, &[("A".into(), 32), ("B".into(), 16)]);
+    assert_eq!(add.len(), 1);
+    assert_eq!(add["B"].len(), 16);
+  }
+
+  #[test]
+  fn token_compare() {
+    assert!(token_matches("abc", "abc"));
+    assert!(!token_matches("abc", "abd"));
+    assert!(!token_matches("abc", "ab"));
+    assert!(!token_matches("abc", ""));
+  }
+}
