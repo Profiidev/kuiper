@@ -1,5 +1,6 @@
 <script lang="ts">
   import { goto, invalidate } from '$app/navigation';
+  import { page } from '$app/state';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
@@ -18,14 +19,14 @@
     type Webhook as WebhookInfo,
     redeployApp
   } from '#lib/client/index.ts';
-  import DeleteApp from '../DeleteApp.svelte';
-  import { status } from '../table.svelte';
-  import Deploys from './Deploys.svelte';
-  import Logs from './Logs.svelte';
-  import Overview from './Overview.svelte';
-  import Secrets from './Secrets.svelte';
-  import Settings from './Settings.svelte';
-  import Webhook from './Webhook.svelte';
+  import DeleteApp from '../../DeleteApp.svelte';
+  import { status } from '../../table.svelte';
+  import Deploys from '../Deploys.svelte';
+  import Logs from '../Logs.svelte';
+  import Overview from '../Overview.svelte';
+  import Secrets from '../Secrets.svelte';
+  import Settings from '../Settings.svelte';
+  import Webhook from '../Webhook.svelte';
 
   const { data } = $props();
 
@@ -128,8 +129,20 @@
   {#if !app}
     <Skeleton class="h-64 w-full" />
   {:else}
-    <Tabs.Root value="overview" class="min-h-0 grow">
-      <Tabs.List class="max-w-full justify-start overflow-x-auto">
+    <Tabs.Root
+      value={page.params.tab ?? 'overview'}
+      class="min-h-0 grow"
+      onValueChange={(tab) => {
+        const segment = tab === 'overview' ? '' : `/${tab}`;
+        goto(`/apps/${data.path.name}${segment}`, {
+          reset: false
+        });
+      }}
+    >
+      <!-- scrolls on narrow screens without showing a scrollbar -->
+      <Tabs.List
+        class="max-w-full [scrollbar-width:none] justify-start overflow-x-auto overflow-y-hidden"
+      >
         <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
         <Tabs.Trigger value="settings">Settings</Tabs.Trigger>
         <Tabs.Trigger value="secrets">Secrets</Tabs.Trigger>
@@ -137,10 +150,11 @@
         <Tabs.Trigger value="deploys">Deploys</Tabs.Trigger>
         <Tabs.Trigger value="webhook">Webhook</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="overview" class="overflow-auto">
+      <Tabs.Content value="overview" class="-m-1 overflow-auto p-1">
         <Overview {app} {pods} {events} />
       </Tabs.Content>
-      <Tabs.Content value="settings" class="overflow-auto">
+      <!-- the padding keeps the card borders inside the scroll box -->
+      <Tabs.Content value="settings" class="-m-1 overflow-auto p-1">
         <Settings
           {app}
           {providers}
@@ -157,7 +171,7 @@
       <Tabs.Content value="logs">
         <Logs path={data.path} {pods} />
       </Tabs.Content>
-      <Tabs.Content value="deploys" class="overflow-auto">
+      <Tabs.Content value="deploys" class="-m-1 overflow-auto p-1">
         <Deploys history={app.status.history ?? []} />
       </Tabs.Content>
       <Tabs.Content value="webhook">

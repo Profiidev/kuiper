@@ -59,41 +59,41 @@
 <BaseForm schema={settings} {onsubmit} initialValue={formatData(app.spec)}>
   {#snippet children({ props })}
     <div class="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>App</h4>
         <AppFields {...props} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Routing</h4>
         <RoutingFields {...props} {providers} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Config</h4>
         <ConfigFields {...props} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Secrets</h4>
         <SecretFields {...props} {providers} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Storage</h4>
         <StorageFields {...props} {storageClasses} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Database and S3</h4>
         <DataFields {...props} {providers} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Login and network</h4>
         <LoginFields {...props} {providers} />
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Access</h4>
         {#if principals}
           <AccessFields {...props} {principals} />
         {/if}
       </section>
-      <section class="flex flex-col gap-3">
+      <section class="grid content-start gap-3">
         <h4>Advanced</h4>
         <AdvancedFields {...props} {pullSecrets} />
       </section>

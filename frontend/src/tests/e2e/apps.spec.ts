@@ -587,6 +587,47 @@ test.describe('app detail', () => {
     await expect(page).toHaveURL(/\/apps(?:\?|$)/);
   });
 
+  test('keeps the tab in the url', async ({ page }) => {
+    await gotoReady(page, '/apps/web');
+    await page.getByRole('tab', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/apps\/web\/settings$/);
+    await page.getByRole('tab', { name: 'Overview' }).click();
+    await expect(page).toHaveURL(/\/apps\/web$/);
+    await page.goBack();
+    await expect(page.getByRole('tab', { name: 'Settings' })).toHaveAttribute(
+      'data-state',
+      'active'
+    );
+
+    await gotoReady(page, '/apps/web/logs');
+    await expect(page.getByRole('tab', { name: 'Logs' })).toHaveAttribute(
+      'data-state',
+      'active'
+    );
+    const missing = await page.goto('/apps/web/nope');
+    expect(missing?.status()).toBe(404);
+  });
+
+  test('shows the tabs and cards without scrollbars or cut borders', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/web/settings');
+    const list = page.getByRole('tablist');
+    await expect(list).toBeVisible();
+    // The triggers overflow the list by a pixel, which showed a scrollbar
+    const tabs = await list.evaluate((e) => [
+      getComputedStyle(e).overflowY,
+      getComputedStyle(e).scrollbarWidth
+    ]);
+    expect(tabs).toEqual(['hidden', 'none']);
+    // The scroll box leaves room for the borders of the cards at its edges
+    const box = await page.getByRole('tabpanel').boundingBox();
+    const card = await page.getByRole('group', { name: 'Hosts' }).boundingBox();
+    expect((card?.x ?? 0) + (card?.width ?? 0)).toBeLessThanOrEqual(
+      (box?.x ?? 0) + (box?.width ?? 0) - 1
+    );
+  });
+
   test('edits the settings', async ({ page }) => {
     await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Settings' }).click();
