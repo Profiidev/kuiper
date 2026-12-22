@@ -86,6 +86,20 @@ impl Check {
     }
   }
 
+  /// The message of the unmet ready condition, e.g. the error the controller of the object reports.
+  pub fn problem(&self, status: &Value) -> Option<String> {
+    let ReadyWhen::Condition(type_) = &self.ready else {
+      return None;
+    };
+    status["conditions"]
+      .as_array()?
+      .iter()
+      .find(|c| c["type"] == *type_ && c["status"] != "True")
+      .and_then(|c| c["message"].as_str())
+      .filter(|m| !m.is_empty())
+      .map(String::from)
+  }
+
   pub fn is_ready(&self, status: &Value) -> bool {
     match &self.ready {
       ReadyWhen::Condition(type_) => {
@@ -326,6 +340,15 @@ pub mod test {
     assert!(!check.is_ready(&json!({ "conditions": [{ "type": "Ready", "status": "False" }] })));
     assert!(check.is_ready(&json!({ "phase": "Ready" })));
     assert!(!check.is_ready(&Value::Null));
+    let failed =
+      json!({ "conditions": [{ "type": "Ready", "status": "False", "message": "taken" }] });
+    assert_eq!(check.problem(&failed).as_deref(), Some("taken"));
+    assert_eq!(
+      check
+        .problem(&json!({ "conditions": [{ "type": "Ready", "status": "False", "message": "" }] })),
+      None
+    );
+    assert_eq!(check.problem(&Value::Null), None);
 
     let field = Check::on("Thing", &obj, ReadyWhen::FieldTrue("/status/status"));
     assert!(field.is_ready(&json!({ "status": true })));

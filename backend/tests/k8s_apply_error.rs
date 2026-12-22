@@ -4,8 +4,9 @@
 mod cluster;
 mod common;
 
-use cluster::{NS, Options, app_object, step};
+use cluster::{NS, Options, app_object, eventually, step};
 use common::{TestServer, prepare_env};
+use kube::api::ListParams;
 use serde_json::json;
 
 #[tokio::test]
@@ -72,4 +73,25 @@ async fn k8s_apply_error_is_shown() {
     "{ready}"
   );
   step("apply error shown");
+
+  // and as an event of the app, the events card of the UI lists it
+  let events = cluster.api("v1", "Event", Some(NS)).await;
+  eventually("ApplyFailed event", 30, async || {
+    events
+      .list(&ListParams::default())
+      .await
+      .unwrap()
+      .iter()
+      .any(|e| {
+        e.data["involvedObject"]["kind"] == "App"
+          && e.data["involvedObject"]["name"] == "app"
+          && e.data["reason"] == "ApplyFailed"
+          && e.data["type"] == "Warning"
+          && e.data["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("MODE two is not allowed"))
+      })
+  })
+  .await;
+  step("apply error event");
 }

@@ -58,6 +58,10 @@ export const handlers = [
 
   // oxlint-disable-next-line no-shadow
   appLogsWs.addEventListener('connection', ({ client }) => {
+    if (client.url.searchParams.get('previous') === 'true') {
+      client.send('panic: out of memory');
+      return;
+    }
     client.send('starting server');
     client.send('listening on :80');
   }),

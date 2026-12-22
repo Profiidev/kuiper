@@ -18,6 +18,7 @@ use kube::{
   runtime::{
     Controller, WatchStreamExt,
     controller::Action,
+    events::{Event, EventType, Recorder, Reporter},
     finalizer,
     reflector::{self, ObjectRef, Store},
     wait::{await_condition, conditions},
@@ -60,6 +61,8 @@ pub struct Context {
   /// The only namespace with apps, Kuiper needs no rights elsewhere.
   pub namespace: String,
   pub stores: Stores,
+  /// Writes events on the apps, the UI shows them with the events of their objects.
+  pub recorder: Recorder,
 }
 
 /// Caches of the watched objects, shared by the controllers and the API.
@@ -165,7 +168,15 @@ pub fn spawn(
     oidc,
     network,
   };
+  let recorder = Recorder::new(
+    client.clone(),
+    Reporter {
+      controller: "kuiper".into(),
+      instance: None,
+    },
+  );
   let ctx = Arc::new(Context {
+    recorder,
     client,
     updater,
     insecure_registries,
@@ -462,14 +473,52 @@ async fn run_apps(controller: Controller<App>, ctx: Arc<Context>) {
 async fn reconcile_app(app: Arc<App>, ctx: Arc<Context>) -> Result<Action> {
   let api: Api<App> = Api::namespaced(ctx.client.clone(), &ctx.namespace);
 
-  let action = finalizer(&api, FINALIZER, app, |event| async {
+  let action = finalizer(&api, FINALIZER, app.clone(), |event| async {
     match event {
       finalizer::Event::Apply(app) => apply_app(&api, &app, &ctx).await,
       finalizer::Event::Cleanup(app) => cleanup_app(&app, &ctx).await,
     }
   })
-  .await?;
-  Ok(action)
+  .await;
+  // the pod log is not visible in the UI, the events of the app are
+  if let Err(e) = &action {
+    warn_event(&ctx, &app, "ReconcileFailed", e.to_string()).await;
+  }
+  Ok(action?)
+}
+
+/// A warning event on the app, failures to write it are only logged.
+async fn warn_event(ctx: &Context, app: &App, reason: &str, note: String) {
+  let event = Event {
+    type_: EventType::Warning,
+    reason: reason.into(),
+    note: Some(note),
+    action: "Reconcile".into(),
+    secondary: None,
+  };
+  if let Err(e) = ctx.recorder.publish(&event, &app.object_ref(&())).await {
+    warn!(
+      "Writing the event {reason} of App {} failed: {e}",
+      app.name_any()
+    );
+  }
+}
+
+/// Image and Ready conditions that newly report a failure, each gets an event.
+pub fn new_failures<'a>(current: &[Condition], next: &'a [Condition]) -> Vec<&'a Condition> {
+  next
+    .iter()
+    .filter(|c| {
+      matches!(c.type_.as_str(), "Image" | "Ready")
+        && c.status == "False"
+        && c.reason != "Progressing"
+    })
+    .filter(|c| {
+      !current
+        .iter()
+        .any(|o| o.type_ == c.type_ && o.reason == c.reason && o.message == c.message)
+    })
+    .collect()
 }
 
 /// Owner references delete the objects of the app, only the UI needs to know.
@@ -633,6 +682,9 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
       false
     }
   };
+  for failure in new_failures(&current.conditions, &conditions) {
+    warn_event(ctx, app, &failure.reason, failure.message.clone()).await;
+  }
   status.conditions = conditions;
   status.observed_generation = generation;
 
@@ -708,7 +760,11 @@ async fn deploy(
       )
       .await?;
       if !check.is_ready(&status) {
-        waiting.push(format!("{} {}", check.kind, check.name));
+        let object = format!("{} {}", check.kind, check.name);
+        waiting.push(match check.problem(&status) {
+          Some(problem) => format!("{object} ({problem})"),
+          None => object,
+        });
       }
     }
     let ok = waiting.is_empty();
@@ -756,6 +812,35 @@ mod test {
 
   use super::*;
   use crate::k8s::providers::test::app;
+
+  #[test]
+  fn only_new_failures_get_events() {
+    let c = |type_, ok, reason: &str, message: &str| {
+      condition(&[], type_, ok, reason, message.into(), Some(1))
+    };
+    let failed = c("Ready", false, "ApplyFailed", "denied");
+    let next = [
+      failed.clone(),
+      c("Image", false, "ResolveFailed", "no such image"),
+      c("Deployment", false, "Progressing", "0/1"),
+      c("Oidc", false, "Waiting", "waiting for OAuthClient web"),
+    ];
+    let reasons = |current: &[Condition]| -> Vec<String> {
+      new_failures(current, &next)
+        .iter()
+        .map(|c| c.reason.clone())
+        .collect()
+    };
+    assert_eq!(reasons(&[]), ["ApplyFailed", "ResolveFailed"]);
+    // the same failure again is no new event, another message is
+    assert_eq!(reasons(&[failed]), ["ResolveFailed"]);
+    assert_eq!(
+      reasons(&[c("Ready", false, "ApplyFailed", "other")]),
+      ["ApplyFailed", "ResolveFailed"]
+    );
+    let progressing = [c("Ready", false, "Progressing", "")];
+    assert!(new_failures(&[], &progressing).is_empty());
+  }
 
   #[test]
   fn condition_keeps_transition_time() {

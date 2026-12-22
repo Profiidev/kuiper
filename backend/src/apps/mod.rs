@@ -492,9 +492,16 @@ struct EventInfo {
   last: Option<String>,
 }
 
-/// Objects of the app are named like the app or prefixed with it.
-pub fn belongs_to(app: &str, object: &str) -> bool {
-  object == app || object.starts_with(&format!("{app}-"))
+/// Objects of the app are named like the app or prefixed with it. An object that also matches an
+/// app with a longer name, `web-api-x` of `web-api` next to `web`, belongs to that app.
+// shortcut: an object of `web` named like another app, a volume `api` next to the app `web-api`,
+// goes to the other app. Follow owner references to upgrade, that needs read access to more kinds.
+pub fn belongs_to(app: &str, apps: &[String], object: &str) -> bool {
+  let named = |app: &str| object == app || object.starts_with(&format!("{app}-"));
+  named(app)
+    && !apps
+      .iter()
+      .any(|other| other.len() > app.len() && named(other))
 }
 
 async fn list_events(
@@ -506,10 +513,24 @@ async fn list_events(
   let (app, _) = load(&kube, &db, auth.user_id, &path).await?;
   let api: Api<Event> = kube.api()?;
   let events = api.list(&ListParams::default()).await.map_err(kube_error)?;
+  let apps: Vec<String> = kube
+    .api::<App>()?
+    .list_metadata(&ListParams::default())
+    .await
+    .map_err(kube_error)?
+    .iter()
+    .map(ResourceExt::name_any)
+    .collect();
   let name = app.name_any();
   let mut events: Vec<EventInfo> = events
     .iter()
-    .filter(|e| belongs_to(&name, e.involved_object.name.as_deref().unwrap_or_default()))
+    .filter(|e| {
+      belongs_to(
+        &name,
+        &apps,
+        e.involved_object.name.as_deref().unwrap_or_default(),
+      )
+    })
     .map(|e| EventInfo {
       type_: e.type_.clone().unwrap_or_default(),
       reason: e.reason.clone().unwrap_or_default(),
@@ -701,6 +722,20 @@ async fn list_pull_secrets(_auth: JwtAuth, kube: Kube) -> Result<Json<Vec<String
 #[derive(Deserialize)]
 struct LogQuery {
   pod: Option<String>,
+  /// The log of the container before the last restart, e.g. the run that crashed.
+  #[serde(default)]
+  previous: bool,
+}
+
+/// Follows the running container, the log of a previous one is complete.
+fn log_params(previous: bool) -> LogParams {
+  LogParams {
+    container: Some("app".into()),
+    follow: !previous,
+    previous,
+    tail_lines: Some(500),
+    ..Default::default()
+  }
 }
 
 /// Streams the logs of a pod of the app as text messages, the newest pod if none is given.
@@ -731,12 +766,7 @@ async fn logs(
   };
 
   Ok(ws.on_upgrade(move |mut socket| async move {
-    let params = LogParams {
-      container: Some("app".into()),
-      follow: true,
-      tail_lines: Some(500),
-      ..Default::default()
-    };
+    let params = log_params(query.previous);
     let stream = match api.log_stream(&pod, &params).await {
       Ok(stream) => stream,
       Err(e) => {
@@ -833,9 +863,21 @@ mod test {
   }
 
   #[test]
+  fn previous_logs_do_not_follow() {
+    assert!(log_params(false).follow);
+    let previous = log_params(true);
+    assert!(previous.previous && !previous.follow);
+  }
+
+  #[test]
   fn events_belong_by_name_prefix() {
-    assert!(belongs_to("web", "web"));
-    assert!(belongs_to("web", "web-6d9f-abc"));
-    assert!(!belongs_to("web", "webapp"));
+    let apps = ["web".to_string(), "web-api".to_string()];
+    assert!(belongs_to("web", &apps, "web"));
+    assert!(belongs_to("web", &apps, "web-6d9f-abc"));
+    assert!(!belongs_to("web", &apps, "webapp"));
+    // the objects of the longer name go to that app
+    assert!(!belongs_to("web", &apps, "web-api"));
+    assert!(!belongs_to("web", &apps, "web-api-6d9f-abc"));
+    assert!(belongs_to("web-api", &apps, "web-api-6d9f-abc"));
   }
 }
