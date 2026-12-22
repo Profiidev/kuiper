@@ -12,3 +12,4 @@ devenv.local.nix
 
 # direnv
 .direnv
+/dev/k8s/
