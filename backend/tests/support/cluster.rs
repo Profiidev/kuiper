@@ -130,7 +130,7 @@ pub async fn start(options: Options) -> (Cluster, Keep) {
   .unwrap();
   unsafe {
     std::env::set_var("KUBECONFIG", &path);
-    std::env::set_var("K8S_ENABLED", "true");
+    std::env::set_var("K8S_DISABLED", "false");
     std::env::set_var("INSECURE_REGISTRIES", registry.clone().unwrap_or_default());
     std::env::set_var("APPS_NAMESPACE", NS);
   }

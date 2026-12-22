@@ -125,7 +125,7 @@ impl Kube {
     match &self.client {
       Some(client) => Ok(client),
       None => {
-        bail!(SERVICE_UNAVAILABLE, "Kubernetes is not enabled");
+        bail!(SERVICE_UNAVAILABLE, "Kubernetes is disabled");
       }
     }
   }
@@ -700,16 +700,14 @@ async fn logs(
 }
 
 pub async fn state(router: ApiRouter, config: &Config) -> ApiRouter {
-  let client = if config.k8s_enabled {
-    match k8s::client().await {
-      Ok(client) => Some(client),
-      Err(e) => {
-        warn!("Kubernetes API disabled, failed to create client: {e}");
-        None
-      }
-    }
-  } else {
+  let client = if config.k8s_disabled() {
     None
+  } else {
+    Some(
+      k8s::client()
+        .await
+        .expect("Failed to create the Kubernetes client"),
+    )
   };
   router.layer(Extension(Kube {
     client,

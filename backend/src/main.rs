@@ -10,7 +10,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-  /// Run the web server and, with K8S_ENABLED, the operator (default)
+  /// Run the web server and the operator (default)
   Serve,
   /// Print the Kubernetes CRDs as a manifest for `kubectl apply -f -`
   Crds {

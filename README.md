@@ -33,7 +33,6 @@ Backend settings, besides those of the template:
 
 | Variable              | Default       | Meaning                                                                |
 | --------------------- | ------------- | ---------------------------------------------------------------------- |
-| `K8S_ENABLED`         | `false`       | Run the operator and the app API                                       |
 | `INSECURE_REGISTRIES` | empty         | Comma separated registries reached via plain HTTP                      |
 | `APPS_NAMESPACE`      | `kuiper-apps` | Namespace of all apps; must exist, App resources elsewhere are ignored |
 | `KUBECONFIG`          | in-cluster    | Cluster to manage                                                      |

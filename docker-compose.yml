@@ -25,7 +25,6 @@ services:
       - ./backend:/app
       - ./dev/k8s:/k8s:ro
     environment:
-      K8S_ENABLED: 'true'
       KUBECONFIG: /tmp/kubeconfig
       APPS_NAMESPACE: kuiper-apps
     networks:

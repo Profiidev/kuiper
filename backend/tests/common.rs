@@ -60,6 +60,8 @@ pub fn prepare_env() {
     std::env::set_var("SITE_URL", "http://localhost/");
     // keep logs quiet during tests
     std::env::set_var("LOG_LEVEL", "off");
+    // only the k8s_* tests start a cluster
+    std::env::set_var("K8S_DISABLED", "true");
   }
 }
 
