@@ -28,12 +28,18 @@ import type {
   ConvertOidcUserData,
   ConvertOidcUserErrors,
   ConvertOidcUserResponses,
+  CreateAppData,
+  CreateAppErrors,
+  CreateAppResponses,
   CreateGroupData,
   CreateGroupErrors,
   CreateGroupResponses,
   CreateUserData,
   CreateUserErrors,
   CreateUserResponses,
+  DeleteAppData,
+  DeleteAppErrors,
+  DeleteAppResponses,
   DeleteGroupData,
   DeleteGroupErrors,
   DeleteGroupResponses,
@@ -46,6 +52,15 @@ import type {
   EditUserData,
   EditUserErrors,
   EditUserResponses,
+  GetAppData,
+  GetAppErrors,
+  GetAppResponses,
+  GetAppSecretsData,
+  GetAppSecretsErrors,
+  GetAppSecretsResponses,
+  GetAppWebhookData,
+  GetAppWebhookErrors,
+  GetAppWebhookResponses,
   GetGeneralSettingsData,
   GetGeneralSettingsErrors,
   GetGeneralSettingsResponses,
@@ -72,12 +87,30 @@ import type {
   IsSetupResponses,
   KeyData,
   KeyResponses,
+  ListAppEventsData,
+  ListAppEventsErrors,
+  ListAppEventsResponses,
+  ListAppPodsData,
+  ListAppPodsErrors,
+  ListAppPodsResponses,
+  ListAppsData,
+  ListAppsErrors,
+  ListAppsResponses,
   ListGroupsData,
   ListGroupsErrors,
   ListGroupsResponses,
   ListGroupsSimpleData,
   ListGroupsSimpleErrors,
   ListGroupsSimpleResponses,
+  ListNamespacesData,
+  ListNamespacesErrors,
+  ListNamespacesResponses,
+  ListPrincipalsData,
+  ListPrincipalsErrors,
+  ListPrincipalsResponses,
+  ListProvidersData,
+  ListProvidersErrors,
+  ListProvidersResponses,
   ListUsersData,
   ListUsersErrors,
   ListUsersResponses,
@@ -89,6 +122,12 @@ import type {
   MailActiveData,
   MailActiveErrors,
   MailActiveResponses,
+  RedeployAppData,
+  RedeployAppErrors,
+  RedeployAppResponses,
+  RegenerateAppWebhookData,
+  RegenerateAppWebhookErrors,
+  RegenerateAppWebhookResponses,
   ResetPasswordData,
   ResetPasswordErrors,
   ResetPasswordResponses,
@@ -107,6 +146,9 @@ import type {
   SendResetLinkData,
   SendResetLinkErrors,
   SendResetLinkResponses,
+  SetAppSecretsData,
+  SetAppSecretsErrors,
+  SetAppSecretsResponses,
   StartEmailChangeData,
   StartEmailChangeErrors,
   StartEmailChangeResponses,
@@ -117,9 +159,14 @@ import type {
   TestMailResponses,
   TestResponses,
   TestTokenData,
+  TriggerWebhookData,
+  TriggerWebhookErrors,
   UpdateAccountData,
   UpdateAccountErrors,
   UpdateAccountResponses,
+  UpdateAppData,
+  UpdateAppErrors,
+  UpdateAppResponses,
   UpdateAvatarData,
   UpdateAvatarErrors,
   UpdateAvatarResponses,
@@ -721,5 +768,172 @@ export const test = <ThrowOnError extends boolean = false>(
 ): RequestResult<TestResponses, TestErrors, ThrowOnError> =>
   (options?.client ?? client).get<TestResponses, TestErrors, ThrowOnError>({
     url: '/api/dummy/test',
+    ...options
+  });
+
+export const listApps = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAppsData, ThrowOnError>
+): RequestResult<ListAppsResponses, ListAppsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListAppsResponses,
+    ListAppsErrors,
+    ThrowOnError
+  >({ url: '/api/apps', ...options });
+
+export const createApp = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAppData, ThrowOnError>
+): RequestResult<CreateAppResponses, CreateAppErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    CreateAppResponses,
+    CreateAppErrors,
+    ThrowOnError
+  >({
+    url: '/api/apps',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const listNamespaces = <ThrowOnError extends boolean = false>(
+  options?: Options<ListNamespacesData, ThrowOnError>
+): RequestResult<ListNamespacesResponses, ListNamespacesErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListNamespacesResponses,
+    ListNamespacesErrors,
+    ThrowOnError
+  >({ url: '/api/apps/namespaces', ...options });
+
+export const listPrincipals = <ThrowOnError extends boolean = false>(
+  options?: Options<ListPrincipalsData, ThrowOnError>
+): RequestResult<ListPrincipalsResponses, ListPrincipalsErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListPrincipalsResponses,
+    ListPrincipalsErrors,
+    ThrowOnError
+  >({ url: '/api/apps/principals', ...options });
+
+export const listProviders = <ThrowOnError extends boolean = false>(
+  options?: Options<ListProvidersData, ThrowOnError>
+): RequestResult<ListProvidersResponses, ListProvidersErrors, ThrowOnError> =>
+  (options?.client ?? client).get<
+    ListProvidersResponses,
+    ListProvidersErrors,
+    ThrowOnError
+  >({ url: '/api/apps/providers', ...options });
+
+export const deleteApp = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAppData, ThrowOnError>
+): RequestResult<DeleteAppResponses, DeleteAppErrors, ThrowOnError> =>
+  (options.client ?? client).delete<
+    DeleteAppResponses,
+    DeleteAppErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}', ...options });
+
+export const getApp = <ThrowOnError extends boolean = false>(
+  options: Options<GetAppData, ThrowOnError>
+): RequestResult<GetAppResponses, GetAppErrors, ThrowOnError> =>
+  (options.client ?? client).get<GetAppResponses, GetAppErrors, ThrowOnError>({
+    url: '/api/apps/{namespace}/{name}',
+    ...options
+  });
+
+export const updateApp = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAppData, ThrowOnError>
+): RequestResult<UpdateAppResponses, UpdateAppErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    UpdateAppResponses,
+    UpdateAppErrors,
+    ThrowOnError
+  >({
+    url: '/api/apps/{namespace}/{name}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const getAppSecrets = <ThrowOnError extends boolean = false>(
+  options: Options<GetAppSecretsData, ThrowOnError>
+): RequestResult<GetAppSecretsResponses, GetAppSecretsErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetAppSecretsResponses,
+    GetAppSecretsErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}/secrets', ...options });
+
+export const setAppSecrets = <ThrowOnError extends boolean = false>(
+  options: Options<SetAppSecretsData, ThrowOnError>
+): RequestResult<SetAppSecretsResponses, SetAppSecretsErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    SetAppSecretsResponses,
+    SetAppSecretsErrors,
+    ThrowOnError
+  >({
+    url: '/api/apps/{namespace}/{name}/secrets',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const listAppPods = <ThrowOnError extends boolean = false>(
+  options: Options<ListAppPodsData, ThrowOnError>
+): RequestResult<ListAppPodsResponses, ListAppPodsErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    ListAppPodsResponses,
+    ListAppPodsErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}/pods', ...options });
+
+export const listAppEvents = <ThrowOnError extends boolean = false>(
+  options: Options<ListAppEventsData, ThrowOnError>
+): RequestResult<ListAppEventsResponses, ListAppEventsErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    ListAppEventsResponses,
+    ListAppEventsErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}/events', ...options });
+
+export const redeployApp = <ThrowOnError extends boolean = false>(
+  options: Options<RedeployAppData, ThrowOnError>
+): RequestResult<RedeployAppResponses, RedeployAppErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    RedeployAppResponses,
+    RedeployAppErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}/redeploy', ...options });
+
+export const getAppWebhook = <ThrowOnError extends boolean = false>(
+  options: Options<GetAppWebhookData, ThrowOnError>
+): RequestResult<GetAppWebhookResponses, GetAppWebhookErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetAppWebhookResponses,
+    GetAppWebhookErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}/webhook', ...options });
+
+export const regenerateAppWebhook = <ThrowOnError extends boolean = false>(
+  options: Options<RegenerateAppWebhookData, ThrowOnError>
+): RequestResult<
+  RegenerateAppWebhookResponses,
+  RegenerateAppWebhookErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RegenerateAppWebhookResponses,
+    RegenerateAppWebhookErrors,
+    ThrowOnError
+  >({ url: '/api/apps/{namespace}/{name}/webhook', ...options });
+
+export const triggerWebhook = <ThrowOnError extends boolean = false>(
+  options: Options<TriggerWebhookData, ThrowOnError>
+): RequestResult<unknown, TriggerWebhookErrors, ThrowOnError> =>
+  (options.client ?? client).post<unknown, TriggerWebhookErrors, ThrowOnError>({
+    url: '/api/webhook/{namespace}/{name}',
     ...options
   });

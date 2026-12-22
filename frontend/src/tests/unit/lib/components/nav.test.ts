@@ -11,7 +11,7 @@ const permissionValues = new Set<string>(Object.values(Permission));
 
 describe('nav items', () => {
   it('defines the top-level groups in order', () => {
-    expect(items.map((g) => g.label)).toEqual(['Overview', 'Administration']);
+    expect(items.map((g) => g.label)).toEqual(['Overview', 'Apps', 'Administration']);
   });
 
   it('gives every group a label and at least one item', () => {

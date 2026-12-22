@@ -32,6 +32,9 @@ const publicUpdaterWs = ws.link('*/api/notes/update/*');
  */
 const appLoginWs = ws.link('*/api/auth/app/device_login');
 
+/** Log stream of an app: sends two lines and stays open. */
+const appLogsWs = ws.link('*/api/apps/*/*/logs');
+
 /**
  * Reuses the generated `handle*` factories (the same mock api the unit
  * tests use). The factories build their URL from the client's `baseUrl`; in the
@@ -51,6 +54,12 @@ export const handlers = [
   // oxlint-disable-next-line no-shadow
   appLoginWs.addEventListener('connection', ({ client }) => {
     client.send('device-login-code');
+  }),
+
+  // oxlint-disable-next-line no-shadow
+  appLogsWs.addEventListener('connection', ({ client }) => {
+    client.send('starting server');
+    client.send('listening on :80');
   }),
 
   gen.handleIsSetup(({ cookies }) => j(data.isSetupOf(cookies))),
@@ -84,6 +93,33 @@ export const handlers = [
     )
   ),
   gen.handleUserInfo(() => j(data.userDetails)),
+
+  // Apps.
+  gen.handleListApps(({ cookies }) => j(data.apps[scn(cookies)])),
+  gen.handleGetApp(({ params }) =>
+    params.name === 'missing'
+      ? (new HttpResponse(null, { status: 404 }) as never)
+      : j(data.appDetails)
+  ),
+  gen.handleListProviders(() => j(data.providers)),
+  gen.handleListPrincipals(() => j(data.principals)),
+  gen.handleListAppPods(() => j(data.pods)),
+  gen.handleListAppEvents(() => j(data.events)),
+  gen.handleGetAppSecrets(() => j({ keys: ['TOKEN'] })),
+  gen.handleSetAppSecrets(() => j({ keys: ['TOKEN'] })),
+  gen.handleGetAppWebhook(() => j(data.webhook)),
+  gen.handleRegenerateAppWebhook(() =>
+    j({ ...data.webhook, token: 'new-token' })
+  ),
+  gen.handleCreateApp(async ({ request }) => {
+    const body = (await request.json()) as { name: string; namespace: string };
+    return body.name === 'taken'
+      ? (new HttpResponse(null, { status: 409 }) as never)
+      : j({ name: body.name, namespace: body.namespace });
+  }),
+  gen.handleUpdateApp(() => j(data.appDetails)),
+  gen.handleRedeployApp(() => new HttpResponse(null, { status: 200 }) as never),
+  gen.handleDeleteApp(() => new HttpResponse(null, { status: 200 }) as never),
 
   // Mutations return a generic success so submit flows resolve.
   gen.handleCreateGroup(() => j({ uuid: 'group-new' })),

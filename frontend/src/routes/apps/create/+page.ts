@@ -1,0 +1,7 @@
+import { listPrincipals, listProviders } from '#lib/client/index.ts';
+import type { PageLoad } from './$types';
+
+export const load: PageLoad = ({ fetch }) => ({
+  principals: listPrincipals({ fetch }).then(({ data }) => data),
+  providers: listProviders({ fetch }).then(({ data }) => data ?? [])
+});

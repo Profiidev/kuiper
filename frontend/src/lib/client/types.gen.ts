@@ -4,8 +4,115 @@ export type ClientOptions = {
   baseUrl: 'http://localhost:5173' | (string & {});
 };
 
+export type Access = {
+  groups?: Array<string>;
+  users?: Array<string>;
+};
+
 export type AccountUpdate = {
   username: string;
+};
+
+export type AppDetails = {
+  /**
+   * Kuiper created the namespace and deletes it with the app.
+   */
+  managed_namespace: boolean;
+  name: string;
+  namespace: string;
+  spec: AppSpec;
+  status: AppStatus;
+  uid: string;
+};
+
+export type AppInfo = {
+  created?: string | null;
+  image: string;
+  name: string;
+  namespace: string;
+  ready: boolean;
+  reason: string;
+  uid: string;
+  urls: Array<string>;
+};
+
+export type AppPath = {
+  name: string;
+  namespace: string;
+};
+
+/**
+ * A container that runs in the namespace of the resource and is optionally exposed via HTTPS.
+ */
+export type AppSpec = {
+  /**
+   * Users and groups of Kuiper that can see and edit the app in the UI.
+   */
+  access?: Access;
+  args?: Array<string> | null;
+  command?: Array<string> | null;
+  database?: DatabaseClaim | null;
+  /**
+   * Plain environment variables, stored in a ConfigMap.
+   */
+  env?: {
+    [key: string]: string;
+  };
+  /**
+   * Config files, stored in a ConfigMap.
+   */
+  files?: Array<File>;
+  /**
+   * Hostnames the app is exposed on via the ingress provider.
+   */
+  hosts?: Array<Host>;
+  /**
+   * Image reference, e.g. `ghcr.io/org/app:latest`. A tag is pinned to its digest on deploy.
+   */
+  image: string;
+  /**
+   * Secrets of type `kubernetes.io/dockerconfigjson` in the namespace of the app.
+   */
+  imagePullSecrets?: Array<string>;
+  /**
+   * Name of the ingress provider, the default one if omitted.
+   */
+  ingress?: string | null;
+  network?: NetworkClaim | null;
+  oidc?: OidcClaim | null;
+  ports?: Array<Port>;
+  probes?: Probes;
+  replicas?: number;
+  resources?: IoK8sApiCoreV1ResourceRequirements | null;
+  secrets?: Secrets;
+  storage?: StorageClaim | null;
+  volumes?: Array<Volume>;
+};
+
+export type AppStatus = {
+  conditions?: Array<IoK8sApimachineryPkgApisMetaV1Condition>;
+  digest?: string | null;
+  /**
+   * Objects outside the namespace, deleted with the app.
+   */
+  foreign?: Array<ForeignRef>;
+  /**
+   * Latest deploys first.
+   */
+  history?: Array<Deploy>;
+  /**
+   * Image the digest was resolved for.
+   */
+  image?: string | null;
+  observedGeneration?: number | null;
+  /**
+   * Last handled redeploy request.
+   */
+  redeployAt?: string | null;
+  /**
+   * URLs the app is reachable at.
+   */
+  urls?: Array<string>;
 };
 
 export type AuthConfig = {
@@ -27,6 +134,22 @@ export type ChangeUserEmail = {
   uuid: string;
 };
 
+export type CreateApp = {
+  /**
+   * Create the namespace for the app; it is deleted with the app.
+   */
+  create_namespace?: boolean;
+  name: string;
+  namespace: string;
+  /**
+   * Secret values, only ever written.
+   */
+  secrets?: {
+    [key: string]: string;
+  };
+  spec: AppSpec;
+};
+
 export type CreateGroupRequest = {
   name: string;
 };
@@ -41,12 +164,38 @@ export type CreateUserResponse = {
   uuid: string;
 };
 
+export type Created = {
+  name: string;
+  namespace: string;
+};
+
+export type DatabaseClaim = {
+  /**
+   * Environment variables built from templates of the provider, the provider's
+   * defaults if empty.
+   */
+  env?: {
+    [key: string]: string;
+  };
+  provider?: string | null;
+};
+
 export type DeleteGroupRequest = {
   uuid: string;
 };
 
 export type DeleteUserRequest = {
   uuid: string;
+};
+
+export type Deploy = {
+  /**
+   * RFC 3339 time of the deploy.
+   */
+  at: string;
+  digest?: string | null;
+  image: string;
+  reason: string;
 };
 
 export type DetailUserInfo = {
@@ -74,8 +223,49 @@ export type EmailChangeConfirm = {
   old_code: string;
 };
 
+export type EventInfo = {
+  count: number;
+  last?: string | null;
+  message: string;
+  object: string;
+  reason: string;
+  type: string;
+};
+
+export type ExternalSecretRef = {
+  /**
+   * Key of the secret in the provider, e.g. `apps/sure`.
+   */
+  key: string;
+  /**
+   * Properties to sync, all if empty.
+   */
+  properties?: Array<string>;
+  /**
+   * Name of the secret provider, the default one if omitted.
+   */
+  provider?: string | null;
+};
+
+export type File = {
+  content: string;
+  path: string;
+};
+
+export type ForeignRef = {
+  apiVersion: string;
+  kind: string;
+  name: string;
+  namespace: string;
+};
+
 export type GeneralSettings = {
   site_url: string;
+};
+
+export type GeneratedSecret = {
+  key: string;
+  length?: number;
 };
 
 export type GroupCreateResponse = {
@@ -103,6 +293,42 @@ export type GroupInfo = {
 
 export type GroupViewPath = {
   uuid: string;
+};
+
+export type Host = {
+  /**
+   * Name of the cert provider, the default one if omitted.
+   */
+  cert?: string | null;
+  /**
+   * Name of the DNS provider, the default one if omitted.
+   */
+  dns?: string | null;
+  host: string;
+  /**
+   * Defaults to `/` on the first port.
+   */
+  paths?: Array<HostPath>;
+  /**
+   * Overrides the proxy setting of the DNS provider.
+   */
+  proxied?: boolean | null;
+};
+
+export type HostPath = {
+  path?: string;
+  /**
+   * Name of the port, the first port if omitted.
+   */
+  port?: string | null;
+};
+
+export type HttpProbe = {
+  path: string;
+  /**
+   * Name of the port, the first port if omitted.
+   */
+  port?: string | null;
 };
 
 export type IsSetupResponse = {
@@ -144,10 +370,36 @@ export type MailSettingsResponse = {
   settings: MailSettings;
 };
 
+export type NetworkClaim = {
+  /**
+   * TCP ports the app may reach on the internet, in addition to the provider's.
+   */
+  egressPorts?: Array<number>;
+  provider?: string | null;
+};
+
 export type OidcCallbackQuery = {
   code?: string | null;
   error?: string | null;
   state?: string | null;
+};
+
+export type OidcClaim = {
+  clientIdKey?: string;
+  clientSecretKey?: string;
+  /**
+   * Protects all hosts with a login in front of the app.
+   */
+  forwardAuth?: boolean;
+  /**
+   * Groups that may log in.
+   */
+  groups?: Array<string>;
+  provider?: string | null;
+  /**
+   * Callback path of the app's own OIDC login, e.g. `/auth/callback`.
+   */
+  redirectPath?: string | null;
 };
 
 export type OidcSetupResponse = {
@@ -163,6 +415,44 @@ export type OidcUrlQuery = {
 export type PasswordUpdate = {
   new_password: string;
   old_password: string;
+};
+
+export type PodInfo = {
+  created?: string | null;
+  name: string;
+  phase: string;
+  ready: boolean;
+  restarts: number;
+};
+
+export type Port = {
+  name: string;
+  port: number;
+};
+
+export type Principal = {
+  name: string;
+  uuid: string;
+};
+
+export type Principals = {
+  groups: Array<Principal>;
+  users: Array<Principal>;
+};
+
+export type Probes = {
+  liveness?: HttpProbe | null;
+  readiness?: HttpProbe | null;
+};
+
+export type ProviderInfo = {
+  default: boolean;
+  kind: string;
+  message: string;
+  name: string;
+  ready: boolean;
+  reason: string;
+  variant: string;
 };
 
 export type ResetPasswordPayload = {
@@ -183,6 +473,39 @@ export const SsoType = { OIDC: 'Oidc', NONE: 'None' } as const;
 
 export type SsoType = (typeof SsoType)[keyof typeof SsoType];
 
+export type SecretFile = {
+  key: string;
+  path: string;
+};
+
+export type SecretKeys = {
+  keys: Array<string>;
+};
+
+export type Secrets = {
+  /**
+   * Secrets synced from a secret provider into the environment.
+   */
+  external?: Array<ExternalSecretRef>;
+  /**
+   * Keys of the inline or generated secrets mounted as files.
+   */
+  files?: Array<SecretFile>;
+  /**
+   * Random values created once and never changed, e.g. for `SECRET_KEY_BASE`.
+   */
+  generate?: Array<GeneratedSecret>;
+};
+
+export type SetSecrets = {
+  /**
+   * All keys of the secret. `null` keeps the current value, missing keys are removed.
+   */
+  values: {
+    [key: string]: string | null;
+  };
+};
+
 export type SetupPayload = {
   admin_email: string;
   admin_password: string;
@@ -197,6 +520,20 @@ export type SimpleGroupInfo = {
 export type SimpleUserInfo = {
   id: string;
   name: string;
+};
+
+export type StorageClaim = {
+  /**
+   * Overrides the names of the injected keys, by provider field.
+   */
+  keys?: {
+    [key: string]: string;
+  };
+  provider?: string | null;
+};
+
+export type UpdateApp = {
+  spec: AppSpec;
 };
 
 export type UserAvatarResetRequest = {
@@ -246,6 +583,138 @@ export type UserSettingsResponse = {
 export type UserViewPath = {
   uuid: string;
 };
+
+export type Volume = {
+  accessMode?: string;
+  mountPath: string;
+  name: string;
+  /**
+   * Requested size, e.g. `1Gi`.
+   */
+  size: string;
+  storageClass?: string | null;
+};
+
+export type Webhook = {
+  token: string;
+  url: string;
+};
+
+/**
+ * ResourceClaim references one entry in PodSpec.ResourceClaims.
+ */
+export type IoK8sApiCoreV1ResourceClaim = {
+  /**
+   * Name must match the name of one entry in pod.spec.resourceClaims of the Pod where this field is used. It makes that resource available inside a container.
+   */
+  name: string;
+  /**
+   * Request is the name chosen for a request in the referenced claim. If empty, everything from the claim is made available, otherwise only the result of this request.
+   */
+  request?: string;
+};
+
+/**
+ * ResourceRequirements describes the compute resource requirements.
+ */
+export type IoK8sApiCoreV1ResourceRequirements = {
+  /**
+   * Claims lists the names of resources, defined in spec.resourceClaims, that are used by this container.
+   *
+   * This field depends on the DynamicResourceAllocation feature gate.
+   *
+   * This field is immutable. It can only be set for containers.
+   */
+  claims?: Array<IoK8sApiCoreV1ResourceClaim>;
+  /**
+   * Limits describes the maximum amount of compute resources allowed. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+   */
+  limits?: {
+    [key: string]: IoK8sApimachineryPkgApiResourceQuantity;
+  };
+  /**
+   * Requests describes the minimum amount of compute resources required. If Requests is omitted for a container, it defaults to Limits if that is explicitly specified, otherwise to an implementation-defined value. Requests cannot exceed Limits. More info: https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/
+   */
+  requests?: {
+    [key: string]: IoK8sApimachineryPkgApiResourceQuantity;
+  };
+};
+
+/**
+ * Quantity is a fixed-point representation of a number. It provides convenient marshaling/unmarshaling in JSON and YAML, in addition to String() and AsInt64() accessors.
+ *
+ * The serialization format is:
+ *
+ * ``` <quantity>        ::= <signedNumber><suffix>
+ *
+ * (Note that <suffix> may be empty, from the "" case in <decimalSI>.)
+ *
+ * <digit>           ::= 0 | 1 | ... | 9 <digits>          ::= <digit> | <digit><digits> <number>          ::= <digits> | <digits>.<digits> | <digits>. | .<digits> <sign>            ::= "+" | "-" <signedNumber>    ::= <number> | <sign><number> <suffix>          ::= <binarySI> | <decimalExponent> | <decimalSI> <binarySI>        ::= Ki | Mi | Gi | Ti | Pi | Ei
+ *
+ * (International System of units; See: http://physics.nist.gov/cuu/Units/binary.html)
+ *
+ * <decimalSI>       ::= m | "" | k | M | G | T | P | E
+ *
+ * (Note that 1024 = 1Ki but 1000 = 1k; I didn't choose the capitalization.)
+ *
+ * <decimalExponent> ::= "e" <signedNumber> | "E" <signedNumber> ```
+ *
+ * No matter which of the three exponent forms is used, no quantity may represent a number greater than 2^63-1 in magnitude, nor may it have more than 3 decimal places. Numbers larger or more precise will be capped or rounded up. (E.g.: 0.1m will rounded up to 1m.) This may be extended in the future if we require larger or smaller quantities.
+ *
+ * When a Quantity is parsed from a string, it will remember the type of suffix it had, and will use the same type again when it is serialized.
+ *
+ * Before serializing, Quantity will be put in "canonical form". This means that Exponent/suffix will be adjusted up or down (with a corresponding increase or decrease in Mantissa) such that:
+ *
+ * - No precision is lost - No fractional digits will be emitted - The exponent (or suffix) is as large as possible.
+ *
+ * The sign will be omitted unless the number is negative.
+ *
+ * Examples:
+ *
+ * - 1.5 will be serialized as "1500m" - 1.5Gi will be serialized as "1536Mi"
+ *
+ * Note that the quantity will NEVER be internally represented by a floating point number. That is the whole point of this exercise.
+ *
+ * Non-canonical values will still parse as long as they are well formed, but will be re-emitted in their canonical form. (So always use canonical form, or don't diff.)
+ *
+ * This format is intended to make it difficult to use these numbers without writing some sort of special handling code in the hopes that that will cause implementors to also use a fixed point implementation.
+ */
+export type IoK8sApimachineryPkgApiResourceQuantity = unknown;
+
+/**
+ * Condition contains details for one aspect of the current state of this API Resource.
+ */
+export type IoK8sApimachineryPkgApisMetaV1Condition = {
+  /**
+   * lastTransitionTime is the last time the condition transitioned from one status to another. This should be when the underlying condition changed.  If that is not known, then using the time when the API field changed is acceptable.
+   */
+  lastTransitionTime: IoK8sApimachineryPkgApisMetaV1Time;
+  /**
+   * message is a human readable message indicating details about the transition. This may be an empty string.
+   */
+  message: string;
+  /**
+   * observedGeneration represents the .metadata.generation that the condition was set based upon. For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date with respect to the current state of the instance.
+   */
+  observedGeneration?: number;
+  /**
+   * reason contains a programmatic identifier indicating the reason for the condition's last transition. Producers of specific condition types may define expected values and meanings for this field, and whether the values are considered a guaranteed API. The value should be a CamelCase string. This field may not be empty.
+   */
+  reason: string;
+  /**
+   * status of the condition, one of True, False, Unknown.
+   */
+  status: string;
+  /**
+   * type of condition in CamelCase or in foo.example.com/CamelCase.
+   */
+  type: string;
+};
+
+/**
+ * Time is a wrapper around time.Time which supports correct marshaling to YAML and JSON.  Wrappers are provided for many of the factory methods that the time package offers.
+ */
+export type IoK8sApimachineryPkgApisMetaV1Time = Date;
 
 export type IsSetupData = {
   body?: never;
@@ -1546,4 +2015,471 @@ export type TestResponses = {
    * plain text
    */
   200: unknown;
+};
+
+export type ListAppsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps';
+};
+
+export type ListAppsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListAppsResponses = {
+  200: Array<AppInfo>;
+};
+
+export type ListAppsResponse = ListAppsResponses[keyof ListAppsResponses];
+
+export type CreateAppData = {
+  body: CreateApp;
+  path?: never;
+  query?: never;
+  url: '/api/apps';
+};
+
+export type CreateAppErrors = {
+  /**
+   * Failed to parse the request body as JSON
+   */
+  400: string;
+  /**
+   * Expected request with `Content-Type: application/json`
+   */
+  415: string;
+  /**
+   * Failed to deserialize the JSON body into the target type
+   */
+  422: string;
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type CreateAppError = CreateAppErrors[keyof CreateAppErrors];
+
+export type CreateAppResponses = {
+  200: Created;
+};
+
+export type CreateAppResponse = CreateAppResponses[keyof CreateAppResponses];
+
+export type ListNamespacesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/namespaces';
+};
+
+export type ListNamespacesErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListNamespacesResponses = {
+  200: Array<string>;
+};
+
+export type ListNamespacesResponse =
+  ListNamespacesResponses[keyof ListNamespacesResponses];
+
+export type ListPrincipalsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/principals';
+};
+
+export type ListPrincipalsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListPrincipalsResponses = {
+  200: Principals;
+};
+
+export type ListPrincipalsResponse =
+  ListPrincipalsResponses[keyof ListPrincipalsResponses];
+
+export type ListProvidersData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/providers';
+};
+
+export type ListProvidersErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListProvidersResponses = {
+  200: Array<ProviderInfo>;
+};
+
+export type ListProvidersResponse =
+  ListProvidersResponses[keyof ListProvidersResponses];
+
+export type DeleteAppData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}';
+};
+
+export type DeleteAppErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type DeleteAppResponses = {
+  /**
+   * no content
+   */
+  200: unknown;
+};
+
+export type GetAppData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}';
+};
+
+export type GetAppErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type GetAppResponses = {
+  200: AppDetails;
+};
+
+export type GetAppResponse = GetAppResponses[keyof GetAppResponses];
+
+export type UpdateAppData = {
+  body: UpdateApp;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}';
+};
+
+export type UpdateAppErrors = {
+  /**
+   * Failed to parse the request body as JSON
+   */
+  400: string;
+  /**
+   * Expected request with `Content-Type: application/json`
+   */
+  415: string;
+  /**
+   * Failed to deserialize the JSON body into the target type
+   */
+  422: string;
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type UpdateAppError = UpdateAppErrors[keyof UpdateAppErrors];
+
+export type UpdateAppResponses = {
+  200: AppDetails;
+};
+
+export type UpdateAppResponse = UpdateAppResponses[keyof UpdateAppResponses];
+
+export type GetAppSecretsData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/secrets';
+};
+
+export type GetAppSecretsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type GetAppSecretsResponses = {
+  200: SecretKeys;
+};
+
+export type GetAppSecretsResponse =
+  GetAppSecretsResponses[keyof GetAppSecretsResponses];
+
+export type SetAppSecretsData = {
+  body: SetSecrets;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/secrets';
+};
+
+export type SetAppSecretsErrors = {
+  /**
+   * Failed to parse the request body as JSON
+   */
+  400: string;
+  /**
+   * Expected request with `Content-Type: application/json`
+   */
+  415: string;
+  /**
+   * Failed to deserialize the JSON body into the target type
+   */
+  422: string;
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type SetAppSecretsError = SetAppSecretsErrors[keyof SetAppSecretsErrors];
+
+export type SetAppSecretsResponses = {
+  /**
+   * no content
+   */
+  200: unknown;
+};
+
+export type ListAppPodsData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/pods';
+};
+
+export type ListAppPodsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListAppPodsResponses = {
+  200: Array<PodInfo>;
+};
+
+export type ListAppPodsResponse =
+  ListAppPodsResponses[keyof ListAppPodsResponses];
+
+export type ListAppEventsData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/events';
+};
+
+export type ListAppEventsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListAppEventsResponses = {
+  200: Array<EventInfo>;
+};
+
+export type ListAppEventsResponse =
+  ListAppEventsResponses[keyof ListAppEventsResponses];
+
+export type RedeployAppData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/redeploy';
+};
+
+export type RedeployAppErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type RedeployAppResponses = {
+  /**
+   * no content
+   */
+  200: unknown;
+};
+
+export type GetAppWebhookData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/webhook';
+};
+
+export type GetAppWebhookErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type GetAppWebhookResponses = {
+  200: Webhook;
+};
+
+export type GetAppWebhookResponse =
+  GetAppWebhookResponses[keyof GetAppWebhookResponses];
+
+export type RegenerateAppWebhookData = {
+  body?: never;
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/apps/{namespace}/{name}/webhook';
+};
+
+export type RegenerateAppWebhookErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type RegenerateAppWebhookResponses = {
+  200: Webhook;
+};
+
+export type RegenerateAppWebhookResponse =
+  RegenerateAppWebhookResponses[keyof RegenerateAppWebhookResponses];
+
+export type TriggerWebhookData = {
+  body?: never;
+  headers: {
+    authorization: string;
+  };
+  path: {
+    name: string;
+    namespace: string;
+  };
+  query?: never;
+  url: '/api/webhook/{namespace}/{name}';
+};
+
+export type TriggerWebhookErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
 };
