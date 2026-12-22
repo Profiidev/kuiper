@@ -59,7 +59,7 @@
 />
 
 <!-- without an ingress provider no host is exposed -->
-<div class="flex flex-col" hidden={$form.ingress?.[0] === OFF}>
+<div class="flex grow flex-col" hidden={$form.ingress?.[0] === OFF}>
   <CardList
     {...props}
     key="hosts"

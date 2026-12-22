@@ -46,7 +46,12 @@
   let list: HTMLElement | null = $state(null);
 </script>
 
-<div class="flex flex-col gap-2" role="group" aria-label={label}>
+<!-- in a flex column with spare height the scroll box grows into it -->
+<div
+  class="flex flex-col gap-2 {scroll ? 'grow' : ''}"
+  role="group"
+  aria-label={label}
+>
   <div class="flex items-center gap-2">
     <span class="text-sm font-medium">{label}</span>
     <Badge variant="secondary">{$values.length}</Badge>
@@ -77,7 +82,10 @@
     {/each}
   {/snippet}
   {#if scroll}
-    <ScrollArea class="rounded-2xl border {scroll}" bind:viewportRef={list}>
+    <ScrollArea
+      class="grow rounded-2xl border {scroll}"
+      bind:viewportRef={list}
+    >
       <div class="flex flex-col gap-2 p-2">
         {@render rows()}
       </div>

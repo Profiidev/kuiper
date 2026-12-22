@@ -374,6 +374,35 @@ test.describe('app create', () => {
     }
   });
 
+  test('volume list fills the free height and scrolls', async ({
+    isMobile,
+    page
+  }) => {
+    test.skip(isMobile, 'desktop layout only');
+    await gotoReady(page, '/apps/create');
+    await expect(page.getByText('App', { exact: true })).toBeVisible();
+    const height = await formHeight(page);
+    await fillApp(page, 'web');
+    await next(page, 3);
+    const box = page.getByRole('group', { name: 'Volumes' });
+    const add = page.getByRole('button', { name: 'Add volume' });
+    await add.click();
+    // The scroll box reaches down to the add button
+    const area = await box.locator('[data-slot="scroll-area"]').boundingBox();
+    const button = await add.boundingBox();
+    expect(
+      (button?.y ?? 0) - ((area?.y ?? 0) + (area?.height ?? 0))
+    ).toBeLessThan(16);
+    for (let i = 0; i < 5; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await add.click();
+    }
+    await expect.poll(async () => formHeight(page)).toBe(height);
+    await expect(
+      page.getByLabel('Name', { exact: true }).last()
+    ).toBeInViewport();
+  });
+
   test('tag inputs are as high as text inputs', async ({ page }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');

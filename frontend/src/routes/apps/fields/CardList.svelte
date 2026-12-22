@@ -46,13 +46,14 @@
   let list: HTMLElement | null = $state(null);
 </script>
 
-<div class="flex flex-col gap-3" role="group" aria-label={label}>
+<!-- in a flex column with spare height the scroll box grows into it -->
+<div class="flex grow flex-col gap-3" role="group" aria-label={label}>
   <div class="flex items-center gap-2">
     <span class="text-sm font-medium">{label}</span>
     <Badge variant="secondary">{$values.length}</Badge>
   </div>
   <!-- rounder than the cards by the padding, so the corners run parallel -->
-  <ScrollArea class="rounded-3xl border {height}" bind:viewportRef={list}>
+  <ScrollArea class="grow rounded-3xl border {height}" bind:viewportRef={list}>
     <div class="flex flex-col gap-3 p-2">
       {#each $values as _, i (i)}
         <Card.Root class="gap-3 py-4" aria-label="{item} {i + 1}">

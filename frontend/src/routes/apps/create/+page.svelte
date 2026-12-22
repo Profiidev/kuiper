@@ -58,8 +58,8 @@
   // Every step is at least as high as the tallest of the first four, the buttons stay at the bottom
   const sameHeight = [
     'min-h-172',
-    '[&>[data-slot=card-content]]:flex [&>[data-slot=card-content]]:flex-1',
-    '[&>[data-slot=card-content]>form]:flex [&>[data-slot=card-content]>form]:flex-1 [&>[data-slot=card-content]>form]:flex-col',
+    '[&>[data-slot=card-content]]:flex [&>[data-slot=card-content]]:grow',
+    '[&>[data-slot=card-content]>form]:flex [&>[data-slot=card-content]>form]:grow [&>[data-slot=card-content]>form]:flex-col',
     '[&_[data-slot=card-footer]]:mt-auto'
   ].join(' ');
 
