@@ -114,6 +114,17 @@ async fn k8s_providers_render_and_switch() {
     };
     assert_eq!(p["reason"], expected, "{p}");
   }
+  // the UI names the proxy default of a DNS provider
+  let dns = list
+    .as_array()
+    .unwrap()
+    .iter()
+    .find(|p| p["kind"] == "DnsProvider")
+    .unwrap();
+  assert_eq!(
+    (&dns["proxy"], &dns["proxied"]),
+    (&json!(true), &json!(true))
+  );
 
   // k3s ships local-path as its default storage class
   let classes: Value = server

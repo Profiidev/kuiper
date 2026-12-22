@@ -241,15 +241,20 @@ pub trait ProviderKind:
   fn variant(&self) -> &'static str;
   /// CRDs the variant creates objects of.
   fn required_crds(&self) -> Vec<&'static str>;
-  /// Apps may choose per host whether traffic is proxied, see [`crd::Host::proxied`].
+  /// The proxy setting of hosts that choose none, `None` if apps cannot choose one, see
+  /// [`crd::Host::proxied`].
+  fn proxied(&self) -> Option<bool> {
+    None
+  }
+  /// Apps may choose per host whether traffic is proxied.
   fn proxy(&self) -> bool {
-    false
+    self.proxied().is_some()
   }
 }
 
 macro_rules! provider_kind {
   ($kind:ty, $spec:ty, |$s:ident| $crds:expr) => {
-    provider_kind!($kind, $spec, |$s| $crds, |_p| false);
+    provider_kind!($kind, $spec, |$s| $crds, |_p| None);
   };
   ($kind:ty, $spec:ty, |$s:ident| $crds:expr, |$p:ident| $proxy:expr) => {
     impl ProviderKind for $kind {
@@ -272,7 +277,7 @@ macro_rules! provider_kind {
         $crds
       }
 
-      fn proxy(&self) -> bool {
+      fn proxied(&self) -> Option<bool> {
         let $p = &self.spec;
         $proxy
       }
@@ -289,9 +294,7 @@ provider_kind!(CertProvider, crd::CertProviderSpec, |s| {
   }
 });
 provider_kind!(DnsProvider, crd::DnsProviderSpec, |_s| vec![], |p| {
-  p.external_dns
-    .as_ref()
-    .is_some_and(|d| d.cloudflare_proxied.is_some())
+  p.external_dns.as_ref().and_then(|d| d.cloudflare_proxied)
 });
 provider_kind!(DatabaseProvider, crd::DatabaseProviderSpec, |_s| vec![
   "databases.kinda.rocks"
@@ -604,16 +607,23 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
 
   let providers = load_providers(&ctx.stores).await?;
   let ready = match render::plan(app, &providers, &image.image) {
-    Ok(plan) => {
-      let ready = deploy(app, plan, &mut status, &mut push, ctx).await?;
-      push(
-        "Ready",
-        ready,
-        if ready { "Ready" } else { "Progressing" },
-        String::new(),
-      );
-      ready
-    }
+    Ok(plan) => match deploy(app, plan, &mut status, &mut push, ctx).await {
+      Ok(ready) => {
+        push(
+          "Ready",
+          ready,
+          if ready { "Ready" } else { "Progressing" },
+          String::new(),
+        );
+        ready
+      }
+      // shown on the app, else the status of the last spec that applied stays
+      Err(e) => {
+        warn!("Applying App {} failed: {}", app.name_any(), e.error);
+        push("Ready", false, "ApplyFailed", e.error.to_string());
+        false
+      }
+    },
     Err(e) => {
       let (reason, message) = match e {
         PlanError::Pending(m) => ("Pending", m),

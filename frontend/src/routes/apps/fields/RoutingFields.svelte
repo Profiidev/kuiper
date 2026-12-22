@@ -5,10 +5,10 @@
   import type { Port, ProviderInfo } from '#lib/client/index.ts';
   import {
     NO_PORT,
-    INHERIT,
     OFF,
     dnsProxy,
     portOptions,
+    proxyOptions,
     providerOptions
   } from '../spec';
   import { newHost } from '../schema.svelte';
@@ -42,12 +42,6 @@
       }));
     }
   });
-
-  const proxied = [
-    { label: 'Provider default', value: INHERIT },
-    { label: 'Proxied', value: 'true' },
-    { label: 'Not proxied', value: 'false' }
-  ];
 </script>
 
 <FormSelect
@@ -104,7 +98,10 @@
             key="hosts[{i}].proxied"
             label="DNS proxy"
             single
-            data={proxied}
+            data={proxyOptions(
+              providers,
+              ($form.hosts[i] as { dns: string[] }).dns[0] ?? ''
+            )}
           />
         {/if}
       </div>

@@ -41,20 +41,39 @@ export const providerOptions = (
   optional = true
 ) => [
   ...(optional ? [{ label: 'None', value: OFF }] : []),
-  { label: 'Default provider', value: DEFAULT },
+  {
+    // Name the default, so the user does not guess what it is
+    label: `Default (${providers.find((p) => p.kind === kind && p.default)?.name ?? 'none set'})`,
+    value: DEFAULT
+  },
   ...providers
     .filter((p) => p.kind === kind)
     .map((p) => ({ label: `${p.name} (${p.variant})`, value: p.name }))
 ];
 
 /** Whether the DNS provider chosen in a select lets the app pick the proxy setting. */
-export const dnsProxy = (providers: ProviderInfo[], choice: string) => {
+const pickedDns = (providers: ProviderInfo[], choice: string) => {
   const dns = providers.filter((p) => p.kind === 'DnsProvider');
-  const picked =
-    choice === DEFAULT
-      ? dns.find((p) => p.default)
-      : dns.find((p) => p.name === choice);
-  return picked?.proxy ?? false;
+  return choice === DEFAULT
+    ? dns.find((p) => p.default)
+    : dns.find((p) => p.name === choice);
+};
+
+export const dnsProxy = (providers: ProviderInfo[], choice: string) =>
+  pickedDns(providers, choice)?.proxy ?? false;
+
+/** Select options for the proxy setting of a host, the default names the setting of the provider. */
+export const proxyOptions = (providers: ProviderInfo[], choice: string) => {
+  const proxied = pickedDns(providers, choice)?.proxied;
+  let setting = '';
+  if (typeof proxied === 'boolean') {
+    setting = proxied ? ' (proxied)' : ' (not proxied)';
+  }
+  return [
+    { label: `Provider default${setting}`, value: INHERIT },
+    { label: 'Proxied', value: 'true' },
+    { label: 'Not proxied', value: 'false' }
+  ];
 };
 
 /** Volumes without a storage class use the default one of the cluster. */
