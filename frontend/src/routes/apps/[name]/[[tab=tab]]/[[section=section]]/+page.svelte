@@ -1,12 +1,13 @@
 <script lang="ts">
   import { goto, invalidate } from '$app/navigation';
+  import { page } from '$app/state';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
   import RefreshCw from '@lucide/svelte/icons/refresh-cw';
   import Trash from '@lucide/svelte/icons/trash';
   import { Button } from '@profidev/pleiades/components/ui/button';
   import { Separator } from '@profidev/pleiades/components/ui/separator';
   import { Skeleton } from '@profidev/pleiades/components/ui/skeleton';
-  import * as Tabs from '@profidev/pleiades/components/ui/tabs';
+  import SimpleSidebar from '@profidev/pleiades/components/nav/simple-sidebar.svelte';
   import { toast } from '@profidev/pleiades/components/util/general';
   import {
     type AppDetails,
@@ -18,14 +19,12 @@
     type Webhook as WebhookInfo,
     redeployApp
   } from '#lib/client/index.ts';
-  import DeleteApp from '../DeleteApp.svelte';
-  import { status } from '../table.svelte';
-  import Deploys from './Deploys.svelte';
-  import Logs from './Logs.svelte';
-  import Overview from './Overview.svelte';
-  import Secrets from './Secrets.svelte';
-  import Settings from './Settings.svelte';
-  import Webhook from './Webhook.svelte';
+  import DeleteApp from '../../../DeleteApp.svelte';
+  import Deploys from '../../Deploys.svelte';
+  import Logs from '../../Logs.svelte';
+  import Overview from '../../Overview.svelte';
+  import Settings from '../../Settings.svelte';
+  import Webhook from '../../Webhook.svelte';
 
   const { data } = $props();
 
@@ -40,8 +39,6 @@
   let webhook: WebhookInfo | undefined = $state();
   let deleteOpen = $state(false);
   let redeploying = $state(false);
-
-  let ready = $derived(app?.status.conditions?.find((c) => c.type === 'Ready'));
 
   $effect(() => {
     data.app.then((res) => {
@@ -77,6 +74,25 @@
     data.webhook.then((d) => (webhook = d));
   });
 
+  let tab = $derived(page.params.tab ?? 'overview');
+  let base = $derived(`/apps/${data.path.name}`);
+  let nav = $derived(
+    [
+      ['Overview', ''],
+      ['Settings', '/settings'],
+      ['Logs', '/logs'],
+      ['Deploys', '/deploys'],
+      ['Webhook', '/webhook']
+    ].map(([title, segment]) => ({
+      // shortcut: SimpleSidebar marks only exact urls active, so Settings links to the open section
+      href:
+        segment === '/settings' && tab === 'settings'
+          ? page.url.pathname
+          : `${base}${segment}`,
+      title
+    }))
+  );
+
   const redeploy = async () => {
     redeploying = true;
     const res = await redeployApp({ path: data.path });
@@ -97,14 +113,6 @@
     <h3 class="flex items-center text-xl font-medium break-all">
       {data.path.name}
     </h3>
-    {#if app}
-      <span class="text-muted-foreground text-sm" data-testid="app-status">
-        {status({
-          ready: ready?.status === 'True',
-          reason: ready?.reason ?? ''
-        })}
-      </span>
-    {/if}
     <Button
       class="ml-auto cursor-pointer"
       variant="outline"
@@ -128,42 +136,45 @@
   {#if !app}
     <Skeleton class="h-64 w-full" />
   {:else}
-    <Tabs.Root value="overview" class="min-h-0 grow">
-      <Tabs.List class="max-w-full justify-start overflow-x-auto">
-        <Tabs.Trigger value="overview">Overview</Tabs.Trigger>
-        <Tabs.Trigger value="settings">Settings</Tabs.Trigger>
-        <Tabs.Trigger value="secrets">Secrets</Tabs.Trigger>
-        <Tabs.Trigger value="logs">Logs</Tabs.Trigger>
-        <Tabs.Trigger value="deploys">Deploys</Tabs.Trigger>
-        <Tabs.Trigger value="webhook">Webhook</Tabs.Trigger>
-      </Tabs.List>
-      <Tabs.Content value="overview" class="overflow-auto">
-        <Overview {app} {pods} {events} />
-      </Tabs.Content>
-      <Tabs.Content value="settings" class="overflow-auto">
-        <Settings
-          {app}
-          {providers}
-          {principals}
-          {pullSecrets}
-          {storageClasses}
-        />
-      </Tabs.Content>
-      <Tabs.Content value="secrets">
-        {#if secrets}
-          <Secrets path={data.path} keys={secrets} />
+    <div class="flex min-h-0 grow flex-col gap-4 lg:flex-row lg:gap-6">
+      <!-- scrolls on narrow screens without showing a scrollbar -->
+      <aside
+        data-testid="app-nav"
+        class="shrink-0 [scrollbar-width:none] overflow-x-auto lg:w-40 lg:overflow-visible"
+      >
+        <SimpleSidebar items={nav} class="" />
+      </aside>
+      <Separator orientation="horizontal" class="lg:hidden" />
+      <Separator orientation="vertical" class="hidden lg:block" />
+      <!-- the padding keeps the card borders inside the scroll box -->
+      <div
+        data-testid="app-tab"
+        class={[
+          '-m-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-1',
+          (tab === 'overview' || tab === 'logs') && 'lg:overflow-visible'
+        ]}
+      >
+        {#if tab === 'overview'}
+          <Overview {app} {pods} {events} />
+        {:else if tab === 'settings'}
+          <Settings
+            {app}
+            section={page.params.section ?? 'app'}
+            {secrets}
+            {providers}
+            {principals}
+            {pullSecrets}
+            {storageClasses}
+          />
+        {:else if tab === 'logs'}
+          <Logs path={data.path} {pods} />
+        {:else if tab === 'deploys'}
+          <Deploys history={app.status.history ?? []} />
+        {:else}
+          <Webhook path={data.path} {webhook} />
         {/if}
-      </Tabs.Content>
-      <Tabs.Content value="logs">
-        <Logs path={data.path} {pods} />
-      </Tabs.Content>
-      <Tabs.Content value="deploys" class="overflow-auto">
-        <Deploys history={app.status.history ?? []} />
-      </Tabs.Content>
-      <Tabs.Content value="webhook">
-        <Webhook path={data.path} {webhook} />
-      </Tabs.Content>
-    </Tabs.Root>
+      </div>
+    </div>
   {/if}
 </div>
 <DeleteApp

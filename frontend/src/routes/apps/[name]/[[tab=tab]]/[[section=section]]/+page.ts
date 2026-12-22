@@ -9,9 +9,14 @@ import {
   listPullSecrets,
   listStorageClasses
 } from '#lib/client/index.ts';
+import { error } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = ({ fetch, params }) => {
+  // Sections only exist on the settings tab
+  if (params.section && params.tab !== 'settings') {
+    error(404, 'Not found');
+  }
   const path = { name: params.name };
   return {
     app: getApp({ fetch, path }),

@@ -348,15 +348,51 @@ const checkPorts = (form: z.infer<typeof fullSpec>, ctx: z.RefinementCtx) => {
   }
 };
 
+const checked = <T extends typeof fullSpec>(schema: T) =>
+  schema
+    .superRefine(checkPorts)
+    .superRefine(checkRouting)
+    .superRefine(checkData)
+    .superRefine(checkLogin)
+    .superRefine(checkProbes);
+
 /** Everything the settings of an existing app edit. */
-export const settings = fullSpec
-  .superRefine(checkPorts)
-  .superRefine(checkRouting)
-  .superRefine(checkData)
-  .superRefine(checkLogin)
-  .superRefine(checkProbes);
+export const settings = checked(fullSpec);
 
 export type SettingsForm = FormValue<typeof settings>;
+
+/** Rows of the write only secret values: a new key needs a value, a stored one keeps it when empty. */
+const storedSecrets = (stored: string[]) =>
+  z
+    .array(
+      z.object({
+        key: z
+          .string()
+          .trim()
+          .regex(
+            /^[A-Za-z_][A-Za-z0-9_.-]*$/,
+            'Letters, digits and _ . - only'
+          ),
+        value: z.string()
+      })
+    )
+    .superRefine(unique('key', 'Key'))
+    .superRefine((rows, ctx) => {
+      for (const [i, row] of rows.entries()) {
+        if (row.value === '' && !stored.includes(row.key.trim())) {
+          ctx.addIssue({
+            code: 'custom',
+            message: 'Required for a new key',
+            path: [i, 'value']
+          });
+        }
+      }
+    })
+    .default([]);
+
+/** The settings plus the secret values, edited together in the secrets section. */
+export const settingsWithSecrets = (stored: string[]) =>
+  checked(fullSpec.extend({ secrets: storedSecrets(stored) }));
 
 const rows = (values: Record<string, string> = {}) =>
   Object.entries(values).map(([key, value]) => ({ key, value }));

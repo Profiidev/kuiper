@@ -572,13 +572,22 @@ test.describe('app detail', () => {
   test('shows status, pods and events', async ({ page }) => {
     await gotoReady(page, '/apps/web');
 
-    await expect(page.getByTestId('app-status')).toHaveText('Ready');
+    // The status shows in the status card only, not next to the name
+    await expect(page.getByTestId('app-status')).toHaveCount(0);
     await expect(
-      page.getByRole('tabpanel').getByText('sha256:abc')
+      page.getByTestId('app-tab').getByText('sha256:abc')
     ).toBeVisible();
     await expect(page.getByTestId('condition')).toHaveCount(2);
     await expect(page.getByText('web-abc', { exact: true })).toBeVisible();
     await expect(page.getByText('Back-off pulling image')).toBeVisible();
+    // Each event and condition names what happened, when and the full message
+    const event = page.getByTestId('event');
+    await expect(event.getByText('BackOff')).toBeVisible();
+    await expect(event.getByText('2x')).toBeVisible();
+    await expect(event.getByText(/ago$/)).toBeVisible();
+    const waiting = page.getByTestId('condition').nth(1);
+    await expect(waiting.getByText('Database is being created')).toBeVisible();
+    await expect(waiting.getByText(/ago$/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 
@@ -587,23 +596,100 @@ test.describe('app detail', () => {
     await expect(page).toHaveURL(/\/apps(?:\?|$)/);
   });
 
-  test('edits the settings', async ({ page }) => {
+  test('keeps the tab and settings section in the url', async ({ page }) => {
     await gotoReady(page, '/apps/web');
-    await page.getByRole('tab', { name: 'Settings' }).click();
+    const nav = page.getByTestId('app-nav');
+    await nav.getByRole('link', { name: 'Settings' }).click();
+    await expect(page).toHaveURL(/\/apps\/web\/settings$/);
+    await page.getByRole('tab', { name: 'Routing' }).click();
+    await expect(page).toHaveURL(/\/apps\/web\/settings\/routing$/);
+    await expect(page.getByLabel('Host', { exact: true })).toBeVisible();
+    await nav.getByRole('link', { name: 'Overview' }).click();
+    await expect(page).toHaveURL(/\/apps\/web$/);
+    await page.goBack();
+    await expect(page.getByRole('tab', { name: 'Routing' })).toHaveAttribute(
+      'data-state',
+      'active'
+    );
 
+    await gotoReady(page, '/apps/web/logs');
+    await expect(page.getByTestId('logs')).toBeVisible();
+    const missing = await page.goto('/apps/web/nope');
+    expect(missing?.status()).toBe(404);
+    // Sections only exist on the settings tab
+    const section = await page.goto('/apps/web/logs/routing');
+    expect(section?.status()).toBe(404);
+  });
+
+  test('shows the nav, tabs and cards without scrollbars or cut borders', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/web/settings/routing');
+    const list = page.getByRole('tablist');
+    await expect(list).toBeVisible();
+    // The triggers overflow the list by a pixel, which showed a scrollbar
+    const tabs = await list.evaluate((e) => [
+      getComputedStyle(e).overflowY,
+      getComputedStyle(e).scrollbarWidth
+    ]);
+    expect(tabs).toEqual(['hidden', 'none']);
+    // The scroll box leaves room for the borders of the cards at its edges
+    const box = await page.getByTestId('app-tab').boundingBox();
+    const card = await page.getByRole('group', { name: 'Hosts' }).boundingBox();
+    expect((card?.x ?? 0) + (card?.width ?? 0)).toBeLessThanOrEqual(
+      (box?.x ?? 0) + (box?.width ?? 0) - 1
+    );
+    await expectNoHorizontalOverflow(page);
+  });
+
+  test('overview cards fit the page and scroll themselves', async ({
+    isMobile,
+    page
+  }) => {
+    test.skip(isMobile, 'narrow screens scroll the whole page');
+    await page.setViewportSize({ height: 480, width: 1280 });
+    await gotoReady(page, '/apps/web');
+    await expect(page.getByTestId('event')).toBeVisible();
+    const sizes = await page.evaluate(() => [
+      document.documentElement.scrollHeight,
+      innerHeight
+    ]);
+    expect(sizes[0]).toBe(sizes[1]);
+    const events = page
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Events' });
+    const box = await events.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(480);
+    // Deployment and status only take the height they need
+    await page.setViewportSize({ height: 720, width: 1280 });
+    const deployment = await page
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Deployment' })
+      .boundingBox();
+    const grown = await events.boundingBox();
+    expect(deployment?.height ?? 0).toBeLessThan(grown?.height ?? 0);
+  });
+
+  test('edits the settings', async ({ page }) => {
+    await gotoReady(page, '/apps/web/settings');
     await expect(page.getByLabel('Image')).toHaveValue(
       'traefik/whoami:v1.10.4'
     );
+    // Each section shows only its own fields
+    await expect(page.getByLabel('Host', { exact: true })).toHaveCount(0);
+    await page.getByRole('tab', { name: 'Routing' }).click();
     await expect(page.getByLabel('Host', { exact: true })).toHaveValue(
       'web.example.com'
     );
     // Access is only edited here
+    await page.getByRole('tab', { name: 'Access' }).click();
     await expect(
       page.getByText('Users with access', { exact: true })
     ).toBeVisible();
     await expect(
       page.getByText('Groups with access', { exact: true })
     ).toBeVisible();
+    await page.getByRole('tab', { name: 'Config' }).click();
     const env = page.getByRole('group', { name: 'Environment variables' });
     const names = env.getByLabel('Name', { exact: true });
     await expect(names).toHaveValue('MODE');
@@ -622,47 +708,153 @@ test.describe('app detail', () => {
     ).toBeVisible();
   });
 
-  test('keeps, replaces and adds secrets', async ({ page }) => {
-    await gotoReady(page, '/apps/web');
-    await page.getByRole('tab', { name: 'Secrets' }).click();
-    const panel = page.getByRole('tabpanel');
+  test('warns before leaving a section with unsaved changes', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/web/settings');
+    // Untouched sections switch without asking
+    await page.getByRole('tab', { name: 'Routing' }).click();
+    await expect(page).toHaveURL(/\/settings\/routing$/);
+    await page.getByRole('tab', { name: 'App' }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+
+    const image = page.getByLabel('Image');
+    await image.fill('nginx:1');
+    await page.getByRole('tab', { name: 'Routing' }).click();
+    const dialog = page.getByRole('alertdialog');
+    await expect(dialog).toContainText('Discard unsaved changes?');
+    await dialog.getByRole('button', { name: 'Stay' }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole('tab', { name: 'App' })).toHaveAttribute(
+      'data-state',
+      'active'
+    );
+    await expect(image).toHaveValue('nginx:1');
+
+    // The side nav asks too
+    await page
+      .getByTestId('app-nav')
+      .getByRole('link', { name: 'Logs' })
+      .click();
+    await dialog.getByRole('button', { name: 'Discard' }).click();
+    await expect(page).toHaveURL(/\/apps\/web\/logs$/);
+    await page.goBack();
+    await expect(page.getByLabel('Image')).toHaveValue(
+      'traefik/whoami:v1.10.4'
+    );
+
+    // Saved changes leave without asking
+    await page.getByLabel('Image').fill('nginx:1');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(
+      page.getByText('Saved, the app is being updated.')
+    ).toBeVisible();
+    await page.getByRole('tab', { name: 'Routing' }).click();
+    await expect(page).toHaveURL(/\/settings\/routing$/);
+  });
+
+  test('settings lists grow into the page height', async ({
+    isMobile,
+    page
+  }) => {
+    test.skip(isMobile, 'narrow screens scroll the whole page');
+    await page.setViewportSize({ height: 900, width: 1280 });
+    await gotoReady(page, '/apps/web/settings/config');
+    const env = page
+      .getByRole('group', { name: 'Environment variables' })
+      .locator('[data-slot="scroll-area"]');
+    // The create form keeps them at 160px
+    expect((await env.boundingBox())?.height ?? 0).toBeGreaterThan(200);
+    const save = await page
+      .getByRole('button', { name: 'Save Changes' })
+      .boundingBox();
+    expect((save?.y ?? 0) + (save?.height ?? 0)).toBeLessThanOrEqual(900);
+    // Only the height grows, the fields keep a readable width
+    expect((await env.boundingBox())?.width ?? 0).toBeLessThanOrEqual(768);
+  });
+
+  test('shows errors of other sections', async ({ page }) => {
+    await gotoReady(page, '/apps/web/settings');
+    // The readiness probe of the advanced section uses the removed port
+    await page
+      .getByRole('group', { name: 'Ports' })
+      .getByRole('button', { name: /Remove/ })
+      .click();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(page.getByTestId('other-error')).toHaveText(
+      'Advanced: Port http does not exist'
+    );
+  });
+
+  test('saves secrets and secret values with one button', async ({ page }) => {
+    await gotoReady(page, '/apps/web/settings/secrets');
+    await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(1);
+    const panel = page.getByRole('group', { name: 'Secret values' });
     const names = panel.getByLabel('Name', { exact: true });
     const values = panel.getByLabel('Value', { exact: true });
 
     await expect(names).toHaveValue('TOKEN');
+    // The explanation sits behind an info icon, not as text
+    await expect(page.getByText(/Values are write only/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'About Secret values' }).hover();
+    await expect(page.getByText(/Values are write only/).first()).toBeVisible();
+    // The rows scroll in a box that grows like the other lists
+    await expect(panel.locator('[data-slot="scroll-area"]')).toBeVisible();
     await expect(values).toHaveAttribute(
       'placeholder',
       'Stored, type to replace'
     );
-    await panel.getByRole('button', { name: 'Add secret' }).click();
+    await page.getByRole('button', { name: 'Add secret' }).click();
     await names.nth(1).fill('OTHER');
-    await panel.getByRole('button', { name: 'Save Secrets' }).click();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(panel.getByText('Required for a new key')).toBeVisible();
 
     await values.nth(1).fill('x');
-    await panel.getByRole('button', { name: /Save Secrets|Retry/ }).click();
+    const spec = page.waitForRequest(
+      (r) => r.method() === 'PUT' && r.url().endsWith('/api/apps/web')
+    );
+    const secrets = page.waitForRequest(
+      (r) => r.method() === 'PUT' && r.url().endsWith('/api/apps/web/secrets')
+    );
+    await page.getByRole('button', { name: /Save Changes|Retry/ }).click();
+    await spec;
+    // Stored values are kept (null), the new one is sent
+    expect((await secrets).postDataJSON()).toEqual({
+      values: { OTHER: 'x', TOKEN: null }
+    });
     await expect(
-      page.getByText('Secrets saved, the app restarts with them.')
+      page.getByText('Saved, the app is being updated.')
     ).toBeVisible();
   });
 
   test('streams logs', async ({ page }) => {
     await gotoReady(page, '/apps/web');
-    await page.getByRole('tab', { name: 'Logs' }).click();
+    await page
+      .getByTestId('app-nav')
+      .getByRole('link', { name: 'Logs' })
+      .click();
 
     await expect(page.getByTestId('logs')).toContainText('listening on :80');
   });
 
+  test('logs fill the page height', async ({ isMobile, page }) => {
+    test.skip(isMobile, 'narrow screens scroll the whole page');
+    await page.setViewportSize({ height: 900, width: 1280 });
+    await gotoReady(page, '/apps/web/logs');
+    const box = await page.getByTestId('logs').boundingBox();
+    // Reaches the bottom of the page, minus its padding
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(860);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900);
+  });
+
   test('lists deploys', async ({ page }) => {
-    await gotoReady(page, '/apps/web');
-    await page.getByRole('tab', { name: 'Deploys' }).click();
+    await gotoReady(page, '/apps/web/deploys');
 
     await expect(page.getByRole('cell', { name: 'Redeploy' })).toBeVisible();
   });
 
   test('shows and regenerates the webhook', async ({ page }) => {
-    await gotoReady(page, '/apps/web');
-    await page.getByRole('tab', { name: 'Webhook' }).click();
+    await gotoReady(page, '/apps/web/webhook');
 
     await expect(page.getByLabel('URL')).toHaveValue(
       'https://kuiper.example/api/webhook/web'

@@ -48,5 +48,5 @@
 </Select.Root>
 <pre
   bind:this={view}
-  class="bg-muted h-[60vh] overflow-auto rounded-md p-2 font-mono text-xs"
+  class="bg-background min-h-80 flex-1 overflow-auto rounded-md border p-2 font-mono text-xs"
   data-testid="logs">{lines.join('\n')}</pre>

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { load as listLoad } from '#routes/apps/+page.ts';
-import { load as detailLoad } from '#routes/apps/[name]/+page.ts';
+import { load as detailLoad } from '#routes/apps/[name]/[[tab=tab]]/[[section=section]]/+page.ts';
 import { load as createLoad } from '#routes/apps/create/+page.ts';
 import { load as providersLoad } from '#routes/providers/+page.ts';
 import { status } from '#routes/apps/table.svelte.ts';
