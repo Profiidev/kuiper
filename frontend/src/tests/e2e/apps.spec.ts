@@ -769,6 +769,8 @@ test.describe('app detail', () => {
       .getByRole('button', { name: 'Save Changes' })
       .boundingBox();
     expect((save?.y ?? 0) + (save?.height ?? 0)).toBeLessThanOrEqual(900);
+    // Only the height grows, the fields keep a readable width
+    expect((await env.boundingBox())?.width ?? 0).toBeLessThanOrEqual(768);
   });
 
   test('shows errors of other sections', async ({ page }) => {

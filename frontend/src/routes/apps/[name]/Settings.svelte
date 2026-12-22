@@ -120,7 +120,7 @@
 {#key section}
   <!-- fills the page height, the lists grow into it as in the create form -->
   <BaseForm
-    class="mt-4 flex flex-1 flex-col"
+    class="mt-4 flex flex-1 flex-col lg:max-w-3xl"
     schema={settings}
     {onsubmit}
     initialValue={formatData(app.spec)}
@@ -174,7 +174,7 @@
     {/snippet}
   </BaseForm>
   {#if section === 'secrets' && secrets}
-    <section class="mt-6 grid gap-3" data-testid="secret-values">
+    <section class="mt-6 grid gap-3 lg:max-w-3xl" data-testid="secret-values">
       <h4>Secret values</h4>
       <Secrets path={{ name: app.name }} keys={secrets} />
     </section>
