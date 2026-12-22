@@ -182,7 +182,6 @@ export const apps = {
     {
       image: appSpec.image,
       name: 'web',
-      namespace: 'apps',
       ready: true,
       reason: 'Ready',
       uid: 'app-web',
@@ -191,7 +190,6 @@ export const apps = {
     {
       image: 'nginx:1',
       name: 'broken',
-      namespace: 'apps',
       ready: false,
       reason: 'Pending',
       uid: 'app-broken',
@@ -202,9 +200,7 @@ export const apps = {
 };
 
 export const appDetails = {
-  managed_namespace: false,
   name: 'web',
-  namespace: 'apps',
   spec: appSpec,
   status: {
     conditions: [
@@ -279,5 +275,5 @@ export const events = [
 
 export const webhook = {
   token: 'hook-token',
-  url: 'https://kuiper.example/api/webhook/apps/web'
+  url: 'https://kuiper.example/api/webhook/web'
 };

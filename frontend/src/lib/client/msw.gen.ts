@@ -54,7 +54,6 @@ import type {
   ListAppsResponses,
   ListGroupsResponses,
   ListGroupsSimpleResponses,
-  ListNamespacesResponses,
   ListPrincipalsResponses,
   ListProvidersResponses,
   ListUsersResponses,
@@ -1678,40 +1677,6 @@ export function handleCreateApp(
   );
 }
 
-export type HandleListNamespacesResponse = {
-  body: ListNamespacesResponses[200];
-  status?: 200;
-};
-
-/**
- * Handler for the `GET /api/apps/namespaces` operation.
- */
-export function handleListNamespaces(
-  response?: HandleListNamespacesResponse | HttpResponseResolver<never, never>,
-  options?: RequestHandlerOptions
-): HttpHandler {
-  return http.get<never, never>(
-    `${options?.baseUrl ?? '*'}/api/apps/namespaces`,
-    (info) => {
-      if (typeof response === 'function') {
-        return response(info);
-      }
-      const body = response?.body;
-      if (body !== undefined) {
-        return HttpResponse.json(body, { status: response?.status ?? 200 });
-      }
-      if (options?.responseFallback === 'passthrough') {
-        return;
-      }
-      return new Response('Not Implemented', {
-        status: 501,
-        statusText: 'Not Implemented'
-      });
-    },
-    options
-  );
-}
-
 export type HandleListPrincipalsResponse = {
   body: ListPrincipalsResponses[200];
   status?: 200;
@@ -1786,7 +1751,7 @@ export type HandleDeleteAppResponse = {
 };
 
 /**
- * Handler for the `DELETE /api/apps/{namespace}/{name}` operation.
+ * Handler for the `DELETE /api/apps/{name}` operation.
  */
 export function handleDeleteApp(
   response?:
@@ -1794,7 +1759,6 @@ export function handleDeleteApp(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -1803,11 +1767,10 @@ export function handleDeleteApp(
   return http.delete<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -1834,7 +1797,7 @@ export type HandleGetAppResponse = {
 };
 
 /**
- * Handler for the `GET /api/apps/{namespace}/{name}` operation.
+ * Handler for the `GET /api/apps/{name}` operation.
  */
 export function handleGetApp(
   response?:
@@ -1842,7 +1805,6 @@ export function handleGetApp(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -1851,11 +1813,10 @@ export function handleGetApp(
   return http.get<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -1882,7 +1843,7 @@ export type HandleUpdateAppResponse = {
 };
 
 /**
- * Handler for the `PUT /api/apps/{namespace}/{name}` operation.
+ * Handler for the `PUT /api/apps/{name}` operation.
  */
 export function handleUpdateApp(
   response?:
@@ -1890,7 +1851,6 @@ export function handleUpdateApp(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         UpdateAppData['body']
       >,
@@ -1899,11 +1859,10 @@ export function handleUpdateApp(
   return http.put<
     {
       name: string;
-      namespace: string;
     },
     UpdateAppData['body']
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -1930,7 +1889,7 @@ export type HandleGetAppSecretsResponse = {
 };
 
 /**
- * Handler for the `GET /api/apps/{namespace}/{name}/secrets` operation.
+ * Handler for the `GET /api/apps/{name}/secrets` operation.
  */
 export function handleGetAppSecrets(
   response?:
@@ -1938,7 +1897,6 @@ export function handleGetAppSecrets(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -1947,11 +1905,10 @@ export function handleGetAppSecrets(
   return http.get<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/secrets`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/secrets`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -1978,7 +1935,7 @@ export type HandleSetAppSecretsResponse = {
 };
 
 /**
- * Handler for the `PUT /api/apps/{namespace}/{name}/secrets` operation.
+ * Handler for the `PUT /api/apps/{name}/secrets` operation.
  */
 export function handleSetAppSecrets(
   response?:
@@ -1986,7 +1943,6 @@ export function handleSetAppSecrets(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         SetAppSecretsData['body']
       >,
@@ -1995,11 +1951,10 @@ export function handleSetAppSecrets(
   return http.put<
     {
       name: string;
-      namespace: string;
     },
     SetAppSecretsData['body']
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/secrets`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/secrets`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2026,7 +1981,7 @@ export type HandleListAppPodsResponse = {
 };
 
 /**
- * Handler for the `GET /api/apps/{namespace}/{name}/pods` operation.
+ * Handler for the `GET /api/apps/{name}/pods` operation.
  */
 export function handleListAppPods(
   response?:
@@ -2034,7 +1989,6 @@ export function handleListAppPods(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -2043,11 +1997,10 @@ export function handleListAppPods(
   return http.get<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/pods`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/pods`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2074,7 +2027,7 @@ export type HandleListAppEventsResponse = {
 };
 
 /**
- * Handler for the `GET /api/apps/{namespace}/{name}/events` operation.
+ * Handler for the `GET /api/apps/{name}/events` operation.
  */
 export function handleListAppEvents(
   response?:
@@ -2082,7 +2035,6 @@ export function handleListAppEvents(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -2091,11 +2043,10 @@ export function handleListAppEvents(
   return http.get<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/events`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/events`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2122,7 +2073,7 @@ export type HandleRedeployAppResponse = {
 };
 
 /**
- * Handler for the `POST /api/apps/{namespace}/{name}/redeploy` operation.
+ * Handler for the `POST /api/apps/{name}/redeploy` operation.
  */
 export function handleRedeployApp(
   response?:
@@ -2130,7 +2081,6 @@ export function handleRedeployApp(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -2139,11 +2089,10 @@ export function handleRedeployApp(
   return http.post<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/redeploy`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/redeploy`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2170,7 +2119,7 @@ export type HandleGetAppWebhookResponse = {
 };
 
 /**
- * Handler for the `GET /api/apps/{namespace}/{name}/webhook` operation.
+ * Handler for the `GET /api/apps/{name}/webhook` operation.
  */
 export function handleGetAppWebhook(
   response?:
@@ -2178,7 +2127,6 @@ export function handleGetAppWebhook(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -2187,11 +2135,10 @@ export function handleGetAppWebhook(
   return http.get<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/webhook`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/webhook`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2218,7 +2165,7 @@ export type HandleRegenerateAppWebhookResponse = {
 };
 
 /**
- * Handler for the `POST /api/apps/{namespace}/{name}/webhook` operation.
+ * Handler for the `POST /api/apps/{name}/webhook` operation.
  */
 export function handleRegenerateAppWebhook(
   response?:
@@ -2226,7 +2173,6 @@ export function handleRegenerateAppWebhook(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -2235,11 +2181,10 @@ export function handleRegenerateAppWebhook(
   return http.post<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/apps/:namespace/:name/webhook`,
+    `${options?.baseUrl ?? '*'}/api/apps/:name/webhook`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2266,7 +2211,7 @@ export type HandleTriggerWebhookResponse = {
 };
 
 /**
- * Handler for the `POST /api/webhook/{namespace}/{name}` operation.
+ * Handler for the `POST /api/webhook/{name}` operation.
  */
 export function handleTriggerWebhook(
   response?:
@@ -2274,7 +2219,6 @@ export function handleTriggerWebhook(
     | HttpResponseResolver<
         {
           name: string;
-          namespace: string;
         },
         never
       >,
@@ -2283,11 +2227,10 @@ export function handleTriggerWebhook(
   return http.post<
     {
       name: string;
-      namespace: string;
     },
     never
   >(
-    `${options?.baseUrl ?? '*'}/api/webhook/:namespace/:name`,
+    `${options?.baseUrl ?? '*'}/api/webhook/:name`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2486,10 +2429,6 @@ export type MswHandlerFactories = {
    */
   createApp: typeof handleCreateApp;
   /**
-   * Handler for the `GET /api/apps/namespaces` operation.
-   */
-  listNamespaces: typeof handleListNamespaces;
-  /**
    * Handler for the `GET /api/apps/principals` operation.
    */
   listPrincipals: typeof handleListPrincipals;
@@ -2498,47 +2437,47 @@ export type MswHandlerFactories = {
    */
   listProviders: typeof handleListProviders;
   /**
-   * Handler for the `DELETE /api/apps/{namespace}/{name}` operation.
+   * Handler for the `DELETE /api/apps/{name}` operation.
    */
   deleteApp: typeof handleDeleteApp;
   /**
-   * Handler for the `GET /api/apps/{namespace}/{name}` operation.
+   * Handler for the `GET /api/apps/{name}` operation.
    */
   getApp: typeof handleGetApp;
   /**
-   * Handler for the `PUT /api/apps/{namespace}/{name}` operation.
+   * Handler for the `PUT /api/apps/{name}` operation.
    */
   updateApp: typeof handleUpdateApp;
   /**
-   * Handler for the `GET /api/apps/{namespace}/{name}/secrets` operation.
+   * Handler for the `GET /api/apps/{name}/secrets` operation.
    */
   getAppSecrets: typeof handleGetAppSecrets;
   /**
-   * Handler for the `PUT /api/apps/{namespace}/{name}/secrets` operation.
+   * Handler for the `PUT /api/apps/{name}/secrets` operation.
    */
   setAppSecrets: typeof handleSetAppSecrets;
   /**
-   * Handler for the `GET /api/apps/{namespace}/{name}/pods` operation.
+   * Handler for the `GET /api/apps/{name}/pods` operation.
    */
   listAppPods: typeof handleListAppPods;
   /**
-   * Handler for the `GET /api/apps/{namespace}/{name}/events` operation.
+   * Handler for the `GET /api/apps/{name}/events` operation.
    */
   listAppEvents: typeof handleListAppEvents;
   /**
-   * Handler for the `POST /api/apps/{namespace}/{name}/redeploy` operation.
+   * Handler for the `POST /api/apps/{name}/redeploy` operation.
    */
   redeployApp: typeof handleRedeployApp;
   /**
-   * Handler for the `GET /api/apps/{namespace}/{name}/webhook` operation.
+   * Handler for the `GET /api/apps/{name}/webhook` operation.
    */
   getAppWebhook: typeof handleGetAppWebhook;
   /**
-   * Handler for the `POST /api/apps/{namespace}/{name}/webhook` operation.
+   * Handler for the `POST /api/apps/{name}/webhook` operation.
    */
   regenerateAppWebhook: typeof handleRegenerateAppWebhook;
   /**
-   * Handler for the `POST /api/webhook/{namespace}/{name}` operation.
+   * Handler for the `POST /api/webhook/{name}` operation.
    */
   triggerWebhook: typeof handleTriggerWebhook;
 };
@@ -2609,7 +2548,6 @@ export function createMswHandlers(
     test: wrap(handleTest),
     listApps: wrap(handleListApps),
     createApp: wrap(handleCreateApp),
-    listNamespaces: wrap(handleListNamespaces),
     listPrincipals: wrap(handleListPrincipals),
     listProviders: wrap(handleListProviders),
     deleteApp: wrap(handleDeleteApp),
@@ -2635,13 +2573,6 @@ export function createMswHandlers(
     const overrides = options.pick ?? {};
     return [
       invoke(pick.avatarById, overrides.avatarById),
-      invoke(pick.getAppSecrets, overrides.getAppSecrets),
-      invoke(pick.setAppSecrets, overrides.setAppSecrets),
-      invoke(pick.listAppPods, overrides.listAppPods),
-      invoke(pick.listAppEvents, overrides.listAppEvents),
-      invoke(pick.redeployApp, overrides.redeployApp),
-      invoke(pick.getAppWebhook, overrides.getAppWebhook),
-      invoke(pick.regenerateAppWebhook, overrides.regenerateAppWebhook),
       invoke(pick.updatePassword, overrides.updatePassword),
       invoke(pick.startEmailChange, overrides.startEmailChange),
       invoke(pick.updateAccount, overrides.updateAccount),
@@ -2656,10 +2587,13 @@ export function createMswHandlers(
       invoke(pick.sendResetLink, overrides.sendResetLink),
       invoke(pick.resetPassword, overrides.resetPassword),
       invoke(pick.userInfo, overrides.userInfo),
-      invoke(pick.deleteApp, overrides.deleteApp),
-      invoke(pick.getApp, overrides.getApp),
-      invoke(pick.updateApp, overrides.updateApp),
-      invoke(pick.triggerWebhook, overrides.triggerWebhook),
+      invoke(pick.getAppSecrets, overrides.getAppSecrets),
+      invoke(pick.setAppSecrets, overrides.setAppSecrets),
+      invoke(pick.listAppPods, overrides.listAppPods),
+      invoke(pick.listAppEvents, overrides.listAppEvents),
+      invoke(pick.redeployApp, overrides.redeployApp),
+      invoke(pick.getAppWebhook, overrides.getAppWebhook),
+      invoke(pick.regenerateAppWebhook, overrides.regenerateAppWebhook),
       invoke(pick.getOidcSettings, overrides.getOidcSettings),
       invoke(pick.initOidc, overrides.initOidc),
       invoke(pick.key, overrides.key),
@@ -2680,10 +2614,13 @@ export function createMswHandlers(
       invoke(pick.testMail, overrides.testMail),
       invoke(pick.listUsersSimple, overrides.listUsersSimple),
       invoke(pick.test, overrides.test),
-      invoke(pick.listNamespaces, overrides.listNamespaces),
       invoke(pick.listPrincipals, overrides.listPrincipals),
       invoke(pick.listProviders, overrides.listProviders),
       invoke(pick.groupInfo, overrides.groupInfo),
+      invoke(pick.deleteApp, overrides.deleteApp),
+      invoke(pick.getApp, overrides.getApp),
+      invoke(pick.updateApp, overrides.updateApp),
+      invoke(pick.triggerWebhook, overrides.triggerWebhook),
       invoke(pick.isSetup, overrides.isSetup),
       invoke(pick.completeSetup, overrides.completeSetup),
       invoke(pick.deleteGroup, overrides.deleteGroup),

@@ -99,7 +99,11 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
 
   let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;
   if config.k8s_enabled {
-    k8s::spawn(updater.clone(), config.insecure_registries());
+    k8s::spawn(
+      updater.clone(),
+      config.insecure_registries(),
+      config.apps_namespace.clone(),
+    );
   }
 
   router

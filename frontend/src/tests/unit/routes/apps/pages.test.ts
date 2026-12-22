@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { load as listLoad } from '#routes/apps/+page.ts';
-import { load as detailLoad } from '#routes/apps/[namespace]/[name]/+page.ts';
+import { load as detailLoad } from '#routes/apps/[name]/+page.ts';
 import { load as providersLoad } from '#routes/providers/+page.ts';
 import { status } from '#routes/apps/table.svelte.ts';
 import { category } from '#routes/providers/table.svelte.ts';
@@ -40,9 +40,9 @@ describe('app loads', () => {
   it('loads every part of the detail page', async () => {
     const result = await runLoad(detailLoad, {
       fetch: jsonFetch({ keys: ['A'] }),
-      params: { name: 'web', namespace: 'apps' }
+      params: { name: 'web' }
     });
-    expect(result.path).toEqual({ name: 'web', namespace: 'apps' });
+    expect(result.path).toEqual({ name: 'web' });
     await expect(result.secrets).resolves.toEqual(['A']);
     await expect(result.webhook).resolves.toEqual({ keys: ['A'] });
   });
@@ -66,30 +66,26 @@ describe('settings schema', () => {
     const form = formatData({ image: 'x', storage: { provider: 'garage' } });
     expect(form.storage).toEqual(['garage']);
     expect(form.ingress).toEqual(['default']);
-    expect(reformatData({ ...form, ingress: [] }).ingress).toBeNull();
-    expect(reformatData({ ...form, storage: [] }).storage).toBeNull();
+    expect(reformatData({ ...form, ingress: [] }).ingress).toBeUndefined();
+    expect(reformatData({ ...form, storage: [] }).storage).toBeUndefined();
   });
 });
 
 describe('create submit', () => {
   const form = {
     ...formatData({ image: 'nginx' }),
-    create_namespace: true,
     name: 'web',
-    namespace: 'apps',
     secrets: 'TOKEN=abc'
   };
 
   it('sends the app and returns its path', async () => {
-    createApp.mockResolvedValue({ data: { name: 'web', namespace: 'apps' } });
+    createApp.mockResolvedValue({ data: { name: 'web' } });
     await expect(submitCreate(form)).resolves.toEqual({
-      path: '/apps/apps/web'
+      path: '/apps/web'
     });
-    const { body } = createApp.mock.calls[0][0];
+    const [[{ body }]] = createApp.mock.calls;
     expect(body).toMatchObject({
-      create_namespace: true,
       name: 'web',
-      namespace: 'apps',
       secrets: { TOKEN: 'abc' }
     });
     expect(body.spec.image).toBe('nginx');
@@ -107,16 +103,14 @@ describe('create submit', () => {
     expect(createApp).not.toHaveBeenCalled();
   });
 
-  it('maps API errors', async () => {
-    for (const [status, text] of [
-      [409, 'already exists'],
-      [403, 'namespaces of your own apps'],
-      [400, 'Invalid app'],
-      [500, 'Error creating app']
-    ] as const) {
-      createApp.mockResolvedValue({ error: 'x', response: { status } });
-      const result = await submitCreate(form);
-      expect('error' in result && result.error).toContain(text);
-    }
+  it.each([
+    [409, 'already exists'],
+    [403, 'not allowed to create apps'],
+    [400, 'Invalid app'],
+    [500, 'Error creating app']
+  ])('maps API status %i', async (code, text) => {
+    createApp.mockResolvedValue({ error: 'x', response: { status: code } });
+    const result = await submitCreate(form);
+    expect('error' in result && result.error).toContain(text);
   });
 });

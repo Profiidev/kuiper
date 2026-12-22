@@ -31,11 +31,12 @@ starts postgres, a single node k3s with Traefik, the backend (applies the CRDs, 
 
 Backend settings, besides those of the template:
 
-| Variable              | Default    | Meaning                                           |
-| --------------------- | ---------- | ------------------------------------------------- |
-| `K8S_ENABLED`         | `false`    | Run the operator and the app API                  |
-| `INSECURE_REGISTRIES` | empty      | Comma separated registries reached via plain HTTP |
-| `KUBECONFIG`          | in-cluster | Cluster to manage                                 |
+| Variable              | Default       | Meaning                                                                |
+| --------------------- | ------------- | ---------------------------------------------------------------------- |
+| `K8S_ENABLED`         | `false`       | Run the operator and the app API                                       |
+| `INSECURE_REGISTRIES` | empty         | Comma separated registries reached via plain HTTP                      |
+| `APPS_NAMESPACE`      | `kuiper-apps` | Namespace of all apps; must exist, App resources elsewhere are ignored |
+| `KUBECONFIG`          | in-cluster    | Cluster to manage                                                      |
 
 `backend crds` prints the CRDs, `backend crds --apply` applies them to the cluster.
 
@@ -46,16 +47,16 @@ cargo nextest run           # backend unit, API and k3s e2e tests (needs Docker)
 cd frontend && npm run test # Vitest and Playwright
 ```
 
-Every `k8s_*` test starts its own k3s; at most two run at once. They download cert-manager and
+Every `k8s_*` test starts its own k3s; at most three run at once. They download cert-manager and
 the `traefik/whoami` and `registry` images.
 
 ## Permissions
 
-| Permission      | Allows                                                        |
-| --------------- | ------------------------------------------------------------- |
-| `app:create`    | Create apps; in a new namespace or one of the user's own apps |
-| `app:admin`     | See and edit all apps, use any namespace                      |
-| `provider:view` | List the providers                                            |
+| Permission      | Allows                |
+| --------------- | --------------------- |
+| `app:create`    | Create apps           |
+| `app:admin`     | See and edit all apps |
+| `provider:view` | List the providers    |
 
 Users see the apps listed in `spec.access` by user or group. The creator is added
 automatically. Apps created with kubectl without `access` are only visible to admins.
@@ -67,7 +68,7 @@ apiVersion: kuiper.profidev.io/v1alpha1
 kind: App
 metadata:
   name: web
-  namespace: web
+  namespace: kuiper-apps # the apps namespace
 spec:
   image: ghcr.io/owner/web:latest
   replicas: 1
@@ -134,8 +135,9 @@ Status: `status.conditions` has one condition per integration and `Ready`, `stat
 URLs of the app, `status.digest` the deployed image digest and `status.history` the last 20
 deploys.
 
-Deleting an app deletes everything it created, including volumes, the database, the bucket and
-the namespace if Kuiper created it. Namespaces that existed before are kept.
+All apps live in the apps namespace (`APPS_NAMESPACE`), Kuiper needs workload and secret rights
+only there. Deleting an app deletes everything it created, including volumes, the database and
+the bucket.
 
 ## Redeploy webhook
 
@@ -143,7 +145,7 @@ Kuiper pins the image to its digest. A redeploy resolves the tag again and rolls
 when the digest changed:
 
 ```sh
-curl -X POST -H "Authorization: Bearer $TOKEN" https://kuiper.example.com/api/webhook/<namespace>/<app>
+curl -X POST -H "Authorization: Bearer $TOKEN" https://kuiper.example.com/api/webhook/<app>
 ```
 
 The token is in the Secret `<app>-webhook` and on the Webhook tab of the app, where it can be
@@ -178,7 +180,7 @@ spec:
     issuer: letsencrypt-prod
     issuerKind: ClusterIssuer # default
 ---
-# A TLS secret that already exists in every namespace, e.g. a Cloudflare origin certificate.
+# A TLS secret that already exists in the apps namespace, e.g. a Cloudflare origin certificate.
 # With clientAuthCaSecret a Traefik TLSOption enforces authenticated origin pulls.
 spec:
   existingSecret:
@@ -212,11 +214,31 @@ Per app `database.env` overrides or adds templates.
 ### StorageProvider
 
 ```yaml
-# Garage bucket kuiper-<namespace>-<app> and key; the app gets S3_* variables
+# GarageBucket <app> (global alias <apps namespace>-<app>) and key; the app gets S3_* variables
 spec:
   garage:
     cluster: garage
     clusterNamespace: garage
+```
+
+The bucket and key live in the apps namespace. Allow them to use the cluster once with a
+GarageReferenceGrant in the namespace of the cluster:
+
+```yaml
+apiVersion: garage.rajsingh.info/v1beta1
+kind: GarageReferenceGrant
+metadata:
+  name: kuiper-apps
+  namespace: garage
+spec:
+  from:
+    - kind: GarageBucket
+      namespace: kuiper-apps
+    - kind: GarageKey
+      namespace: kuiper-apps
+  to:
+    - kind: GarageCluster
+      name: garage
 ```
 
 ### SecretProvider

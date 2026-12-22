@@ -4,25 +4,25 @@
 mod cluster;
 mod common;
 
-use cluster::{app_object, eventually};
+use cluster::{NS, Options, app_object, eventually, step};
 use common::{TestServer, prepare_env};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-const NS: &str = "hooks";
-
 #[tokio::test]
 async fn k8s_webhook_redeploys_on_new_digest() {
   prepare_env();
-  let (cluster, keep) = cluster::start(true).await;
+  let (cluster, keep) = cluster::start(Options {
+    registry: true,
+    ..Default::default()
+  })
+  .await;
   let (server, admin) = TestServer::with_admin(TestServer::boot(keep).await).await;
 
   let image = cluster
     .push_image("traefik/whoami:v1.10.4", "whoami", "latest")
     .await;
-  cluster
-    .apply(json!({ "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": NS } }))
-    .await;
+  step("image pushed");
   cluster
     .apply(app_object(
       NS,
@@ -35,32 +35,19 @@ async fn k8s_webhook_redeploys_on_new_digest() {
     ))
     .await;
   let app = cluster.wait_ready(NS, "app").await;
+  step("app ready");
   let first = app.data["status"]["digest"].as_str().unwrap().to_string();
   assert_eq!(app.data["status"]["history"].as_array().unwrap().len(), 1);
 
-  let hook: Value = server
-    .get(&format!("/apps/{NS}/app/webhook"))
-    .await
-    .json()
-    .await
-    .unwrap();
+  let hook: Value = server.get("/apps/app/webhook").await.json().await.unwrap();
   let token = hook["token"].as_str().unwrap().to_string();
-  assert!(
-    hook["url"]
-      .as_str()
-      .unwrap()
-      .ends_with(&format!("/api/webhook/{NS}/app"))
-  );
+  assert!(hook["url"].as_str().unwrap().ends_with("/api/webhook/app"));
 
-  let resp = server
-    .post_bearer(&format!("/webhook/{NS}/app"), "wrong")
-    .await;
+  let resp = server.post_bearer("/webhook/app", "wrong").await;
   assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
   // the same digest is no new deploy
-  let resp = server
-    .post_bearer(&format!("/webhook/{NS}/app"), &token)
-    .await;
+  let resp = server.post_bearer("/webhook/app", &token).await;
   assert_eq!(resp.status(), StatusCode::ACCEPTED);
   eventually("the redeploy request is handled", 60, async || {
     let app = cluster.app(NS, "app").await;
@@ -77,9 +64,7 @@ async fn k8s_webhook_redeploys_on_new_digest() {
   cluster
     .push_image("traefik/whoami:v1.11.0", "whoami", "latest")
     .await;
-  let resp = server
-    .post_bearer(&format!("/webhook/{NS}/app"), &token)
-    .await;
+  let resp = server.post_bearer("/webhook/app", &token).await;
   assert_eq!(resp.status(), StatusCode::ACCEPTED);
   eventually("the new digest is deployed", 120, async || {
     let app = cluster.app(NS, "app").await;
@@ -100,18 +85,16 @@ async fn k8s_webhook_redeploys_on_new_digest() {
 
   // a regenerated token replaces the old one
   let hook: Value = server
-    .post_empty(&format!("/apps/{NS}/app/webhook"))
+    .post_empty("/apps/app/webhook")
     .await
     .json()
     .await
     .unwrap();
   assert_ne!(hook["token"], token);
-  let resp = server
-    .post_bearer(&format!("/webhook/{NS}/app"), &token)
-    .await;
+  let resp = server.post_bearer("/webhook/app", &token).await;
   assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
 
   // a manual redeploy works like the webhook
-  let resp = server.post_empty(&format!("/apps/{NS}/app/redeploy")).await;
+  let resp = server.post_empty("/apps/app/redeploy").await;
   assert_eq!(resp.status(), StatusCode::OK);
 }

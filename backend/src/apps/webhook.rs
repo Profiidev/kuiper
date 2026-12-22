@@ -1,4 +1,4 @@
-//! Redeploy trigger for CI: `POST /api/webhook/{namespace}/{name}` with
+//! Redeploy trigger for CI: `POST /api/webhook/{name}` with
 //! `Authorization: Bearer <token>`. The operator then resolves the digest of the image and only
 //! rolls the pods when it changed.
 use aide::axum::{ApiRouter, routing::post_with};
@@ -15,10 +15,7 @@ use super::{AppPath, Kube, annotate, kube_error};
 use crate::k8s::{REDEPLOY_ANNOTATION, crd::App, render::webhook_secret, secrets};
 
 pub fn router() -> ApiRouter {
-  ApiRouter::new().api_route(
-    "/{namespace}/{name}",
-    post_with(trigger, |op| op.id("triggerWebhook")),
-  )
+  ApiRouter::new().api_route("/{name}", post_with(trigger, |op| op.id("triggerWebhook")))
 }
 
 async fn trigger(
@@ -26,7 +23,7 @@ async fn trigger(
   Path(path): Path<AppPath>,
   TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
 ) -> Result<StatusCode> {
-  let api: Api<App> = Api::namespaced(kube.client()?.clone(), &path.namespace);
+  let api: Api<App> = kube.api()?;
   // a missing app and a wrong token look the same
   let Some(app) = api.get_opt(&path.name).await.map_err(kube_error)? else {
     bail!(UNAUTHORIZED, "invalid token");
@@ -38,11 +35,7 @@ async fn trigger(
   if !valid {
     bail!(UNAUTHORIZED, "invalid token");
   }
-  tracing::info!(
-    "Webhook redeploy of App {}/{}",
-    path.namespace,
-    app.name_any()
-  );
+  tracing::info!("Webhook redeploy of App {}", app.name_any());
   annotate(&kube, &path, REDEPLOY_ANNOTATION).await?;
   Ok(StatusCode::ACCEPTED)
 }

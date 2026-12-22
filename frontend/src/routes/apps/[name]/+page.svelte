@@ -17,8 +17,8 @@
     type Webhook as WebhookInfo,
     redeployApp
   } from '#lib/client/index.ts';
-  import DeleteApp from '../../DeleteApp.svelte';
-  import { status } from '../../table.svelte';
+  import DeleteApp from '../DeleteApp.svelte';
+  import { status } from '../table.svelte';
   import Deploys from './Deploys.svelte';
   import Logs from './Logs.svelte';
   import Overview from './Overview.svelte';
@@ -90,7 +90,7 @@
       <ArrowLeft class="size-5" />
     </Button>
     <h3 class="flex items-center text-xl font-medium break-all">
-      {data.path.namespace}/{data.path.name}
+      {data.path.name}
     </h3>
     {#if app}
       <span class="text-muted-foreground text-sm" data-testid="app-status">

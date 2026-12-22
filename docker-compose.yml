@@ -27,6 +27,7 @@ services:
     environment:
       K8S_ENABLED: 'true'
       KUBECONFIG: /tmp/kubeconfig
+      APPS_NAMESPACE: kuiper-apps
     networks:
       - nginx
     tty: true
@@ -58,6 +59,10 @@ services:
     volumes:
       - k3s:/var/lib/rancher/k3s
       - ./dev/k8s:/output
+    configs:
+      # k3s applies the manifests of this folder on start
+      - source: apps-namespace
+        target: /var/lib/rancher/k3s/server/manifests/kuiper-apps.yaml
     tmpfs:
       - /run
       - /var/run
@@ -100,3 +105,11 @@ networks:
 
 volumes:
   k3s:
+
+configs:
+  apps-namespace:
+    content: |
+      apiVersion: v1
+      kind: Namespace
+      metadata:
+        name: kuiper-apps

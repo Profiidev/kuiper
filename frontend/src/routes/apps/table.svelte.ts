@@ -15,7 +15,6 @@ export const columns = ({
   deleteApp: (app: AppInfo) => void;
 }): TableColumnDef<AppInfo>[] => [
   createColumn('name', 'Name'),
-  createColumn('namespace', 'Namespace'),
   createColumn('image', 'Image'),
   {
     accessorFn: status,
@@ -28,7 +27,7 @@ export const columns = ({
     cell: ({ row }) =>
       renderComponent(Actions, {
         delete_disabled: false,
-        edit: `/apps/${row.original.namespace}/${row.original.name}`,
+        edit: `/apps/${row.original.name}`,
         edit_disabled: false,
         remove: () => deleteApp(row.original)
       }),

@@ -33,7 +33,7 @@ const publicUpdaterWs = ws.link('*/api/notes/update/*');
 const appLoginWs = ws.link('*/api/auth/app/device_login');
 
 /** Log stream of an app: sends two lines and stays open. */
-const appLogsWs = ws.link('*/api/apps/*/*/logs');
+const appLogsWs = ws.link('*/api/apps/*/logs');
 
 /**
  * Reuses the generated `handle*` factories (the same mock api the unit
@@ -96,13 +96,14 @@ export const handlers = [
 
   // Apps.
   gen.handleListApps(({ cookies }) => j(data.apps[scn(cookies)])),
+  // Before getApp: its `{name}` matches these paths too.
+  gen.handleListProviders(() => j(data.providers)),
+  gen.handleListPrincipals(() => j(data.principals)),
   gen.handleGetApp(({ params }) =>
     params.name === 'missing'
       ? (new HttpResponse(null, { status: 404 }) as never)
       : j(data.appDetails)
   ),
-  gen.handleListProviders(() => j(data.providers)),
-  gen.handleListPrincipals(() => j(data.principals)),
   gen.handleListAppPods(() => j(data.pods)),
   gen.handleListAppEvents(() => j(data.events)),
   gen.handleGetAppSecrets(() => j({ keys: ['TOKEN'] })),
@@ -112,10 +113,10 @@ export const handlers = [
     j({ ...data.webhook, token: 'new-token' })
   ),
   gen.handleCreateApp(async ({ request }) => {
-    const body = (await request.json()) as { name: string; namespace: string };
+    const body = (await request.json()) as { name: string };
     return body.name === 'taken'
       ? (new HttpResponse(null, { status: 409 }) as never)
-      : j({ name: body.name, namespace: body.namespace });
+      : j({ name: body.name });
   }),
   gen.handleUpdateApp(() => j(data.appDetails)),
   gen.handleRedeployApp(() => new HttpResponse(null, { status: 200 }) as never),

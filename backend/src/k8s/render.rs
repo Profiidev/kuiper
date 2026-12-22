@@ -43,10 +43,7 @@ pub struct Providers {
 
 #[derive(Debug, Default)]
 pub struct Plan {
-  /// Objects in the namespace of the app.
   pub objects: Vec<DynamicObject>,
-  /// Objects in other namespaces.
-  pub foreign: Vec<DynamicObject>,
   pub checks: Vec<Check>,
   pub urls: Vec<String>,
 }
@@ -120,7 +117,6 @@ pub fn plan(app: &App, providers: &Providers, image: &str) -> PlanResult<Plan> {
 
   plan.objects.extend(base(app, image, &extra)?);
   plan.objects.extend(extra.objects);
-  plan.foreign.extend(extra.foreign);
   plan.checks.extend(extra.checks);
   Ok(plan)
 }

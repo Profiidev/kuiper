@@ -102,9 +102,6 @@ import type {
   ListGroupsSimpleData,
   ListGroupsSimpleErrors,
   ListGroupsSimpleResponses,
-  ListNamespacesData,
-  ListNamespacesErrors,
-  ListNamespacesResponses,
   ListPrincipalsData,
   ListPrincipalsErrors,
   ListPrincipalsResponses,
@@ -796,15 +793,6 @@ export const createApp = <ThrowOnError extends boolean = false>(
     }
   });
 
-export const listNamespaces = <ThrowOnError extends boolean = false>(
-  options?: Options<ListNamespacesData, ThrowOnError>
-): RequestResult<ListNamespacesResponses, ListNamespacesErrors, ThrowOnError> =>
-  (options?.client ?? client).get<
-    ListNamespacesResponses,
-    ListNamespacesErrors,
-    ThrowOnError
-  >({ url: '/api/apps/namespaces', ...options });
-
 export const listPrincipals = <ThrowOnError extends boolean = false>(
   options?: Options<ListPrincipalsData, ThrowOnError>
 ): RequestResult<ListPrincipalsResponses, ListPrincipalsErrors, ThrowOnError> =>
@@ -830,13 +818,13 @@ export const deleteApp = <ThrowOnError extends boolean = false>(
     DeleteAppResponses,
     DeleteAppErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}', ...options });
+  >({ url: '/api/apps/{name}', ...options });
 
 export const getApp = <ThrowOnError extends boolean = false>(
   options: Options<GetAppData, ThrowOnError>
 ): RequestResult<GetAppResponses, GetAppErrors, ThrowOnError> =>
   (options.client ?? client).get<GetAppResponses, GetAppErrors, ThrowOnError>({
-    url: '/api/apps/{namespace}/{name}',
+    url: '/api/apps/{name}',
     ...options
   });
 
@@ -848,7 +836,7 @@ export const updateApp = <ThrowOnError extends boolean = false>(
     UpdateAppErrors,
     ThrowOnError
   >({
-    url: '/api/apps/{namespace}/{name}',
+    url: '/api/apps/{name}',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -863,7 +851,7 @@ export const getAppSecrets = <ThrowOnError extends boolean = false>(
     GetAppSecretsResponses,
     GetAppSecretsErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}/secrets', ...options });
+  >({ url: '/api/apps/{name}/secrets', ...options });
 
 export const setAppSecrets = <ThrowOnError extends boolean = false>(
   options: Options<SetAppSecretsData, ThrowOnError>
@@ -873,7 +861,7 @@ export const setAppSecrets = <ThrowOnError extends boolean = false>(
     SetAppSecretsErrors,
     ThrowOnError
   >({
-    url: '/api/apps/{namespace}/{name}/secrets',
+    url: '/api/apps/{name}/secrets',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -888,7 +876,7 @@ export const listAppPods = <ThrowOnError extends boolean = false>(
     ListAppPodsResponses,
     ListAppPodsErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}/pods', ...options });
+  >({ url: '/api/apps/{name}/pods', ...options });
 
 export const listAppEvents = <ThrowOnError extends boolean = false>(
   options: Options<ListAppEventsData, ThrowOnError>
@@ -897,7 +885,7 @@ export const listAppEvents = <ThrowOnError extends boolean = false>(
     ListAppEventsResponses,
     ListAppEventsErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}/events', ...options });
+  >({ url: '/api/apps/{name}/events', ...options });
 
 export const redeployApp = <ThrowOnError extends boolean = false>(
   options: Options<RedeployAppData, ThrowOnError>
@@ -906,7 +894,7 @@ export const redeployApp = <ThrowOnError extends boolean = false>(
     RedeployAppResponses,
     RedeployAppErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}/redeploy', ...options });
+  >({ url: '/api/apps/{name}/redeploy', ...options });
 
 export const getAppWebhook = <ThrowOnError extends boolean = false>(
   options: Options<GetAppWebhookData, ThrowOnError>
@@ -915,7 +903,7 @@ export const getAppWebhook = <ThrowOnError extends boolean = false>(
     GetAppWebhookResponses,
     GetAppWebhookErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}/webhook', ...options });
+  >({ url: '/api/apps/{name}/webhook', ...options });
 
 export const regenerateAppWebhook = <ThrowOnError extends boolean = false>(
   options: Options<RegenerateAppWebhookData, ThrowOnError>
@@ -928,12 +916,12 @@ export const regenerateAppWebhook = <ThrowOnError extends boolean = false>(
     RegenerateAppWebhookResponses,
     RegenerateAppWebhookErrors,
     ThrowOnError
-  >({ url: '/api/apps/{namespace}/{name}/webhook', ...options });
+  >({ url: '/api/apps/{name}/webhook', ...options });
 
 export const triggerWebhook = <ThrowOnError extends boolean = false>(
   options: Options<TriggerWebhookData, ThrowOnError>
 ): RequestResult<unknown, TriggerWebhookErrors, ThrowOnError> =>
   (options.client ?? client).post<unknown, TriggerWebhookErrors, ThrowOnError>({
-    url: '/api/webhook/{namespace}/{name}',
+    url: '/api/webhook/{name}',
     ...options
   });

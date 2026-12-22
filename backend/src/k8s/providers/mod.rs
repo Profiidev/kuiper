@@ -106,10 +106,8 @@ impl Check {
 /// What one integration adds to an app.
 #[derive(Default, Debug, Clone)]
 pub struct Contribution {
-  /// Objects in the namespace of the app, owned by the app.
+  /// Objects in the apps namespace, owned by the app.
   pub objects: Vec<DynamicObject>,
-  /// Objects in other namespaces, deleted by the finalizer of the app.
-  pub foreign: Vec<DynamicObject>,
   pub env: Vec<EnvVar>,
   pub env_from: Vec<EnvFromSource>,
   pub volumes: Vec<Volume>,
@@ -122,7 +120,6 @@ pub struct Contribution {
 impl Contribution {
   pub fn merge(&mut self, other: Contribution) {
     self.objects.extend(other.objects);
-    self.foreign.extend(other.foreign);
     self.env.extend(other.env);
     self.env_from.extend(other.env_from);
     self.volumes.extend(other.volumes);

@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 import { test } from '#test_helpers/e2e-fixture.ts';
 import { setupSession } from '#test_helpers/session.ts';
 import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
@@ -49,12 +49,8 @@ test.describe('apps list', () => {
 test.describe('app create', () => {
   test.beforeEach(async ({ context }) => setupSession(context));
 
-  const fillGeneral = async (
-    page: import('@playwright/test').Page,
-    name: string
-  ) => {
+  const fillGeneral = async (page: Page, name: string) => {
     await page.getByPlaceholder('my-app').first().fill(name);
-    await page.getByRole('textbox', { name: 'Namespace' }).fill('apps');
     await page.getByLabel('Image').fill('nginx:1');
     await page.getByRole('button', { name: 'Next' }).click();
     await page.getByRole('button', { name: 'Next' }).click();
@@ -66,7 +62,7 @@ test.describe('app create', () => {
     await fillGeneral(page, 'web');
     await page.getByRole('button', { name: 'Create' }).click();
 
-    await expect(page).toHaveURL(/\/apps\/apps\/web/);
+    await expect(page).toHaveURL(/\/apps\/web/);
   });
 
   test('rejects an invalid name', async ({ page }) => {
@@ -87,7 +83,7 @@ test.describe('app create', () => {
     await page.getByRole('button', { name: 'Create' }).click();
 
     await expect(
-      page.getByText('An app or namespace with this name already exists.')
+      page.getByText('An app with this name already exists.')
     ).toBeVisible();
   });
 });
@@ -96,7 +92,7 @@ test.describe('app detail', () => {
   test.beforeEach(async ({ context }) => setupSession(context));
 
   test('shows status, pods and events', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
 
     await expect(page.getByTestId('app-status')).toHaveText('Ready');
     await expect(
@@ -109,12 +105,12 @@ test.describe('app detail', () => {
   });
 
   test('redirects to the list for a missing app', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/missing');
-    await expect(page).toHaveURL(/\/apps(\?|$)/);
+    await gotoReady(page, '/apps/missing');
+    await expect(page).toHaveURL(/\/apps(?:\?|$)/);
   });
 
   test('edits the settings', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Settings' }).click();
 
     await expect(page.getByLabel('Image')).toHaveValue(
@@ -136,7 +132,7 @@ test.describe('app detail', () => {
   });
 
   test('saves secrets', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Secrets' }).click();
 
     const field = page.getByLabel('Secret values');
@@ -149,25 +145,25 @@ test.describe('app detail', () => {
   });
 
   test('streams logs', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Logs' }).click();
 
     await expect(page.getByTestId('logs')).toContainText('listening on :80');
   });
 
   test('lists deploys', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Deploys' }).click();
 
     await expect(page.getByRole('cell', { name: 'Redeploy' })).toBeVisible();
   });
 
   test('shows and regenerates the webhook', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Webhook' }).click();
 
     await expect(page.getByLabel('URL')).toHaveValue(
-      'https://kuiper.example/api/webhook/apps/web'
+      'https://kuiper.example/api/webhook/web'
     );
     await expect(page.getByLabel('Example')).toHaveValue(/Bearer hook-token/);
     await page.getByRole('button', { name: 'Regenerate token' }).click();
@@ -179,7 +175,7 @@ test.describe('app detail', () => {
   });
 
   test('requests a redeploy', async ({ page }) => {
-    await gotoReady(page, '/apps/apps/web');
+    await gotoReady(page, '/apps/web');
     await page.getByRole('button', { name: 'Redeploy' }).click();
     await expect(page.getByText('Redeploy requested')).toBeVisible();
   });

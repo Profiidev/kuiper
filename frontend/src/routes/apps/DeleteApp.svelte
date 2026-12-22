@@ -6,7 +6,7 @@
   import { deleteApp } from '#lib/client/index.ts';
 
   interface Props {
-    app?: { namespace: string; name: string };
+    app?: { name: string };
     open: boolean;
     ondeleted: () => void;
   }
@@ -33,7 +33,7 @@
 
 <FormDialog
   title="Delete App"
-  description={`This deletes ${app?.namespace}/${app?.name} with all of its data: volumes, database, bucket and secrets. A namespace Kuiper created for it is deleted too.`}
+  description={`This deletes ${app?.name} with all of its data: volumes, database, bucket and secrets.`}
   confirm="Delete"
   confirmVariant="destructive"
   {onsubmit}

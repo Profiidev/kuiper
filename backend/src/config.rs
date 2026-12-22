@@ -47,6 +47,8 @@ pub struct Config {
   pub k8s_enabled: bool,
   /// Comma-separated registries reached via plain HTTP, e.g. `registry.local:5000`.
   pub insecure_registries: String,
+  /// The namespace of all apps. Kuiper needs rights only there.
+  pub apps_namespace: String,
 }
 
 impl Default for Config {
@@ -61,6 +63,7 @@ impl Default for Config {
       admin_group: "Admin".to_string(),
       k8s_enabled: false,
       insecure_registries: String::new(),
+      apps_namespace: "kuiper-apps".to_string(),
       metrics: MetricsConfig {
         metrics_name: "kuiper".to_string(),
         ..Default::default()

@@ -14,12 +14,7 @@ export type AccountUpdate = {
 };
 
 export type AppDetails = {
-  /**
-   * Kuiper created the namespace and deletes it with the app.
-   */
-  managed_namespace: boolean;
   name: string;
-  namespace: string;
   spec: AppSpec;
   status: AppStatus;
   uid: string;
@@ -29,7 +24,6 @@ export type AppInfo = {
   created?: string | null;
   image: string;
   name: string;
-  namespace: string;
   ready: boolean;
   reason: string;
   uid: string;
@@ -38,7 +32,6 @@ export type AppInfo = {
 
 export type AppPath = {
   name: string;
-  namespace: string;
 };
 
 /**
@@ -93,10 +86,6 @@ export type AppStatus = {
   conditions?: Array<IoK8sApimachineryPkgApisMetaV1Condition>;
   digest?: string | null;
   /**
-   * Objects outside the namespace, deleted with the app.
-   */
-  foreign?: Array<ForeignRef>;
-  /**
    * Latest deploys first.
    */
   history?: Array<Deploy>;
@@ -135,12 +124,7 @@ export type ChangeUserEmail = {
 };
 
 export type CreateApp = {
-  /**
-   * Create the namespace for the app; it is deleted with the app.
-   */
-  create_namespace?: boolean;
   name: string;
-  namespace: string;
   /**
    * Secret values, only ever written.
    */
@@ -166,7 +150,6 @@ export type CreateUserResponse = {
 
 export type Created = {
   name: string;
-  namespace: string;
 };
 
 export type DatabaseClaim = {
@@ -250,13 +233,6 @@ export type ExternalSecretRef = {
 export type File = {
   content: string;
   path: string;
-};
-
-export type ForeignRef = {
-  apiVersion: string;
-  kind: string;
-  name: string;
-  namespace: string;
 };
 
 export type GeneralSettings = {
@@ -2079,31 +2055,6 @@ export type CreateAppResponses = {
 
 export type CreateAppResponse = CreateAppResponses[keyof CreateAppResponses];
 
-export type ListNamespacesData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: '/api/apps/namespaces';
-};
-
-export type ListNamespacesErrors = {
-  /**
-   * An error occurred
-   */
-  '4XX': unknown;
-  /**
-   * An error occurred
-   */
-  '5XX': unknown;
-};
-
-export type ListNamespacesResponses = {
-  200: Array<string>;
-};
-
-export type ListNamespacesResponse =
-  ListNamespacesResponses[keyof ListNamespacesResponses];
-
 export type ListPrincipalsData = {
   body?: never;
   path?: never;
@@ -2158,10 +2109,9 @@ export type DeleteAppData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}';
+  url: '/api/apps/{name}';
 };
 
 export type DeleteAppErrors = {
@@ -2186,10 +2136,9 @@ export type GetAppData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}';
+  url: '/api/apps/{name}';
 };
 
 export type GetAppErrors = {
@@ -2213,10 +2162,9 @@ export type UpdateAppData = {
   body: UpdateApp;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}';
+  url: '/api/apps/{name}';
 };
 
 export type UpdateAppErrors = {
@@ -2254,10 +2202,9 @@ export type GetAppSecretsData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/secrets';
+  url: '/api/apps/{name}/secrets';
 };
 
 export type GetAppSecretsErrors = {
@@ -2282,10 +2229,9 @@ export type SetAppSecretsData = {
   body: SetSecrets;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/secrets';
+  url: '/api/apps/{name}/secrets';
 };
 
 export type SetAppSecretsErrors = {
@@ -2324,10 +2270,9 @@ export type ListAppPodsData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/pods';
+  url: '/api/apps/{name}/pods';
 };
 
 export type ListAppPodsErrors = {
@@ -2352,10 +2297,9 @@ export type ListAppEventsData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/events';
+  url: '/api/apps/{name}/events';
 };
 
 export type ListAppEventsErrors = {
@@ -2380,10 +2324,9 @@ export type RedeployAppData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/redeploy';
+  url: '/api/apps/{name}/redeploy';
 };
 
 export type RedeployAppErrors = {
@@ -2408,10 +2351,9 @@ export type GetAppWebhookData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/webhook';
+  url: '/api/apps/{name}/webhook';
 };
 
 export type GetAppWebhookErrors = {
@@ -2436,10 +2378,9 @@ export type RegenerateAppWebhookData = {
   body?: never;
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/apps/{namespace}/{name}/webhook';
+  url: '/api/apps/{name}/webhook';
 };
 
 export type RegenerateAppWebhookErrors = {
@@ -2467,10 +2408,9 @@ export type TriggerWebhookData = {
   };
   path: {
     name: string;
-    namespace: string;
   };
   query?: never;
-  url: '/api/webhook/{namespace}/{name}';
+  url: '/api/webhook/{name}';
 };
 
 export type TriggerWebhookErrors = {

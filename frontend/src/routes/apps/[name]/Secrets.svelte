@@ -8,10 +8,10 @@
   import { invalidate } from '$app/navigation';
   import z from 'zod';
   import { setAppSecrets } from '#lib/client/index.ts';
-  import { parseSecretEdit } from '../../spec';
+  import { parseSecretEdit } from '../spec';
 
   interface Props {
-    path: { namespace: string; name: string };
+    path: { name: string };
     keys: string[];
   }
 
@@ -30,7 +30,7 @@
     if (res.error)
       return { error: `Failed to save secrets: ${String(res.error)}` };
     toast.success('Secrets saved, the app restarts with them.');
-    await invalidate(`/api/apps/${path.namespace}/${path.name}/secrets`);
+    await invalidate(`/api/apps/${path.name}/secrets`);
   };
 </script>
 

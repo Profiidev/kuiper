@@ -4,12 +4,11 @@
 mod cluster;
 mod common;
 
-use cluster::{eventually, provider};
+use cluster::{NS, Options, eventually, provider, step};
 use common::{TestServer, prepare_env};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
-const NS: &str = "whoami";
 const HOST: &str = "whoami.test";
 
 async fn env_page(cluster: &cluster::Cluster) -> String {
@@ -22,11 +21,14 @@ async fn env_page(cluster: &cluster::Cluster) -> String {
 #[tokio::test]
 async fn k8s_app_lifecycle() {
   prepare_env();
-  let (cluster, keep) = cluster::start(false).await;
+  let (cluster, keep) = cluster::start(Options {
+    traefik: true,
+    ..Default::default()
+  })
+  .await;
   let (server, _) = TestServer::with_admin(TestServer::boot(keep).await).await;
 
-  cluster.wait_traefik().await;
-  cluster.install_cert_manager().await;
+  tokio::join!(cluster.wait_traefik(), cluster.install_cert_manager());
   cluster
     .apply(provider(
       "IngressProvider",
@@ -46,9 +48,7 @@ async fn k8s_app_lifecycle() {
     .post(
       "/apps",
       json!({
-        "namespace": NS,
         "name": "whoami",
-        "create_namespace": true,
         "spec": {
           "image": "traefik/whoami:v1.10.4",
           "ports": [{ "name": "http", "port": 80 }],
@@ -71,6 +71,7 @@ async fn k8s_app_lifecycle() {
   );
 
   let app = cluster.wait_ready(NS, "whoami").await;
+  step("app ready");
   let status = &app.data["status"];
   assert_eq!(status["urls"], json!([format!("https://{HOST}")]));
   assert!(status["digest"].as_str().unwrap().starts_with("sha256:"));
@@ -116,22 +117,12 @@ async fn k8s_app_lifecycle() {
   let apps: Value = server.get("/apps").await.json().await.unwrap();
   assert_eq!(apps[0]["name"], "whoami");
   assert_eq!(apps[0]["ready"], true);
-  let pods: Value = server
-    .get("/apps/whoami/whoami/pods")
-    .await
-    .json()
-    .await
-    .unwrap();
+  let pods: Value = server.get("/apps/whoami/pods").await.json().await.unwrap();
   assert!(!pods.as_array().unwrap().is_empty());
-  let details: Value = server
-    .get("/apps/whoami/whoami")
-    .await
-    .json()
-    .await
-    .unwrap();
-  assert_eq!(details["managed_namespace"], true);
+  let details: Value = server.get("/apps/whoami").await.json().await.unwrap();
+  assert_eq!(details["name"], "whoami");
   let keys: Value = server
-    .get("/apps/whoami/whoami/secrets")
+    .get("/apps/whoami/secrets")
     .await
     .json()
     .await
@@ -141,9 +132,7 @@ async fn k8s_app_lifecycle() {
   // editing the spec restarts the pods with the new config
   let mut spec = details["spec"].clone();
   spec["env"]["MODE"] = "two".into();
-  let resp = server
-    .put("/apps/whoami/whoami", json!({ "spec": spec }))
-    .await;
+  let resp = server.put("/apps/whoami", json!({ "spec": spec })).await;
   assert_eq!(
     resp.status(),
     StatusCode::OK,
@@ -158,7 +147,7 @@ async fn k8s_app_lifecycle() {
   // changed secret values restart the pods too, unchanged values are kept
   let resp = server
     .put(
-      "/apps/whoami/whoami/secrets",
+      "/apps/whoami/secrets",
       json!({ "values": { "TOKEN": null, "OTHER": "x" } }),
     )
     .await;
@@ -177,8 +166,14 @@ async fn k8s_app_lifecycle() {
     "generated values never change"
   );
 
-  // deleting the app deletes the namespace Kuiper created for it
-  let resp = server.delete_empty("/apps/whoami/whoami").await;
+  // deleting the app deletes everything it owns
+  let resp = server.delete_empty("/apps/whoami").await;
   assert_eq!(resp.status(), StatusCode::OK);
-  cluster.wait_gone("v1", "Namespace", None, NS).await;
+  cluster
+    .wait_gone("apps/v1", "Deployment", Some(NS), "whoami")
+    .await;
+  cluster
+    .wait_gone("v1", "PersistentVolumeClaim", Some(NS), "whoami-data")
+    .await;
+  step("deleted");
 }

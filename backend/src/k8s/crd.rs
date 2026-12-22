@@ -317,9 +317,6 @@ pub struct AppStatus {
   /// URLs the app is reachable at.
   #[serde(default)]
   pub urls: Vec<String>,
-  /// Objects outside the namespace, deleted with the app.
-  #[serde(default)]
-  pub foreign: Vec<ForeignRef>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, JsonSchema)]
@@ -331,15 +328,6 @@ pub struct Deploy {
   /// RFC 3339 time of the deploy.
   pub at: String,
   pub reason: String,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct ForeignRef {
-  pub api_version: String,
-  pub kind: String,
-  pub namespace: String,
-  pub name: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, JsonSchema)]
@@ -472,14 +460,14 @@ fn cluster_issuer() -> String {
   "ClusterIssuer".into()
 }
 
-/// A TLS secret that already exists in every namespace, e.g. a Cloudflare origin certificate
+/// A TLS secret that already exists in the apps namespace, e.g. a Cloudflare origin certificate
 /// distributed with a ClusterExternalSecret.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ExistingSecret {
   pub secret_name: String,
   /// Secret with a `ca.crt` that clients must present a certificate of, e.g. Cloudflare's
-  /// authenticated origin pull CA. Also exists in every namespace.
+  /// authenticated origin pull CA. Also exists in the apps namespace.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub client_auth_ca_secret: Option<String>,
 }
@@ -516,7 +504,8 @@ pub struct DbOperator {
 pub struct Garage {
   /// Name of the GarageCluster.
   pub cluster: String,
-  /// Namespace of the GarageCluster. Buckets and reference grants are created there.
+  /// Namespace of the GarageCluster. It needs a GarageReferenceGrant that lets GarageBuckets
+  /// and GarageKeys of the apps namespace use the cluster.
   pub cluster_namespace: String,
   /// Overrides of the GarageKey `secretTemplate` key names.
   #[serde(default)]

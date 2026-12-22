@@ -10,7 +10,7 @@ import {
 import type { PageLoad } from './$types';
 
 export const load: PageLoad = ({ fetch, params }) => {
-  const path = { name: params.name, namespace: params.namespace };
+  const path = { name: params.name };
   return {
     app: getApp({ fetch, path }),
     events: listAppEvents({ fetch, path }).then(({ data }) => data ?? []),

@@ -1,21 +1,19 @@
 import z from 'zod';
 import type { FormValue } from '@profidev/pleiades/components/form/types';
 import type { AppSpec } from '#lib/client/index.ts';
-import { DEFAULT, OFF, type SpecForm, fromForm, toForm } from './spec';
+import { DEFAULT, OFF, fromForm, toForm } from './spec';
 
 const dnsName = z
   .string()
   .min(1, 'Required')
   .max(63, 'At most 63 characters')
   .regex(
-    /^[a-z0-9]([-a-z0-9]*[a-z0-9])?$/,
+    /^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$/,
     'Lowercase letters, digits and dashes only'
   );
 
 export const location = z.object({
-  create_namespace: z.boolean().default(false),
-  name: dnsName.default(''),
-  namespace: dnsName.default('')
+  name: dnsName.default('')
 });
 
 export const container = z.object({
@@ -61,8 +59,6 @@ export const settings = container
 
 export type SettingsForm = FormValue<typeof settings>;
 
-const SELECTS = ['database', 'ingress', 'network', 'oidc', 'storage'] as const;
-
 export const formatData = (spec: AppSpec): SettingsForm => {
   const form = toForm(spec);
   return {
@@ -76,10 +72,12 @@ export const formatData = (spec: AppSpec): SettingsForm => {
 };
 
 /** Throws a FieldError for unparsable fields. */
-export const reformatData = (form: SettingsForm): AppSpec => {
-  const flat = { ...form } as unknown as SpecForm;
-  for (const key of SELECTS) {
-    flat[key] = form[key][0] ?? (key === 'ingress' ? DEFAULT : OFF);
-  }
-  return fromForm(flat);
-};
+export const reformatData = (form: SettingsForm): AppSpec =>
+  fromForm({
+    ...form,
+    database: form.database[0] ?? OFF,
+    ingress: form.ingress[0] ?? DEFAULT,
+    network: form.network[0] ?? OFF,
+    oidc: form.oidc[0] ?? OFF,
+    storage: form.storage[0] ?? OFF
+  });

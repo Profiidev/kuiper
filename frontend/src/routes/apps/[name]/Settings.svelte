@@ -11,16 +11,16 @@
     type ProviderInfo,
     updateApp
   } from '#lib/client/index.ts';
-  import ConfigFields from '../../fields/ConfigFields.svelte';
-  import ContainerFields from '../../fields/ContainerFields.svelte';
-  import IntegrationFields from '../../fields/IntegrationFields.svelte';
+  import ConfigFields from '../fields/ConfigFields.svelte';
+  import ContainerFields from '../fields/ContainerFields.svelte';
+  import IntegrationFields from '../fields/IntegrationFields.svelte';
   import {
     type SettingsForm,
     formatData,
     reformatData,
     settings
-  } from '../../schema.svelte';
-  import { FieldError } from '../../spec';
+  } from '../schema.svelte';
+  import { FieldError } from '../spec';
 
   interface Props {
     app: AppDetails;
@@ -42,7 +42,7 @@
     }
     const res = await updateApp({
       body: { spec },
-      path: { name: app.name, namespace: app.namespace }
+      path: { name: app.name }
     });
     if (res.error) {
       if (res.response?.status === 409) {

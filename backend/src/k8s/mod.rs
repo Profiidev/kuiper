@@ -6,14 +6,14 @@ use centaurus::error::{ErrorReport, Result};
 use chrono::Utc;
 use futures_util::StreamExt;
 use k8s_openapi::{
-  api::{apps::v1::Deployment, core::v1::Namespace},
+  api::apps::v1::Deployment,
   apiextensions_apiserver::pkg::apis::apiextensions::v1::CustomResourceDefinition,
   apimachinery::pkg::apis::meta::v1::{Condition, Time},
   jiff::Timestamp,
 };
 use kube::{
   Api, Client, Resource, ResourceExt,
-  api::{DeleteParams, ListParams, Patch, PatchParams},
+  api::{ListParams, Patch, PatchParams},
   core::{ClusterResourceScope, object::HasStatus},
   runtime::{
     Controller,
@@ -48,8 +48,6 @@ pub mod secrets;
 const FINALIZER: &str = "kuiper.profidev.io/finalizer";
 /// Set by the webhook or the UI to resolve the digest of the image again.
 pub const REDEPLOY_ANNOTATION: &str = "kuiper.profidev.io/redeploy-at";
-/// Namespaces Kuiper created for an app carry its name and are deleted with it.
-pub const OWNER_LABEL: &str = "kuiper.profidev.io/owner-app";
 const RESYNC: Duration = Duration::from_secs(5 * 60);
 const RETRY: Duration = Duration::from_secs(10);
 const HISTORY: usize = 20;
@@ -59,6 +57,8 @@ pub struct Context {
   pub updater: Updater,
   /// Registries reached via plain HTTP.
   pub insecure_registries: Vec<String>,
+  /// The only namespace with apps, Kuiper needs no rights elsewhere.
+  pub namespace: String,
 }
 
 pub async fn client() -> kube::Result<Client> {
@@ -70,7 +70,7 @@ pub async fn client() -> kube::Result<Client> {
 }
 
 /// Starts the controllers in the background. Failures never affect the web server.
-pub fn spawn(updater: Updater, insecure_registries: Vec<String>) {
+pub fn spawn(updater: Updater, insecure_registries: Vec<String>, namespace: String) {
   tokio::spawn(async move {
     let client = match client().await {
       Ok(client) => client,
@@ -83,6 +83,7 @@ pub fn spawn(updater: Updater, insecure_registries: Vec<String>) {
       client,
       updater,
       insecure_registries,
+      namespace,
     });
 
     info!("Starting Kubernetes controller");
@@ -339,11 +340,15 @@ fn on_provider_change<P: ProviderKind>(
 async fn run_apps(ctx: Arc<Context>) {
   let client = &ctx.client;
   // the watches retry with a backoff, so missing CRDs can be installed later
-  let controller = Controller::new(Api::<App>::all(client.clone()), watcher::Config::default())
-    .owns(
-      Api::<Deployment>::all(client.clone()),
-      watcher::Config::default(),
-    );
+  let ns = &ctx.namespace;
+  let controller = Controller::new(
+    Api::<App>::namespaced(client.clone(), ns),
+    watcher::Config::default(),
+  )
+  .owns(
+    Api::<Deployment>::namespaced(client.clone(), ns),
+    watcher::Config::default(),
+  );
   let store = controller.store();
   let controller = on_provider_change::<IngressProvider>(controller, client, store.clone());
   let controller = on_provider_change::<CertProvider>(controller, client, store.clone());
@@ -366,8 +371,7 @@ async fn run_apps(ctx: Arc<Context>) {
 }
 
 async fn reconcile_app(app: Arc<App>, ctx: Arc<Context>) -> Result<Action> {
-  let namespace = app.namespace().unwrap_or_default();
-  let api: Api<App> = Api::namespaced(ctx.client.clone(), &namespace);
+  let api: Api<App> = Api::namespaced(ctx.client.clone(), &ctx.namespace);
 
   let action = finalizer(&api, FINALIZER, app, |event| async {
     match event {
@@ -379,23 +383,8 @@ async fn reconcile_app(app: Arc<App>, ctx: Arc<Context>) -> Result<Action> {
   Ok(action)
 }
 
-/// Deletes what owner references do not cover: foreign objects and the namespace Kuiper
-/// created for the app.
+/// Owner references delete the objects of the app, only the UI needs to know.
 async fn cleanup_app(app: &App, ctx: &Context) -> Result<Action> {
-  let status = app.status.clone().unwrap_or_default();
-  for foreign in &status.foreign {
-    apply::delete_foreign(&ctx.client, foreign).await?;
-  }
-  let namespace = app.namespace().unwrap_or_default();
-  let namespaces: Api<Namespace> = Api::all(ctx.client.clone());
-  if let Some(ns) = namespaces.get_opt(&namespace).await?
-    && ns.labels().get(OWNER_LABEL) == Some(&app.name_any())
-  {
-    info!("Deleting namespace {namespace} of App {}", app.name_any());
-    namespaces
-      .delete(&namespace, &DeleteParams::background())
-      .await?;
-  }
   if let Some(uid) = app.uid().and_then(|uid| uid.parse().ok()) {
     ctx.updater.broadcast(UpdateMessage::App { uid }).await;
   }
@@ -580,21 +569,10 @@ async fn deploy(
   let namespace = app.namespace().unwrap_or_default();
 
   for object in &plan.objects {
-    apply::apply(client, app, object.clone(), true).await?;
+    apply::apply(client, app, object.clone()).await?;
   }
   apply::prune(client, app, &plan.objects).await?;
 
-  let mut foreign: Vec<_> = plan.foreign.iter().map(apply::foreign_ref).collect();
-  foreign.sort();
-  for object in &plan.foreign {
-    apply::apply(client, app, object.clone(), false).await?;
-  }
-  for old in &status.foreign {
-    if !foreign.contains(old) {
-      apply::delete_foreign(client, old).await?;
-    }
-  }
-  status.foreign = foreign;
   status.urls = plan.urls;
 
   let deployments: Api<Deployment> = Api::namespaced(client.clone(), &namespace);

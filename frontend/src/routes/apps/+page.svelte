@@ -60,7 +60,7 @@
     {columns}
     class="mt-4"
     columnData={{ deleteApp: startDelete }}
-    searchColumns={['name', 'namespace', 'image']}
+    searchColumns={['name', 'image']}
   />
 </div>
 <DeleteApp

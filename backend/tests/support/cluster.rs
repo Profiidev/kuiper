@@ -30,6 +30,25 @@ use tokio::time::sleep;
 use uuid::Uuid;
 
 pub const GROUP: &str = "kuiper.profidev.io";
+/// The namespace of all apps.
+pub const NS: &str = "apps";
+
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Logs the time since the start of the test, to find slow steps with `--no-capture`.
+pub fn step(what: &str) {
+  let start = START.get_or_init(std::time::Instant::now);
+  eprintln!("[{:>6.1}s] {what}", start.elapsed().as_secs_f32());
+}
+
+/// What a test needs besides k3s.
+#[derive(Default)]
+pub struct Options {
+  /// A plain HTTP registry the cluster pulls from.
+  pub registry: bool,
+  /// The Traefik k3s bundles, to serve apps via HTTPS.
+  pub traefik: bool,
+}
 const CERT_MANAGER: &str =
   "https://github.com/cert-manager/cert-manager/releases/download/v1.22.0/cert-manager.yaml";
 
@@ -48,12 +67,13 @@ pub type Keep = Vec<Box<dyn Any + Send + Sync>>;
 
 /// Starts k3s (and optionally a plain HTTP registry), applies the Kuiper CRDs and points the
 /// environment of the backend at the cluster.
-pub async fn start(with_registry: bool) -> (Cluster, Keep) {
+pub async fn start(options: Options) -> (Cluster, Keep) {
+  step("start");
   let mut keep: Keep = Vec::new();
 
   let mut registry = None;
   let mut registry_push = None;
-  if with_registry {
+  if options.registry {
     let container = GenericImage::new("registry", "3")
       .with_exposed_port(ContainerPort::Tcp(5000))
       .with_wait_for(WaitFor::message_on_either_std("listening on"))
@@ -65,18 +85,31 @@ pub async fn start(with_registry: bool) -> (Cluster, Keep) {
     let port = container.get_host_port_ipv4(5000).await.unwrap();
     registry_push = Some(format!("localhost:{port}"));
     keep.push(Box::new(container));
+    step("registry started");
   }
 
+  // the snapshotter of the module; components a test does not need are left out
+  let mut disable = vec!["metrics-server"];
+  if !options.traefik {
+    // servicelb only exposes Traefik on the node
+    disable.extend(["traefik", "servicelb"]);
+  }
   let mut k3s = K3s::default()
     .with_tag("v1.34.1-k3s1")
     .with_privileged(true)
-    .with_cgroupns_mode(CgroupnsMode::Host);
+    .with_cgroupns_mode(CgroupnsMode::Host)
+    .with_cmd([
+      "server".to_string(),
+      "--snapshotter=native".to_string(),
+      format!("--disable={}", disable.join(",")),
+    ]);
   if let Some(registry) = &registry {
     let config =
       format!("mirrors:\n  \"{registry}\":\n    endpoint:\n      - \"http://{registry}\"\n");
     k3s = k3s.with_copy_to("/etc/rancher/k3s/registries.yaml", config.into_bytes());
   }
   let container = k3s.start().await.expect("start k3s");
+  step("k3s started");
   let mut kubeconfig = container
     .exec(ExecCommand::new(["cat", "/etc/rancher/k3s/k3s.yaml"]))
     .await
@@ -99,6 +132,7 @@ pub async fn start(with_registry: bool) -> (Cluster, Keep) {
     std::env::set_var("KUBECONFIG", &path);
     std::env::set_var("K8S_ENABLED", "true");
     std::env::set_var("INSECURE_REGISTRIES", registry.clone().unwrap_or_default());
+    std::env::set_var("APPS_NAMESPACE", NS);
   }
 
   // nextest sets the variable if the tests run from an archive
@@ -114,15 +148,17 @@ pub async fn start(with_registry: bool) -> (Cluster, Keep) {
     .install_default()
     .ok();
   let client = Client::try_default().await.unwrap();
-  (
-    Cluster {
-      client,
-      ip,
-      registry,
-      registry_push,
-    },
-    keep,
-  )
+  let cluster = Cluster {
+    client,
+    ip,
+    registry,
+    registry_push,
+  };
+  cluster
+    .apply(json!({ "apiVersion": "v1", "kind": "Namespace", "metadata": { "name": NS } }))
+    .await;
+  step("CRDs applied");
+  (cluster, keep)
 }
 
 pub async fn eventually(what: &str, seconds: u64, check: impl AsyncFn() -> bool) {
@@ -380,7 +416,9 @@ impl Cluster {
       .text()
       .await
       .unwrap();
+    step("cert-manager downloaded");
     self.apply_yaml(&manifest).await;
+    step("cert-manager applied");
     for deployment in [
       "cert-manager",
       "cert-manager-webhook",
@@ -388,6 +426,7 @@ impl Cluster {
     ] {
       self.wait_deployment("cert-manager", deployment).await;
     }
+    step("cert-manager running");
     let issuer = json!({
       "apiVersion": "cert-manager.io/v1",
       "kind": "ClusterIssuer",
@@ -405,6 +444,7 @@ impl Cluster {
 
   pub async fn wait_traefik(&self) {
     self.wait_deployment("kube-system", "traefik").await;
+    step("traefik running");
   }
 
   /// HTTPS request to Traefik for the host, accepting the self-signed certificate.

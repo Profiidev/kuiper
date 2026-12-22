@@ -9,7 +9,7 @@
   import { type Webhook, regenerateAppWebhook } from '#lib/client/index.ts';
 
   interface Props {
-    path: { namespace: string; name: string };
+    path: { name: string };
     webhook?: Webhook;
   }
 
@@ -25,7 +25,7 @@
     const res = await regenerateAppWebhook({ path });
     if (res.error) return { error: 'Failed to regenerate the token' };
     toast.success('New token generated, the old one no longer works.');
-    await invalidate(`/api/apps/${path.namespace}/${path.name}/webhook`);
+    await invalidate(`/api/apps/${path.name}/webhook`);
   };
 </script>
 

@@ -3,7 +3,7 @@
   import type { PodInfo } from '#lib/client/index.ts';
 
   interface Props {
-    path: { namespace: string; name: string };
+    path: { name: string };
     pods: PodInfo[];
   }
 
@@ -19,9 +19,7 @@
     const query = pod ? `?pod=${encodeURIComponent(pod)}` : '';
     lines = [];
     let active = true;
-    const socket = new WebSocket(
-      `/api/apps/${path.namespace}/${path.name}/logs${query}`
-    );
+    const socket = new WebSocket(`/api/apps/${path.name}/logs${query}`);
     socket.onmessage = (msg) => {
       lines = [...lines.slice(-MAX_LINES + 1), String(msg.data)];
     };

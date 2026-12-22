@@ -11,16 +11,12 @@ use kube::{
 use serde_json::Value;
 use tracing::debug;
 
-use super::{
-  crd::{App, ForeignRef},
-  render::APP_LABEL,
-};
+use super::{crd::App, render::APP_LABEL};
 
 pub const MANAGER: &str = "kuiper";
 const MANAGED_BY: &str = "app.kubernetes.io/managed-by";
-const NAMESPACE_LABEL: &str = "kuiper.profidev.io/app-namespace";
 
-/// Kinds Kuiper renders into the namespace of an app, as `(apiVersion, kind)`.
+/// Kinds Kuiper renders into the apps namespace, as `(apiVersion, kind)`.
 const OWNED_KINDS: &[(&str, &str)] = &[
   ("v1", "ConfigMap"),
   ("v1", "PersistentVolumeClaim"),
@@ -29,6 +25,7 @@ const OWNED_KINDS: &[(&str, &str)] = &[
   ("networking.k8s.io/v1", "Ingress"),
   ("cert-manager.io/v1", "Certificate"),
   ("kinda.rocks/v1beta1", "Database"),
+  ("garage.rajsingh.info/v1beta1", "GarageBucket"),
   ("garage.rajsingh.info/v1beta1", "GarageKey"),
   ("external-secrets.io/v1", "ExternalSecret"),
   ("positron.profidev.io/v1alpha1", "OAuthClient"),
@@ -60,36 +57,19 @@ fn selector(app: &App) -> String {
   format!("{MANAGED_BY}={MANAGER},{APP_LABEL}={}", app.name_any())
 }
 
-/// Adds the labels of the app and, for objects in its namespace, the app as owner.
-pub fn prepare(app: &App, mut object: DynamicObject, owned: bool) -> DynamicObject {
+/// Adds the labels of the app and the app as owner, so deleting the app deletes the object.
+pub fn prepare(app: &App, mut object: DynamicObject) -> DynamicObject {
   let labels = object.labels_mut();
   labels.insert(MANAGED_BY.into(), MANAGER.into());
   labels.insert(APP_LABEL.into(), app.name_any());
-  if owned {
-    if let Some(owner) = app.controller_owner_ref(&()) {
-      object.owner_references_mut().push(owner);
-    }
-  } else {
-    let namespace = app.namespace().unwrap_or_default();
-    object
-      .labels_mut()
-      .insert(NAMESPACE_LABEL.into(), namespace);
+  if let Some(owner) = app.controller_owner_ref(&()) {
+    object.owner_references_mut().push(owner);
   }
   object
 }
 
-pub fn foreign_ref(object: &DynamicObject) -> ForeignRef {
-  let types = object.types.clone().unwrap_or_default();
-  ForeignRef {
-    api_version: types.api_version,
-    kind: types.kind,
-    namespace: object.namespace().unwrap_or_default(),
-    name: object.name_any(),
-  }
-}
-
-pub async fn apply(client: &Client, app: &App, object: DynamicObject, owned: bool) -> Result<()> {
-  let object = prepare(app, object, owned);
+pub async fn apply(client: &Client, app: &App, object: DynamicObject) -> Result<()> {
+  let object = prepare(app, object);
   let types = object.types.clone().unwrap_or_default();
   let api = api(
     client,
@@ -107,7 +87,7 @@ pub async fn apply(client: &Client, app: &App, object: DynamicObject, owned: boo
   Ok(())
 }
 
-/// Deletes objects of the app in its namespace that are not in `desired`.
+/// Deletes objects of the app that are not in `desired`.
 pub async fn prune(client: &Client, app: &App, desired: &[DynamicObject]) -> Result<()> {
   let namespace = app.namespace().unwrap_or_default();
   let keep: BTreeSet<(String, String)> = desired
@@ -132,16 +112,6 @@ pub async fn prune(client: &Client, app: &App, desired: &[DynamicObject]) -> Res
     }
   }
   Ok(())
-}
-
-pub async fn delete_foreign(client: &Client, foreign: &ForeignRef) -> Result<()> {
-  let api = api(
-    client,
-    &foreign.api_version,
-    &foreign.kind,
-    Some(&foreign.namespace),
-  );
-  delete_opt(&api, &foreign.name).await
 }
 
 async fn delete_opt(api: &Api<DynamicObject>, name: &str) -> Result<()> {
@@ -199,16 +169,13 @@ mod test {
   fn prepare_labels_and_owns() {
     let app = app(json!({ "image": "nginx" }));
     let obj = object("v1", "ConfigMap", Some("apps"), "cm", json!({}));
-    let owned = prepare(&app, obj.clone(), true);
+    let owned = prepare(&app, obj);
     assert_eq!(owned.labels()[APP_LABEL], "web");
     assert_eq!(owned.labels()[MANAGED_BY], MANAGER);
     let owner = &owned.owner_references()[0];
     assert_eq!(owner.kind, "App");
     assert_eq!(owner.controller, Some(true));
 
-    let foreign = prepare(&app, obj, false);
-    assert!(foreign.owner_references().is_empty());
-    assert_eq!(foreign.labels()[NAMESPACE_LABEL], "apps");
     assert_eq!(
       selector(&app),
       "app.kubernetes.io/managed-by=kuiper,kuiper.profidev.io/app=web"

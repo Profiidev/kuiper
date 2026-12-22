@@ -3,8 +3,7 @@ use kube::ResourceExt;
 use serde_json::{Map, Value, json};
 
 use super::{
-  Check, Contribution, Integration, PlanResult, ReadyWhen, app_namespace, object, owned,
-  secret_env_from,
+  Check, Contribution, Integration, PlanResult, ReadyWhen, app_namespace, owned, secret_env_from,
 };
 use crate::k8s::crd::{App, StorageClaim, StorageProviderSpec};
 
@@ -36,34 +35,20 @@ impl Integration for StorageProviderSpec {
     if let Some(garage) = &self.garage {
       let ns = app_namespace(app);
       let name = app.name_any();
+      // bucket aliases are global in Garage, the namespace keeps them apart between installs
       let alias = format!("{ns}-{name}");
-      let bucket_name = format!("kuiper-{alias}");
       let secret = format!("{name}-s3");
-      let cluster_ns = &garage.cluster_namespace;
+      let cluster = json!({ "name": garage.cluster, "namespace": garage.cluster_namespace });
 
-      let bucket = object(
+      let bucket = owned(
+        app,
         GARAGE,
         "GarageBucket",
-        Some(cluster_ns),
-        &bucket_name,
+        &name,
         json!({ "spec": {
-          "clusterRef": { "name": garage.cluster },
+          "clusterRef": cluster,
           "globalAlias": alias,
           "deletionPolicy": "Delete",
-        }}),
-      );
-      // lets the key in the app namespace use exactly this bucket of the cluster
-      let grant = object(
-        GARAGE,
-        "GarageReferenceGrant",
-        Some(cluster_ns),
-        &bucket_name,
-        json!({ "spec": {
-          "from": [{ "kind": "GarageKey", "namespace": ns }],
-          "to": [
-            { "kind": "GarageCluster", "name": garage.cluster },
-            { "kind": "GarageBucket", "name": bucket_name },
-          ],
         }}),
       );
 
@@ -83,11 +68,11 @@ impl Integration for StorageProviderSpec {
         "GarageKey",
         &secret,
         json!({ "spec": {
-          "clusterRef": { "name": garage.cluster, "namespace": cluster_ns },
+          "clusterRef": cluster,
           "name": alias,
           "neverExpires": true,
           "bucketPermissions": [{
-            "bucketRef": { "name": bucket_name, "namespace": cluster_ns },
+            "bucketRef": { "name": name },
             "read": true,
             "write": true,
           }],
@@ -101,7 +86,7 @@ impl Integration for StorageProviderSpec {
       out
         .checks
         .push(Check::on(CONDITION, &key, ReadyWhen::Condition("Ready")));
-      out.foreign = vec![bucket, grant];
+      out.objects.push(bucket);
       out.objects.push(key);
       out.env_from.push(secret_env_from(&secret, false));
     }
@@ -131,24 +116,23 @@ mod test {
   }
 
   #[test]
-  fn garage_creates_bucket_grant_and_key() {
+  fn garage_creates_bucket_and_key() {
     let out = spec(BTreeMap::new())
       .contribute(&app(json!({ "image": "nginx" })), &StorageClaim::default())
       .unwrap();
 
-    let bucket = find(&out.foreign, "GarageBucket", "kuiper-apps-web");
-    assert_eq!(bucket.metadata.namespace.as_deref(), Some("garage"));
+    let bucket = find(&out.objects, "GarageBucket", "web");
+    assert_eq!(bucket.metadata.namespace.as_deref(), Some("apps"));
     assert_eq!(bucket.data["spec"]["globalAlias"], "apps-web");
-    let grant = find(&out.foreign, "GarageReferenceGrant", "kuiper-apps-web");
-    assert_eq!(grant.data["spec"]["from"][0]["namespace"], "apps");
-    assert_eq!(grant.data["spec"]["to"][1]["name"], "kuiper-apps-web");
+    assert_eq!(bucket.data["spec"]["clusterRef"]["namespace"], "garage");
 
     let key = find(&out.objects, "GarageKey", "web-s3");
     let spec = &key.data["spec"];
     assert_eq!(
-      spec["bucketPermissions"][0]["bucketRef"]["name"],
-      "kuiper-apps-web"
+      spec["bucketPermissions"][0]["bucketRef"],
+      json!({ "name": "web" })
     );
+    assert_eq!(spec["clusterRef"]["namespace"], "garage");
     assert_eq!(spec["secretTemplate"]["name"], "web-s3");
     assert_eq!(spec["secretTemplate"]["accessKeyIdKey"], "S3_ACCESS_KEY");
     assert_eq!(

@@ -88,7 +88,7 @@ apiVersion: kuiper.profidev.io/v1alpha1
 kind: App
 metadata:
   name: sure
-  namespace: sure
+  namespace: kuiper-apps
 spec:
   image: ghcr.io/we-promise/sure:latest
   ports:

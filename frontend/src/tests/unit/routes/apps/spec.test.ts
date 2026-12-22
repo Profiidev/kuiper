@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { FieldError } from '#routes/apps/spec.ts';
 import {
   DEFAULT,
+  FieldError,
   OFF,
   formatHosts,
   fromForm,
@@ -21,7 +21,7 @@ import type { AppSpec, ProviderInfo } from '#lib/client/index.ts';
 const full: AppSpec = {
   access: { groups: ['g1'], users: ['u1'] },
   command: ['/bin/app', 'serve'],
-  database: { env: { URL: 'x' }, provider: null },
+  database: { env: { URL: 'x' } },
   env: { A: '1', B: 'x=y' },
   files: [{ content: 'hi', path: '/etc/a' }],
   hosts: [
@@ -40,7 +40,6 @@ const full: AppSpec = {
   oidc: {
     forwardAuth: true,
     groups: ['Admins'],
-    provider: null,
     redirectPath: '/cb'
   },
   ports: [
@@ -57,7 +56,6 @@ const full: AppSpec = {
     files: [{ key: 'CERT', path: '/etc/cert' }],
     generate: [{ key: 'SECRET' }, { key: 'LONG', length: 64 }]
   },
-  storage: null,
   volumes: [{ mountPath: '/data', name: 'data', size: '1Gi' }]
 };
 
@@ -131,7 +129,7 @@ describe('line parsers', () => {
 
 describe('spec form', () => {
   it('round-trips a full spec', () => {
-    expect(fromForm(toForm(full))).toEqual({ ...full, storage: null });
+    expect(fromForm(toForm(full))).toEqual(full);
   });
 
   it('keeps fields without form field in the advanced JSON', () => {
@@ -161,18 +159,18 @@ describe('spec form', () => {
     });
     expect(spec).toEqual({
       access: { groups: [], users: [] },
-      command: null,
-      database: null,
+      command: undefined,
+      database: undefined,
       env: {},
       hosts: [],
       image: 'nginx',
-      ingress: null,
-      network: null,
-      oidc: null,
+      ingress: undefined,
+      network: undefined,
+      oidc: undefined,
       ports: [{ name: 'http', port: 80 }],
       replicas: 1,
       secrets: { external: [], generate: [] },
-      storage: null,
+      storage: undefined,
       volumes: []
     });
   });
@@ -180,7 +178,7 @@ describe('spec form', () => {
   it('turns claims off and on', () => {
     const form = { ...toForm(full), database: OFF, storage: 'garage' };
     const spec = fromForm(form);
-    expect(spec.database).toBeNull();
+    expect(spec.database).toBeUndefined();
     expect(spec.storage).toEqual({ provider: 'garage' });
   });
 
@@ -189,7 +187,7 @@ describe('spec form', () => {
       try {
         fromForm({ ...toForm(full), ...patch });
       } catch (error) {
-        return (error as FieldError).field;
+        return error instanceof FieldError ? error.field : undefined;
       }
       throw new Error('no error');
     };
