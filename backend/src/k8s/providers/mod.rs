@@ -171,6 +171,18 @@ pub fn app_namespace(app: &App) -> String {
   app.namespace().unwrap_or_default()
 }
 
+/// A typed object in the namespace of the app, `name` replaces the name in its metadata.
+pub fn owned_typed<K>(app: &App, name: &str, mut resource: K) -> DynamicObject
+where
+  K: kube::Resource<DynamicType = ()> + serde::Serialize,
+{
+  let meta = resource.meta_mut();
+  meta.name = Some(name.into());
+  meta.namespace = Some(app_namespace(app));
+  serde_json::from_value(serde_json::to_value(&resource).expect("serializable"))
+    .expect("a Kubernetes object")
+}
+
 /// An object in the namespace of the app.
 pub fn owned(app: &App, api_version: &str, kind: &str, name: &str, body: Value) -> DynamicObject {
   object(api_version, kind, Some(&app_namespace(app)), name, body)

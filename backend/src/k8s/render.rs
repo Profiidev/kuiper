@@ -5,20 +5,35 @@ use std::{
   hash::{DefaultHasher, Hash, Hasher},
 };
 
-use k8s_openapi::api::core::v1::{EnvFromSource, Volume, VolumeMount};
+use k8s_openapi::{
+  api::{
+    apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy},
+    core::v1::{
+      ConfigMap, ConfigMapEnvSource, ConfigMapVolumeSource, Container, ContainerPort,
+      EnvFromSource, HTTPGetAction, KeyToPath, LocalObjectReference, PersistentVolumeClaim,
+      PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSpec, PodTemplateSpec,
+      Probe, ProjectedVolumeSource, SecretProjection, Service, ServicePort, ServiceSpec, Volume,
+      VolumeMount, VolumeProjection, VolumeResourceRequirements,
+    },
+  },
+  apimachinery::pkg::{
+    api::resource::Quantity,
+    apis::meta::v1::{LabelSelector, ObjectMeta},
+    util::intstr::IntOrString,
+  },
+};
 use kube::{ResourceExt, api::DynamicObject};
-use serde_json::{Value, json};
 
 use super::{
   crd::{
-    App, CertProviderSpec, DatabaseProviderSpec, DnsProviderSpec, IngressProviderSpec,
+    App, CertProviderSpec, DatabaseProviderSpec, DnsProviderSpec, HttpProbe, IngressProviderSpec,
     NetworkPolicyProviderSpec, OidcProviderSpec, SecretProviderSpec, StorageProviderSpec,
   },
   providers::{
     Check, Contribution, Integration, PlanError, PlanResult,
     cert::CertClaim,
     ingress::{IngressClaim, port_name},
-    owned, pick,
+    owned_typed, pick,
     secret::SecretClaim,
     secret_env_from,
   },
@@ -215,15 +230,16 @@ fn base(app: &App, image: &str, extra: &Contribution) -> PlanResult<Vec<DynamicO
   let mut env_from: Vec<EnvFromSource> = Vec::new();
   if !spec.env.is_empty() {
     let config = format!("{name}-env");
-    objects.push(owned(
+    objects.push(owned_typed(
       app,
-      "v1",
-      "ConfigMap",
       &config,
-      json!({ "data": spec.env }),
+      ConfigMap {
+        data: Some(spec.env.clone()),
+        ..Default::default()
+      },
     ));
     env_from.push(EnvFromSource {
-      config_map_ref: Some(k8s_openapi::api::core::v1::ConfigMapEnvSource {
+      config_map_ref: Some(ConfigMapEnvSource {
         name: config,
         optional: None,
       }),
@@ -236,117 +252,175 @@ fn base(app: &App, image: &str, extra: &Contribution) -> PlanResult<Vec<DynamicO
   }
   env_from.extend(extra.env_from.clone());
 
-  let mut volumes: Vec<Value> = Vec::new();
-  let mut mounts: Vec<Value> = Vec::new();
+  let mut volumes: Vec<Volume> = Vec::new();
+  let mut mounts: Vec<VolumeMount> = Vec::new();
   for volume in &spec.volumes {
     let claim = format!("{name}-{}", volume.name);
-    let mut pvc = json!({
-      "accessModes": [volume.access_mode],
-      "resources": { "requests": { "storage": volume.size } },
-    });
-    if let Some(class) = &volume.storage_class {
-      pvc["storageClassName"] = class.clone().into();
-    }
-    objects.push(owned(
+    objects.push(owned_typed(
       app,
-      "v1",
-      "PersistentVolumeClaim",
       &claim,
-      json!({ "spec": pvc }),
+      PersistentVolumeClaim {
+        spec: Some(PersistentVolumeClaimSpec {
+          access_modes: Some(vec![volume.access_mode.clone()]),
+          resources: Some(VolumeResourceRequirements {
+            requests: Some(BTreeMap::from([(
+              "storage".to_string(),
+              Quantity(volume.size.clone()),
+            )])),
+            ..Default::default()
+          }),
+          storage_class_name: volume.storage_class.clone(),
+          ..Default::default()
+        }),
+        ..Default::default()
+      },
     ));
-    volumes.push(json!({ "name": volume.name, "persistentVolumeClaim": { "claimName": claim } }));
-    mounts.push(json!({ "name": volume.name, "mountPath": volume.mount_path }));
+    volumes.push(Volume {
+      name: volume.name.clone(),
+      persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+        claim_name: claim,
+        ..Default::default()
+      }),
+      ..Default::default()
+    });
+    mounts.push(VolumeMount {
+      name: volume.name.clone(),
+      mount_path: volume.mount_path.clone(),
+      ..Default::default()
+    });
   }
+
+  let file_mount = |volume: &str, path: &str, i: usize| VolumeMount {
+    name: volume.into(),
+    mount_path: path.into(),
+    sub_path: Some(format!("file-{i}")),
+    read_only: Some(true),
+    ..Default::default()
+  };
 
   if !spec.files.is_empty() {
     let config = format!("{name}-files");
-    let data: BTreeMap<String, &str> = spec
+    let data = spec
       .files
       .iter()
       .enumerate()
-      .map(|(i, f)| (format!("file-{i}"), f.content.as_str()))
+      .map(|(i, f)| (format!("file-{i}"), f.content.clone()))
       .collect();
-    objects.push(owned(
+    objects.push(owned_typed(
       app,
-      "v1",
-      "ConfigMap",
       &config,
-      json!({ "data": data }),
+      ConfigMap {
+        data: Some(data),
+        ..Default::default()
+      },
     ));
-    volumes.push(json!({ "name": "kuiper-files", "configMap": { "name": config } }));
+    volumes.push(Volume {
+      name: "kuiper-files".into(),
+      config_map: Some(ConfigMapVolumeSource {
+        name: config,
+        ..Default::default()
+      }),
+      ..Default::default()
+    });
     for (i, file) in spec.files.iter().enumerate() {
-      mounts.push(json!({ "name": "kuiper-files", "mountPath": file.path, "subPath": format!("file-{i}"), "readOnly": true }));
+      mounts.push(file_mount("kuiper-files", &file.path, i));
     }
   }
 
   if !spec.secrets.files.is_empty() {
-    let items: Vec<Value> = spec
+    // a key only exists in one of both secrets
+    let (generated, values): (Vec<KeyToPath>, Vec<KeyToPath>) = spec
       .secrets
       .files
       .iter()
       .enumerate()
-      .map(|(i, f)| json!({ "key": f.key, "path": format!("file-{i}") }))
-      .collect();
-    let mut sources =
-      vec![json!({ "secret": { "name": values_secret(app), "items": items, "optional": true } })];
-    if !spec.secrets.generate.is_empty() {
-      // a key only exists in one of both secrets
-      let generated: Vec<&Value> = items
-        .iter()
-        .filter(|i| spec.secrets.generate.iter().any(|g| i["key"] == g.key))
-        .collect();
-      if !generated.is_empty() {
-        sources[0]["secret"]["items"] = items
-          .iter()
-          .filter(|i| !generated.contains(i))
-          .cloned()
-          .collect();
-        sources.push(json!({ "secret": { "name": generated_secret(app), "items": generated, "optional": true } }));
-      }
+      .map(|(i, f)| KeyToPath {
+        key: f.key.clone(),
+        path: format!("file-{i}"),
+        ..Default::default()
+      })
+      .partition(|item| spec.secrets.generate.iter().any(|g| g.key == item.key));
+    let source = |secret: String, items: Vec<KeyToPath>| VolumeProjection {
+      secret: Some(SecretProjection {
+        name: secret,
+        items: Some(items),
+        optional: Some(true),
+      }),
+      ..Default::default()
+    };
+    let mut sources = vec![source(values_secret(app), values)];
+    if !generated.is_empty() {
+      sources.push(source(generated_secret(app), generated));
     }
-    volumes.push(json!({ "name": "kuiper-secret-files", "projected": { "sources": sources } }));
+    volumes.push(Volume {
+      name: "kuiper-secret-files".into(),
+      projected: Some(ProjectedVolumeSource {
+        sources: Some(sources),
+        ..Default::default()
+      }),
+      ..Default::default()
+    });
     for (i, file) in spec.secrets.files.iter().enumerate() {
-      mounts.push(json!({ "name": "kuiper-secret-files", "mountPath": file.path, "subPath": format!("file-{i}"), "readOnly": true }));
+      mounts.push(file_mount("kuiper-secret-files", &file.path, i));
     }
   }
 
-  volumes.extend(extra.volumes.iter().map(to_value::<Volume>));
-  mounts.extend(extra.volume_mounts.iter().map(to_value::<VolumeMount>));
+  volumes.extend(extra.volumes.iter().cloned());
+  mounts.extend(extra.volume_mounts.iter().cloned());
 
-  let mut container = json!({
-    "name": "app",
-    "image": image,
-    "imagePullPolicy": if image.contains('@') { "IfNotPresent" } else { "Always" },
-    "env": extra.env,
-    "envFrom": env_from,
-    "ports": spec.ports.iter().map(|p| json!({ "name": p.name, "containerPort": p.port })).collect::<Vec<_>>(),
-    "volumeMounts": mounts,
-  });
-  if let Some(command) = &spec.command {
-    container["command"] = json!(command);
-  }
-  if let Some(args) = &spec.args {
-    container["args"] = json!(args);
-  }
-  if let Some(resources) = &spec.resources {
-    container["resources"] = json!(resources);
-  }
-  for (field, probe) in [
-    ("livenessProbe", &spec.probes.liveness),
-    ("readinessProbe", &spec.probes.readiness),
-  ] {
-    if let Some(probe) = probe {
-      container[field] = json!({ "httpGet": {
-        "path": probe.path, "port": port_name(app, probe.port.as_deref())?,
-      }});
-    }
-  }
+  let probe = |probe: &Option<HttpProbe>| -> PlanResult<Option<Probe>> {
+    probe
+      .as_ref()
+      .map(|probe| {
+        Ok(Probe {
+          http_get: Some(HTTPGetAction {
+            path: Some(probe.path.clone()),
+            port: IntOrString::String(port_name(app, probe.port.as_deref())?),
+            ..Default::default()
+          }),
+          ..Default::default()
+        })
+      })
+      .transpose()
+  };
+  let container = Container {
+    name: "app".into(),
+    image: Some(image.into()),
+    image_pull_policy: Some(
+      if image.contains('@') {
+        "IfNotPresent"
+      } else {
+        "Always"
+      }
+      .into(),
+    ),
+    env: Some(extra.env.clone()),
+    env_from: Some(env_from),
+    ports: Some(
+      spec
+        .ports
+        .iter()
+        .map(|p| ContainerPort {
+          name: Some(p.name.clone()),
+          container_port: p.port,
+          ..Default::default()
+        })
+        .collect(),
+    ),
+    volume_mounts: Some(mounts),
+    command: spec.command.clone(),
+    args: spec.args.clone(),
+    resources: spec.resources.clone(),
+    liveness_probe: probe(&spec.probes.liveness)?,
+    readiness_probe: probe(&spec.probes.readiness)?,
+    ..Default::default()
+  };
 
   let mut annotations = BTreeMap::from([(HASH_ANNOTATION.to_string(), config_hash(app))]);
   if let Some(restart) = app.annotations().get(RESTART_ANNOTATION) {
     annotations.insert(RESTART_ANNOTATION.into(), restart.clone());
   }
-  let labels = json!({ APP_LABEL: name });
+  let labels = BTreeMap::from([(APP_LABEL.to_string(), name.clone())]);
   // two pods can not mount the same single-node volume during a rolling update
   let strategy = if spec
     .volumes
@@ -357,43 +431,71 @@ fn base(app: &App, image: &str, extra: &Contribution) -> PlanResult<Vec<DynamicO
   } else {
     "RollingUpdate"
   };
-  objects.push(owned(
+  objects.push(owned_typed(
     app,
-    "apps/v1",
-    "Deployment",
     &name,
-    json!({ "spec": {
-      "replicas": spec.replicas,
-      "selector": { "matchLabels": labels },
-      "strategy": { "type": strategy },
-      "template": {
-        "metadata": { "labels": labels, "annotations": annotations },
-        "spec": {
-          "containers": [container],
-          "volumes": volumes,
-          "imagePullSecrets": spec.image_pull_secrets.iter().map(|s| json!({ "name": s })).collect::<Vec<_>>(),
+    Deployment {
+      spec: DeploymentSpec {
+        replicas: Some(spec.replicas),
+        selector: LabelSelector {
+          match_labels: Some(labels.clone()),
+          ..Default::default()
         },
+        strategy: Some(DeploymentStrategy {
+          type_: Some(strategy.into()),
+          ..Default::default()
+        }),
+        template: PodTemplateSpec {
+          metadata: Some(ObjectMeta {
+            labels: Some(labels.clone()),
+            annotations: Some(annotations),
+            ..Default::default()
+          }),
+          spec: Some(PodSpec {
+            containers: vec![container],
+            volumes: Some(volumes),
+            image_pull_secrets: Some(
+              spec
+                .image_pull_secrets
+                .iter()
+                .map(|s| LocalObjectReference { name: s.clone() })
+                .collect(),
+            ),
+            ..Default::default()
+          }),
+        },
+        ..Default::default()
       },
-    }}),
+      ..Default::default()
+    },
   ));
 
   if !spec.ports.is_empty() {
-    objects.push(owned(
+    objects.push(owned_typed(
       app,
-      "v1",
-      "Service",
       &name,
-      json!({ "spec": {
-        "selector": labels,
-        "ports": spec.ports.iter().map(|p| json!({ "name": p.name, "port": p.port, "targetPort": p.name })).collect::<Vec<_>>(),
-      }}),
+      Service {
+        spec: Some(ServiceSpec {
+          selector: Some(labels),
+          ports: Some(
+            spec
+              .ports
+              .iter()
+              .map(|p| ServicePort {
+                name: Some(p.name.clone()),
+                port: p.port,
+                target_port: Some(IntOrString::String(p.name.clone())),
+                ..Default::default()
+              })
+              .collect(),
+          ),
+          ..Default::default()
+        }),
+        ..Default::default()
+      },
     ));
   }
   Ok(objects)
-}
-
-fn to_value<T: serde::Serialize>(value: &T) -> Value {
-  serde_json::to_value(value).expect("serializable")
 }
 
 /// Changes when the config of the pod changes, so the pods restart.
@@ -412,6 +514,7 @@ mod test {
     crd::{CertManager, DbOperator, ExistingSecret, ExternalDns, ExternalSecrets, Traefik},
     providers::test::{app, find},
   };
+  use serde_json::json;
 
   fn providers() -> Providers {
     Providers {

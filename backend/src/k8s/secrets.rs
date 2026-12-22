@@ -115,14 +115,11 @@ pub async fn write(
     ),
     ..Default::default()
   };
-  let mut value = serde_json::to_value(&secret)?;
-  value["apiVersion"] = "v1".into();
-  value["kind"] = "Secret".into();
   api(client, app)
     .patch(
       name,
       &PatchParams::apply(MANAGER).force(),
-      &Patch::Apply(&value),
+      &Patch::Apply(&secret),
     )
     .await?;
   Ok(())

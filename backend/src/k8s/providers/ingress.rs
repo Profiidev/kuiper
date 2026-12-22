@@ -1,9 +1,17 @@
 //! The Ingress of every host of an app.
+use k8s_openapi::{
+  api::networking::v1::{
+    HTTPIngressPath, HTTPIngressRuleValue, Ingress, IngressBackend, IngressRule,
+    IngressServiceBackend, IngressSpec, IngressTLS, ServiceBackendPort,
+  },
+  apimachinery::pkg::apis::meta::v1::ObjectMeta,
+};
 use kube::ResourceExt;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use super::{
   Contribution, IngressExtras, Integration, PlanError, PlanResult, app_namespace, owned,
+  owned_typed,
 };
 use crate::k8s::crd::{App, Host, IngressProviderSpec};
 
@@ -90,29 +98,50 @@ impl Integration for IngressProviderSpec {
     let paths = paths
       .iter()
       .map(|p| {
-        Ok(json!({
-          "path": p.path,
-          "pathType": "Prefix",
-          "backend": { "service": { "name": name, "port": { "name": port_name(app, p.port.as_deref())? } } },
-        }))
+        Ok(HTTPIngressPath {
+          path: Some(p.path.clone()),
+          path_type: "Prefix".into(),
+          backend: IngressBackend {
+            service: Some(IngressServiceBackend {
+              name: name.clone(),
+              port: Some(ServiceBackendPort {
+                name: Some(port_name(app, p.port.as_deref())?),
+                ..Default::default()
+              }),
+            }),
+            ..Default::default()
+          },
+        })
       })
-      .collect::<PlanResult<Vec<Value>>>()?;
+      .collect::<PlanResult<Vec<_>>>()?;
 
-    let mut spec = json!({ "rules": [{ "host": host.host, "http": { "paths": paths } }] });
-    if let Some(class) = &traefik.ingress_class {
-      spec["ingressClassName"] = class.clone().into();
-    }
-    if let Some(secret) = &extras.tls_secret {
-      spec["tls"] = json!([{ "hosts": [host.host], "secretName": secret }]);
+    let tls = extras.tls_secret.as_ref().map(|secret| {
       annotations.insert(format!("{TRAEFIK}/router.tls"), "true".into());
-    }
+      vec![IngressTLS {
+        hosts: Some(vec![host.host.clone()]),
+        secret_name: Some(secret.clone()),
+      }]
+    });
 
-    out.objects.push(owned(
+    out.objects.push(owned_typed(
       app,
-      "networking.k8s.io/v1",
-      "Ingress",
       &ingress_name(app, &host.host),
-      json!({ "metadata": { "annotations": annotations }, "spec": spec }),
+      Ingress {
+        metadata: ObjectMeta {
+          annotations: Some(annotations),
+          ..Default::default()
+        },
+        spec: Some(IngressSpec {
+          ingress_class_name: traefik.ingress_class.clone(),
+          rules: Some(vec![IngressRule {
+            host: Some(host.host.clone()),
+            http: Some(HTTPIngressRuleValue { paths }),
+          }]),
+          tls,
+          ..Default::default()
+        }),
+        ..Default::default()
+      },
     ));
     Ok(out)
   }
