@@ -160,7 +160,7 @@
           <Secrets path={data.path} keys={secrets} />
         {/if}
       </Tabs.Content>
-      <Tabs.Content value="logs">
+      <Tabs.Content value="logs" class="flex min-h-0 flex-col">
         <Logs path={data.path} {pods} />
       </Tabs.Content>
       <Tabs.Content value="deploys" class="-m-1 overflow-auto p-1">

@@ -731,6 +731,16 @@ test.describe('app detail', () => {
     await expect(page.getByTestId('logs')).toContainText('listening on :80');
   });
 
+  test('logs fill the page height', async ({ isMobile, page }) => {
+    test.skip(isMobile, 'narrow screens scroll the whole page');
+    await page.setViewportSize({ height: 900, width: 1280 });
+    await gotoReady(page, '/apps/web/logs');
+    const box = await page.getByTestId('logs').boundingBox();
+    // Reaches the bottom of the page, minus its padding
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeGreaterThan(860);
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(900);
+  });
+
   test('lists deploys', async ({ page }) => {
     await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Deploys' }).click();
