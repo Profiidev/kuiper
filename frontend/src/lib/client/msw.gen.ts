@@ -78,7 +78,6 @@ import type {
   StartEmailChangeData,
   StartEmailChangeResponses,
   TestMailResponses,
-  TestResponses,
   UpdateAccountData,
   UpdateAccountResponses,
   UpdateAppData,
@@ -1573,40 +1572,6 @@ export function handleListUsersSimple(
   );
 }
 
-export type HandleTestResponse = {
-  body: TestResponses[200];
-  status?: 200;
-};
-
-/**
- * Handler for the `GET /api/dummy/test` operation.
- */
-export function handleTest(
-  response?: HandleTestResponse | HttpResponseResolver<never, never>,
-  options?: RequestHandlerOptions
-): HttpHandler {
-  return http.get<never, never>(
-    `${options?.baseUrl ?? '*'}/api/dummy/test`,
-    (info) => {
-      if (typeof response === 'function') {
-        return response(info);
-      }
-      const body = response?.body;
-      if (body !== undefined) {
-        return new HttpResponse(body, { status: response?.status ?? 200 });
-      }
-      if (options?.responseFallback === 'passthrough') {
-        return;
-      }
-      return new Response('Not Implemented', {
-        status: 501,
-        statusText: 'Not Implemented'
-      });
-    },
-    options
-  );
-}
-
 export type HandleListAppsResponse = {
   body: ListAppsResponses[200];
   status?: 200;
@@ -2417,10 +2382,6 @@ export type MswHandlerFactories = {
    */
   listUsersSimple: typeof handleListUsersSimple;
   /**
-   * Handler for the `GET /api/dummy/test` operation.
-   */
-  test: typeof handleTest;
-  /**
    * Handler for the `GET /api/apps` operation.
    */
   listApps: typeof handleListApps;
@@ -2545,7 +2506,6 @@ export function createMswHandlers(
     editGroup: wrap(handleEditGroup),
     groupInfo: wrap(handleGroupInfo),
     listUsersSimple: wrap(handleListUsersSimple),
-    test: wrap(handleTest),
     listApps: wrap(handleListApps),
     createApp: wrap(handleCreateApp),
     listPrincipals: wrap(handleListPrincipals),
@@ -2613,7 +2573,6 @@ export function createMswHandlers(
       invoke(pick.saveMailSettings, overrides.saveMailSettings),
       invoke(pick.testMail, overrides.testMail),
       invoke(pick.listUsersSimple, overrides.listUsersSimple),
-      invoke(pick.test, overrides.test),
       invoke(pick.listPrincipals, overrides.listPrincipals),
       invoke(pick.listProviders, overrides.listProviders),
       invoke(pick.groupInfo, overrides.groupInfo),

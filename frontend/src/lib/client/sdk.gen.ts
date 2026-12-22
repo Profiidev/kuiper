@@ -149,12 +149,9 @@ import type {
   StartEmailChangeData,
   StartEmailChangeErrors,
   StartEmailChangeResponses,
-  TestData,
-  TestErrors,
   TestMailData,
   TestMailErrors,
   TestMailResponses,
-  TestResponses,
   TestTokenData,
   TriggerWebhookData,
   TriggerWebhookErrors,
@@ -759,14 +756,6 @@ export const listUsersSimple = <ThrowOnError extends boolean = false>(
     ListUsersSimpleErrors,
     ThrowOnError
   >({ url: '/api/group/users', ...options });
-
-export const test = <ThrowOnError extends boolean = false>(
-  options?: Options<TestData, ThrowOnError>
-): RequestResult<TestResponses, TestErrors, ThrowOnError> =>
-  (options?.client ?? client).get<TestResponses, TestErrors, ThrowOnError>({
-    url: '/api/dummy/test',
-    ...options
-  });
 
 export const listApps = <ThrowOnError extends boolean = false>(
   options?: Options<ListAppsData, ThrowOnError>

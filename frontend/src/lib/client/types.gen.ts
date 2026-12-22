@@ -1968,31 +1968,6 @@ export type ListUsersSimpleResponses = {
 export type ListUsersSimpleResponse =
   ListUsersSimpleResponses[keyof ListUsersSimpleResponses];
 
-export type TestData = {
-  body?: never;
-  path?: never;
-  query?: never;
-  url: '/api/dummy/test';
-};
-
-export type TestErrors = {
-  /**
-   * An error occurred
-   */
-  '4XX': unknown;
-  /**
-   * An error occurred
-   */
-  '5XX': unknown;
-};
-
-export type TestResponses = {
-  /**
-   * plain text
-   */
-  200: unknown;
-};
-
 export type ListAppsData = {
   body?: never;
   path?: never;

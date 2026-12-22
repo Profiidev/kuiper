@@ -23,7 +23,6 @@ use crate::{config::Config, utils::UpdateMessage};
 mod apps;
 mod config;
 mod db;
-mod dummy;
 pub mod k8s;
 mod settings;
 mod utils;
@@ -76,7 +75,6 @@ fn api_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
     .nest("/settings", settings::router())
     .nest("/mail", mail::router(rate_limiter))
     .nest("/group", group::router::<UpdateMessage>())
-    .nest("/dummy", dummy::router())
     .nest("/apps", apps::router())
     .nest("/webhook", apps::webhook_router())
 }
@@ -94,7 +92,6 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
   router = endpoints::user::state(router);
   router = auth::state(router, &config, &db).await;
   router = mail::state(router, &db, &config).await;
-  router = dummy::state(router);
   router = apps::state(router, &config).await;
 
   let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;
