@@ -85,13 +85,13 @@ impl Integration for OidcProviderSpec {
     out.objects.push(oauth);
 
     for group in &claim.groups {
-      // a missing group would block the access; adopted groups outlive the app
+      // a missing group would block the access; only a group created here goes with the app
       out.objects.push(owned(
         app,
         POSITRON,
         "Group",
         &format!("{name}-{}", slug(group)),
-        json!({ "spec": { "name": group, "adopt": true, "deletionPolicy": "Retain" } }),
+        json!({ "spec": { "name": group, "adopt": true, "deletionPolicy": "DeleteCreated" } }),
       ));
       out.objects.push(owned(
         app,
@@ -181,7 +181,7 @@ mod test {
     let group = find(&out.objects, "Group", "web-sure-admin");
     assert_eq!(group.data["spec"]["name"], "Sure Admin");
     assert_eq!(group.data["spec"]["adopt"], true);
-    assert_eq!(group.data["spec"]["deletionPolicy"], "Retain");
+    assert_eq!(group.data["spec"]["deletionPolicy"], "DeleteCreated");
     assert!(out.ingress.middlewares.is_empty());
     assert_eq!(out.env.len(), 2);
   }
