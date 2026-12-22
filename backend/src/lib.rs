@@ -3,7 +3,10 @@ use axum::{Extension, Router};
 use centaurus::{
   backend::{
     auth,
-    endpoints::{self, group, mail, setup, user, websocket},
+    endpoints::{
+      self, group, mail, setup, user,
+      websocket::{self, state::UpdateState},
+    },
     init::{listener_setup, run_app_connect_info},
     middleware::rate_limiter::RateLimiter,
     router::build_router,
@@ -17,9 +20,10 @@ use tracing::info;
 
 use crate::{config::Config, utils::UpdateMessage};
 
+mod apps;
 mod config;
 mod db;
-mod dummy;
+pub mod k8s;
 mod settings;
 mod utils;
 
@@ -71,7 +75,8 @@ fn api_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
     .nest("/settings", settings::router())
     .nest("/mail", mail::router(rate_limiter))
     .nest("/group", group::router::<UpdateMessage>())
-    .nest("/dummy", dummy::router())
+    .nest("/apps", apps::router())
+    .nest("/webhook", apps::webhook_router())
 }
 
 async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
@@ -87,10 +92,21 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
   router = endpoints::user::state(router);
   router = auth::state(router, &config, &db).await;
   router = mail::state(router, &db, &config).await;
-  router = dummy::state(router);
-  router = websocket::state::<UpdateMessage>(router).await;
+  router = apps::state(router, &config).await;
 
-  router.layer(Extension(db))
+  let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;
+  if !config.k8s_disabled() {
+    k8s::spawn(
+      updater.clone(),
+      config.insecure_registries(),
+      config.apps_namespace.clone(),
+    );
+  }
+
+  router
+    .layer(Extension(update_state))
+    .layer(Extension(updater))
+    .layer(Extension(db))
 }
 
 #[cfg(test)]

@@ -41,7 +41,7 @@ use rsa::{PublicKey, pkcs1::DecodeRsaPublicKey};
 use serde_json::Value;
 use testcontainers_modules::{
   postgres::Postgres,
-  testcontainers::{ContainerAsync, ImageExt, runners::AsyncRunner},
+  testcontainers::{ImageExt, runners::AsyncRunner},
 };
 use tokio::{spawn, time::sleep};
 use uuid::Uuid;
@@ -60,6 +60,8 @@ pub fn prepare_env() {
     std::env::set_var("SITE_URL", "http://localhost/");
     // keep logs quiet during tests
     std::env::set_var("LOG_LEVEL", "off");
+    // only the k8s_* tests start a cluster
+    std::env::set_var("K8S_DISABLED", "true");
   }
 }
 
@@ -68,8 +70,8 @@ pub struct TestServer {
   pub port: u16,
   client: Client,
   cookies: Mutex<HashMap<String, String>>,
-  /// Postgres container the server depends on; kept alive as long as the server.
-  _pg: Option<ContainerAsync<Postgres>>,
+  /// Containers the server depends on; kept alive as long as the server.
+  _containers: Vec<Box<dyn std::any::Any + Send + Sync>>,
 }
 
 impl TestServer {
@@ -77,7 +79,7 @@ impl TestServer {
   /// become ready.
   pub async fn start() -> TestServer {
     prepare_env();
-    TestServer::boot(None).await
+    TestServer::boot(Vec::new()).await
   }
 
   /// Boot a fresh server backed by a throwaway postgres container (same major
@@ -97,10 +99,11 @@ impl TestServer {
     unsafe {
       std::env::set_var("DB_URL", url);
     }
-    TestServer::boot(Some(container)).await
+    TestServer::boot(vec![Box::new(container)]).await
   }
 
-  async fn boot(pg: Option<ContainerAsync<Postgres>>) -> TestServer {
+  /// Boot a server with the environment already prepared, keeping `containers` alive.
+  pub async fn boot(containers: Vec<Box<dyn std::any::Any + Send + Sync>>) -> TestServer {
     let app = App::new().await;
     let port = app.port();
     spawn(app.run());
@@ -115,7 +118,7 @@ impl TestServer {
       port,
       client,
       cookies: Mutex::new(HashMap::new()),
-      _pg: pg,
+      _containers: containers,
     };
 
     // Wait until the server is accepting requests.
@@ -217,6 +220,25 @@ impl TestServer {
     self
       .send(self.client.post(self.url(path)).json(&body))
       .await
+  }
+
+  pub async fn post_empty(&self, path: &str) -> Response {
+    self.send(self.client.post(self.url(path))).await
+  }
+
+  pub async fn delete_empty(&self, path: &str) -> Response {
+    self.send(self.client.delete(self.url(path))).await
+  }
+
+  /// POST with a bearer token and no cookies, like a CI job calling the webhook.
+  pub async fn post_bearer(&self, path: &str, token: &str) -> Response {
+    self
+      .client
+      .post(self.url(path))
+      .bearer_auth(token)
+      .send()
+      .await
+      .expect("request failed")
   }
 
   pub async fn put(&self, path: &str, body: Value) -> Response {

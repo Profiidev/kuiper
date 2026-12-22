@@ -3,12 +3,26 @@ import House from '@lucide/svelte/icons/house';
 import { Permission } from '#lib/permissions.svelte.ts';
 import Users from '@lucide/svelte/icons/users';
 import User from '@lucide/svelte/icons/user';
+import Boxes from '@lucide/svelte/icons/boxes';
+import Plug from '@lucide/svelte/icons/plug';
 import type { NavGroup } from '@profidev/pleiades/components/nav/sidebar/types';
 
 export const items: NavGroup[] = [
   {
     items: [{ href: '/', icon: House, label: 'Overview' }],
     label: 'Overview'
+  },
+  {
+    items: [
+      { href: '/apps', icon: Boxes, label: 'Apps' },
+      {
+        href: '/providers',
+        icon: Plug,
+        label: 'Providers',
+        requiredPermission: Permission.PROVIDER_VIEW
+      }
+    ],
+    label: 'Apps'
   },
   {
     items: [

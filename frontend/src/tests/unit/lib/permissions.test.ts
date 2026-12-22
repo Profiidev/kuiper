@@ -20,11 +20,17 @@ describe('Permission enum', () => {
     expect(Permission.GROUP_EDIT).toBe('group:edit');
     expect(Permission.USER_VIEW).toBe('user:view');
     expect(Permission.USER_EDIT).toBe('user:edit');
+    expect(Permission.APP_CREATE).toBe('app:create');
+    expect(Permission.APP_ADMIN).toBe('app:admin');
+    expect(Permission.PROVIDER_VIEW).toBe('provider:view');
   });
 
-  it('pairs a view and edit permission for each resource', () => {
+  it('pairs a view and edit permission for each admin resource', () => {
+    // Apps use create/admin and providers are read only
     const resources = new Set(
-      Object.values(Permission).map((p) => p.split(':')[0])
+      Object.values(Permission)
+        .map((p) => p.split(':')[0])
+        .filter((r) => r !== 'app' && r !== 'provider')
     );
     for (const resource of resources) {
       const actions = Object.values(Permission)

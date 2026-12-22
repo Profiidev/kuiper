@@ -5,7 +5,9 @@ export enum UpdateType {
   Settings = 'Settings',
   User = 'User',
   UserPermissions = 'UserPermissions',
-  Group = 'Group'
+  Group = 'Group',
+  App = 'App',
+  Provider = 'Provider'
 }
 
 export type UpdateMessage =
@@ -14,7 +16,14 @@ export type UpdateMessage =
       uuid: string;
     }
   | {
-      type: UpdateType.Settings | UpdateType.UserPermissions;
+      type: UpdateType.App;
+      uid: string;
+    }
+  | {
+      type:
+        | UpdateType.Settings
+        | UpdateType.UserPermissions
+        | UpdateType.Provider;
     };
 
 const socket = createWebsocket<UpdateMessage>();
@@ -47,6 +56,14 @@ const handleMessage = (msg: UpdateMessage, user: string) => {
       invalidate('/api/group').catch(() => {});
       invalidate(`/api/group/${msg.uuid}`).catch(() => {});
       invalidate('/api/user/management/groups').catch(() => {});
+      break;
+    }
+    case UpdateType.App: {
+      invalidate((url) => url.pathname.startsWith('/api/apps')).catch(() => {});
+      break;
+    }
+    case UpdateType.Provider: {
+      invalidate('/api/apps/providers').catch(() => {});
       break;
     }
     default: {

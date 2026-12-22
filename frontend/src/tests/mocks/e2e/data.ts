@@ -166,3 +166,114 @@ export const noteUsers = {
   empty: [] as unknown[]
 };
 export const simpleGroups = { default: [simpleGroup], empty: [] as unknown[] };
+
+const appSpec = {
+  access: { groups: [], users: [] },
+  env: { MODE: 'one' },
+  hosts: [{ host: 'web.example.com' }],
+  image: 'traefik/whoami:v1.10.4',
+  ports: [{ name: 'http', port: 80 }],
+  replicas: 1,
+  secrets: { generate: [{ key: 'SECRET' }] }
+};
+
+export const apps = {
+  default: [
+    {
+      image: appSpec.image,
+      name: 'web',
+      ready: true,
+      reason: 'Ready',
+      uid: 'app-web',
+      urls: ['https://web.example.com']
+    },
+    {
+      image: 'nginx:1',
+      name: 'broken',
+      ready: false,
+      reason: 'Pending',
+      uid: 'app-broken',
+      urls: []
+    }
+  ],
+  empty: [] as unknown[]
+};
+
+export const appDetails = {
+  name: 'web',
+  spec: appSpec,
+  status: {
+    conditions: [
+      {
+        lastTransitionTime: '2026-01-01T00:00:00Z',
+        message: 'All integrations are ready',
+        reason: 'Ready',
+        status: 'True',
+        type: 'Ready'
+      },
+      {
+        lastTransitionTime: '2026-01-01T00:00:00Z',
+        message: 'Database is being created',
+        reason: 'Waiting',
+        status: 'False',
+        type: 'Database'
+      }
+    ],
+    digest: 'sha256:abc',
+    history: [
+      {
+        at: '2026-01-02T00:00:00Z',
+        digest: 'sha256:abc',
+        image: appSpec.image,
+        reason: 'Redeploy'
+      }
+    ],
+    urls: ['https://web.example.com']
+  },
+  uid: 'app-web'
+};
+
+export const providers = [
+  {
+    default: true,
+    kind: 'IngressProvider',
+    message: '',
+    name: 'traefik',
+    ready: true,
+    reason: 'Available',
+    variant: 'traefik'
+  },
+  {
+    default: true,
+    kind: 'DatabaseProvider',
+    message: 'CRD databases.kinda.rocks is missing',
+    name: 'postgres',
+    ready: false,
+    reason: 'MissingCrd',
+    variant: 'dbOperator'
+  }
+];
+
+export const principals = {
+  groups: [{ name: 'Admins', uuid: 'group-admins' }],
+  users: [{ name: 'Admin', uuid: 'user-admin' }]
+};
+
+export const pods = [
+  { name: 'web-abc', phase: 'Running', ready: true, restarts: 0 }
+];
+
+export const events = [
+  {
+    count: 2,
+    message: 'Back-off pulling image',
+    object: 'Pod/web-abc',
+    reason: 'BackOff',
+    type: 'Warning'
+  }
+];
+
+export const webhook = {
+  token: 'hook-token',
+  url: 'https://kuiper.example/api/webhook/web'
+};

@@ -19,8 +19,14 @@ pub enum UpdateMessage {
   UserPermissions,
   #[update_message(group)]
   Group { uuid: Uuid },
+  /// An app changed, by the uid of its resource.
+  App { uid: Uuid },
+  /// Any provider changed.
+  Provider,
 }
 
 pub fn permissions() -> Vec<&'static str> {
-  permission::permissions()
+  let mut permissions = permission::permissions();
+  permissions.extend(crate::apps::access::permissions());
+  permissions
 }

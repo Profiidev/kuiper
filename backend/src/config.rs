@@ -42,6 +42,24 @@ pub struct Config {
 
   pub db_url: String,
   pub admin_group: String,
+
+  /// Test builds only: run without a cluster, the app API answers 503.
+  #[cfg(feature = "test")]
+  pub k8s_disabled: bool,
+  /// Comma-separated registries reached via plain HTTP, e.g. `registry.local:5000`.
+  pub insecure_registries: String,
+  /// The namespace of all apps. Kuiper needs rights only there.
+  pub apps_namespace: String,
+}
+
+impl Config {
+  /// Whether to run without Kubernetes; only test builds can.
+  pub fn k8s_disabled(&self) -> bool {
+    #[cfg(feature = "test")]
+    return self.k8s_disabled;
+    #[cfg(not(feature = "test"))]
+    false
+  }
 }
 
 impl Default for Config {
@@ -54,6 +72,10 @@ impl Default for Config {
       oidc: UserSettings::default(),
       db_url: "".to_string(),
       admin_group: "Admin".to_string(),
+      #[cfg(feature = "test")]
+      k8s_disabled: false,
+      insecure_registries: String::new(),
+      apps_namespace: "kuiper-apps".to_string(),
       metrics: MetricsConfig {
         metrics_name: "kuiper".to_string(),
         ..Default::default()
@@ -68,6 +90,16 @@ impl Default for Config {
 }
 
 impl Config {
+  pub fn insecure_registries(&self) -> Vec<String> {
+    self
+      .insecure_registries
+      .split(',')
+      .map(str::trim)
+      .filter(|r| !r.is_empty())
+      .map(Into::into)
+      .collect()
+  }
+
   #[instrument]
   pub fn parse() -> Self {
     let config = Figment::new()

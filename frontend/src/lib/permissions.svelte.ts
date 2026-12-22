@@ -4,7 +4,10 @@ export enum Permission {
   GROUP_VIEW = 'group:view',
   GROUP_EDIT = 'group:edit',
   USER_VIEW = 'user:view',
-  USER_EDIT = 'user:edit'
+  USER_EDIT = 'user:edit',
+  APP_CREATE = 'app:create',
+  APP_ADMIN = 'app:admin',
+  PROVIDER_VIEW = 'provider:view'
 }
 
 export const avatarUrl = '/api/user/info/avatar';

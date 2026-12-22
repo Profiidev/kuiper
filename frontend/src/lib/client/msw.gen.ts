@@ -21,10 +21,13 @@ import type {
   ConfirmEmailChangeResponses,
   ConvertOidcUserData,
   ConvertOidcUserResponses,
+  CreateAppData,
+  CreateAppResponses,
   CreateGroupData,
   CreateGroupResponses,
   CreateUserData,
   CreateUserResponses,
+  DeleteAppResponses,
   DeleteGroupData,
   DeleteGroupResponses,
   DeleteUserData,
@@ -33,6 +36,9 @@ import type {
   EditGroupResponses,
   EditUserData,
   EditUserResponses,
+  GetAppResponses,
+  GetAppSecretsResponses,
+  GetAppWebhookResponses,
   GetGeneralSettingsResponses,
   GetMailSettingsResponses,
   GetOidcSettingsResponses,
@@ -43,11 +49,18 @@ import type {
   InitOidcResponses,
   IsSetupResponses,
   KeyResponses,
+  ListAppEventsResponses,
+  ListAppPodsResponses,
+  ListAppsResponses,
   ListGroupsResponses,
   ListGroupsSimpleResponses,
+  ListPrincipalsResponses,
+  ListProvidersResponses,
   ListUsersResponses,
   ListUsersSimpleResponses,
   MailActiveResponses,
+  RedeployAppResponses,
+  RegenerateAppWebhookResponses,
   ResetPasswordData,
   ResetPasswordResponses,
   ResetUserAvatarData,
@@ -60,12 +73,15 @@ import type {
   SaveUserSettingsResponses,
   SendResetLinkData,
   SendResetLinkResponses,
+  SetAppSecretsData,
+  SetAppSecretsResponses,
   StartEmailChangeData,
   StartEmailChangeResponses,
   TestMailResponses,
-  TestResponses,
   UpdateAccountData,
   UpdateAccountResponses,
+  UpdateAppData,
+  UpdateAppResponses,
   UpdateAvatarData,
   UpdateAvatarResponses,
   UpdatePasswordData,
@@ -1556,20 +1572,170 @@ export function handleListUsersSimple(
   );
 }
 
-export type HandleTestResponse = {
-  body: TestResponses[200];
+export type HandleListAppsResponse = {
+  body: ListAppsResponses[200];
   status?: 200;
 };
 
 /**
- * Handler for the `GET /api/dummy/test` operation.
+ * Handler for the `GET /api/apps` operation.
  */
-export function handleTest(
-  response?: HandleTestResponse | HttpResponseResolver<never, never>,
+export function handleListApps(
+  response?: HandleListAppsResponse | HttpResponseResolver<never, never>,
   options?: RequestHandlerOptions
 ): HttpHandler {
   return http.get<never, never>(
-    `${options?.baseUrl ?? '*'}/api/dummy/test`,
+    `${options?.baseUrl ?? '*'}/api/apps`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleCreateAppResponse = {
+  body: CreateAppResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/apps` operation.
+ */
+export function handleCreateApp(
+  response?:
+    | HandleCreateAppResponse
+    | HttpResponseResolver<never, CreateAppData['body']>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<never, CreateAppData['body']>(
+    `${options?.baseUrl ?? '*'}/api/apps`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleListPrincipalsResponse = {
+  body: ListPrincipalsResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/principals` operation.
+ */
+export function handleListPrincipals(
+  response?: HandleListPrincipalsResponse | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/apps/principals`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleListProvidersResponse = {
+  body: ListProvidersResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/providers` operation.
+ */
+export function handleListProviders(
+  response?: HandleListProvidersResponse | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/apps/providers`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleDeleteAppResponse = {
+  body: DeleteAppResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/apps/{name}` operation.
+ */
+export function handleDeleteApp(
+  response?:
+    | HandleDeleteAppResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.delete<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -1577,6 +1743,466 @@ export function handleTest(
       const body = response?.body;
       if (body !== undefined) {
         return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleGetAppResponse = {
+  body: GetAppResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/{name}` operation.
+ */
+export function handleGetApp(
+  response?:
+    | HandleGetAppResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleUpdateAppResponse = {
+  body: UpdateAppResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/apps/{name}` operation.
+ */
+export function handleUpdateApp(
+  response?:
+    | HandleUpdateAppResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        UpdateAppData['body']
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.put<
+    {
+      name: string;
+    },
+    UpdateAppData['body']
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleGetAppSecretsResponse = {
+  body: GetAppSecretsResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/{name}/secrets` operation.
+ */
+export function handleGetAppSecrets(
+  response?:
+    | HandleGetAppSecretsResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/secrets`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleSetAppSecretsResponse = {
+  body: SetAppSecretsResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/apps/{name}/secrets` operation.
+ */
+export function handleSetAppSecrets(
+  response?:
+    | HandleSetAppSecretsResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        SetAppSecretsData['body']
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.put<
+    {
+      name: string;
+    },
+    SetAppSecretsData['body']
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/secrets`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleListAppPodsResponse = {
+  body: ListAppPodsResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/{name}/pods` operation.
+ */
+export function handleListAppPods(
+  response?:
+    | HandleListAppPodsResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/pods`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleListAppEventsResponse = {
+  body: ListAppEventsResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/{name}/events` operation.
+ */
+export function handleListAppEvents(
+  response?:
+    | HandleListAppEventsResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/events`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleRedeployAppResponse = {
+  body: RedeployAppResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/apps/{name}/redeploy` operation.
+ */
+export function handleRedeployApp(
+  response?:
+    | HandleRedeployAppResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/redeploy`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleGetAppWebhookResponse = {
+  body: GetAppWebhookResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/{name}/webhook` operation.
+ */
+export function handleGetAppWebhook(
+  response?:
+    | HandleGetAppWebhookResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/webhook`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleRegenerateAppWebhookResponse = {
+  body: RegenerateAppWebhookResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/apps/{name}/webhook` operation.
+ */
+export function handleRegenerateAppWebhook(
+  response?:
+    | HandleRegenerateAppWebhookResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/apps/:name/webhook`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleTriggerWebhookResponse = {
+  body: DefaultBodyType;
+  status?: number;
+};
+
+/**
+ * Handler for the `POST /api/webhook/{name}` operation.
+ */
+export function handleTriggerWebhook(
+  response?:
+    | HandleTriggerWebhookResponse
+    | HttpResponseResolver<
+        {
+          name: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<
+    {
+      name: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/webhook/:name`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status });
       }
       if (options?.responseFallback === 'passthrough') {
         return;
@@ -1756,9 +2382,65 @@ export type MswHandlerFactories = {
    */
   listUsersSimple: typeof handleListUsersSimple;
   /**
-   * Handler for the `GET /api/dummy/test` operation.
+   * Handler for the `GET /api/apps` operation.
    */
-  test: typeof handleTest;
+  listApps: typeof handleListApps;
+  /**
+   * Handler for the `POST /api/apps` operation.
+   */
+  createApp: typeof handleCreateApp;
+  /**
+   * Handler for the `GET /api/apps/principals` operation.
+   */
+  listPrincipals: typeof handleListPrincipals;
+  /**
+   * Handler for the `GET /api/apps/providers` operation.
+   */
+  listProviders: typeof handleListProviders;
+  /**
+   * Handler for the `DELETE /api/apps/{name}` operation.
+   */
+  deleteApp: typeof handleDeleteApp;
+  /**
+   * Handler for the `GET /api/apps/{name}` operation.
+   */
+  getApp: typeof handleGetApp;
+  /**
+   * Handler for the `PUT /api/apps/{name}` operation.
+   */
+  updateApp: typeof handleUpdateApp;
+  /**
+   * Handler for the `GET /api/apps/{name}/secrets` operation.
+   */
+  getAppSecrets: typeof handleGetAppSecrets;
+  /**
+   * Handler for the `PUT /api/apps/{name}/secrets` operation.
+   */
+  setAppSecrets: typeof handleSetAppSecrets;
+  /**
+   * Handler for the `GET /api/apps/{name}/pods` operation.
+   */
+  listAppPods: typeof handleListAppPods;
+  /**
+   * Handler for the `GET /api/apps/{name}/events` operation.
+   */
+  listAppEvents: typeof handleListAppEvents;
+  /**
+   * Handler for the `POST /api/apps/{name}/redeploy` operation.
+   */
+  redeployApp: typeof handleRedeployApp;
+  /**
+   * Handler for the `GET /api/apps/{name}/webhook` operation.
+   */
+  getAppWebhook: typeof handleGetAppWebhook;
+  /**
+   * Handler for the `POST /api/apps/{name}/webhook` operation.
+   */
+  regenerateAppWebhook: typeof handleRegenerateAppWebhook;
+  /**
+   * Handler for the `POST /api/webhook/{name}` operation.
+   */
+  triggerWebhook: typeof handleTriggerWebhook;
 };
 
 export type CreateMswHandlersResult = {
@@ -1824,7 +2506,21 @@ export function createMswHandlers(
     editGroup: wrap(handleEditGroup),
     groupInfo: wrap(handleGroupInfo),
     listUsersSimple: wrap(handleListUsersSimple),
-    test: wrap(handleTest)
+    listApps: wrap(handleListApps),
+    createApp: wrap(handleCreateApp),
+    listPrincipals: wrap(handleListPrincipals),
+    listProviders: wrap(handleListProviders),
+    deleteApp: wrap(handleDeleteApp),
+    getApp: wrap(handleGetApp),
+    updateApp: wrap(handleUpdateApp),
+    getAppSecrets: wrap(handleGetAppSecrets),
+    setAppSecrets: wrap(handleSetAppSecrets),
+    listAppPods: wrap(handleListAppPods),
+    listAppEvents: wrap(handleListAppEvents),
+    redeployApp: wrap(handleRedeployApp),
+    getAppWebhook: wrap(handleGetAppWebhook),
+    regenerateAppWebhook: wrap(handleRegenerateAppWebhook),
+    triggerWebhook: wrap(handleTriggerWebhook)
   };
   const all: CreateMswHandlersResult['all'] = (options = {}) => {
     type OverrideValue<R> = R | [response?: R, options?: RequestHandlerOptions];
@@ -1851,6 +2547,13 @@ export function createMswHandlers(
       invoke(pick.sendResetLink, overrides.sendResetLink),
       invoke(pick.resetPassword, overrides.resetPassword),
       invoke(pick.userInfo, overrides.userInfo),
+      invoke(pick.getAppSecrets, overrides.getAppSecrets),
+      invoke(pick.setAppSecrets, overrides.setAppSecrets),
+      invoke(pick.listAppPods, overrides.listAppPods),
+      invoke(pick.listAppEvents, overrides.listAppEvents),
+      invoke(pick.redeployApp, overrides.redeployApp),
+      invoke(pick.getAppWebhook, overrides.getAppWebhook),
+      invoke(pick.regenerateAppWebhook, overrides.regenerateAppWebhook),
       invoke(pick.getOidcSettings, overrides.getOidcSettings),
       invoke(pick.initOidc, overrides.initOidc),
       invoke(pick.key, overrides.key),
@@ -1870,14 +2573,21 @@ export function createMswHandlers(
       invoke(pick.saveMailSettings, overrides.saveMailSettings),
       invoke(pick.testMail, overrides.testMail),
       invoke(pick.listUsersSimple, overrides.listUsersSimple),
-      invoke(pick.test, overrides.test),
+      invoke(pick.listPrincipals, overrides.listPrincipals),
+      invoke(pick.listProviders, overrides.listProviders),
       invoke(pick.groupInfo, overrides.groupInfo),
+      invoke(pick.deleteApp, overrides.deleteApp),
+      invoke(pick.getApp, overrides.getApp),
+      invoke(pick.updateApp, overrides.updateApp),
+      invoke(pick.triggerWebhook, overrides.triggerWebhook),
       invoke(pick.isSetup, overrides.isSetup),
       invoke(pick.completeSetup, overrides.completeSetup),
       invoke(pick.deleteGroup, overrides.deleteGroup),
       invoke(pick.listGroups, overrides.listGroups),
       invoke(pick.createGroup, overrides.createGroup),
-      invoke(pick.editGroup, overrides.editGroup)
+      invoke(pick.editGroup, overrides.editGroup),
+      invoke(pick.listApps, overrides.listApps),
+      invoke(pick.createApp, overrides.createApp)
     ];
   };
   return { all, pick };

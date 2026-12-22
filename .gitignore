@@ -4,6 +4,7 @@ node_modules
 backend/Cargo.lock
 postgres/
 /test/
+/test-results/
 /result
 
 # Devenv
@@ -12,3 +13,4 @@ devenv.local.nix
 
 # direnv
 .direnv
+/dev/k8s/
