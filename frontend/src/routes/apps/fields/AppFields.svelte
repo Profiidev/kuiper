@@ -25,6 +25,7 @@
   label="Ports"
   addLabel="Add port"
   columns="1fr 8rem"
+  scroll
   newRow={() => ({ name: '', port: 80 })}
 >
   {#snippet row(i)}
