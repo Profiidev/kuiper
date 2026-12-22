@@ -51,13 +51,15 @@
   ];
 </script>
 
-<FormTags
-  {...props}
-  key="command"
-  label="Command (replaces the entrypoint)"
-  placeholder="/app/server"
-/>
-<FormTags {...props} key="args" label="Arguments" placeholder="--port" />
+<div class="grid gap-2 sm:grid-cols-2">
+  <FormTags
+    {...props}
+    key="command"
+    label="Command (replaces entrypoint)"
+    placeholder="/app/server"
+  />
+  <FormTags {...props} key="args" label="Arguments" placeholder="--port" />
+</div>
 
 {#each probes as probe (probe.key)}
   <FormSwitch {...props} key="{probe.key}.enabled" label={probe.label} />

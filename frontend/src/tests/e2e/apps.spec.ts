@@ -351,17 +351,20 @@ test.describe('app create', () => {
     expect(secrets).toBeLessThanOrEqual(screen - 32);
   });
 
-  test('app, routing, config and secrets steps are equally high', async ({
-    isMobile,
-    page
-  }) => {
+  test('all create steps are equally high', async ({ isMobile, page }) => {
     // Narrow screens stack the fields of a row, so the steps differ there
     test.skip(isMobile, 'desktop layout only');
     await gotoReady(page, '/apps/create');
     await expect(page.getByText('App', { exact: true })).toBeVisible();
     const heights = [await formHeight(page)];
     await fillApp(page, 'web');
-    for (const step of ['Config', 'Secrets']) {
+    for (const step of [
+      'Config',
+      'Secrets',
+      'Storage',
+      'Integrations',
+      'Advanced'
+    ]) {
       // oxlint-disable-next-line no-await-in-loop
       heights.push(await formHeight(page));
       // oxlint-disable-next-line no-await-in-loop
