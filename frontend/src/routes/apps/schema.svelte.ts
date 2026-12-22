@@ -166,10 +166,17 @@ export const config = z.object({
   generate: list(generated, 'key', 'Key')
 });
 
+/** The create flow edits the config in two steps. */
+export const configStep = config.pick({ env: true, files: true });
+
 /** Secret values of a new app, every value is required. */
 export const secretValues = z.object({
   secrets: list(requiredKeyValue, 'key', 'Key')
 });
+
+export const secretsStep = config
+  .pick({ external: true, generate: true })
+  .extend(secretValues.shape);
 
 const volume = z.object({
   accessMode: z.array(z.string()),

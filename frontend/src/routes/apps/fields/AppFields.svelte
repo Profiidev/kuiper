@@ -34,7 +34,7 @@
   label="Ports"
   addLabel="Add port"
   columns="1fr 8rem"
-  scroll="h-52"
+  scroll="h-62"
   newRow={newPort}
 >
   {#snippet row(i)}

@@ -66,7 +66,7 @@
     label="Hosts"
     item="Host"
     addLabel="Add host"
-    height="h-86"
+    height="h-96"
     newItem={newHost}
   >
     {#snippet head(i)}
@@ -111,7 +111,7 @@
       <RowList
         {...props}
         key="hosts[{i}].paths"
-        label="Paths (none: / to the first port)"
+        label="Paths"
         addLabel="Add path"
         columns="1fr 1fr"
         labelled

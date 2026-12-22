@@ -15,6 +15,7 @@
   import AdvancedFields from '../fields/AdvancedFields.svelte';
   import AppFields from '../fields/AppFields.svelte';
   import ConfigFields from '../fields/ConfigFields.svelte';
+  import SecretFields from '../fields/SecretFields.svelte';
   import IntegrationFields from '../fields/IntegrationFields.svelte';
   import RoutingFields from '../fields/RoutingFields.svelte';
   import StorageFields from '../fields/StorageFields.svelte';
@@ -64,7 +65,11 @@
       </section>
       <section class="flex flex-col gap-3">
         <h4>Config</h4>
-        <ConfigFields {...props} {providers} />
+        <ConfigFields {...props} />
+      </section>
+      <section class="flex flex-col gap-3">
+        <h4>Secrets</h4>
+        <SecretFields {...props} {providers} />
       </section>
       <section class="flex flex-col gap-3">
         <h4>Storage</h4>

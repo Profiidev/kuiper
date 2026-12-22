@@ -12,6 +12,7 @@
   import AdvancedStage from './AdvancedStage.svelte';
   import AppStage from './AppStage.svelte';
   import ConfigStage from './ConfigStage.svelte';
+  import SecretsStage from './SecretsStage.svelte';
   import IntegrationsStage from './IntegrationsStage.svelte';
   import RoutingStage from './RoutingStage.svelte';
   import StorageStage from './StorageStage.svelte';
@@ -47,6 +48,7 @@
     { content: AppStage, data: {}, title: 'App' },
     { content: RoutingStage, data: {}, title: 'Routing' },
     { content: ConfigStage, data: {}, title: 'Config' },
+    { content: SecretsStage, data: {}, title: 'Secrets' },
     { content: StorageStage, data: {}, title: 'Storage' },
     { content: IntegrationsStage, data: {}, title: 'Integrations' },
     { content: AdvancedStage, data: {}, title: 'Advanced' }

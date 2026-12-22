@@ -85,9 +85,12 @@ test.describe('app create', () => {
     await page.getByRole('button', { name: 'Add variable' }).click();
     await page.getByLabel('Name', { exact: true }).fill('MODE');
     await page.getByLabel('Value', { exact: true }).fill('one');
+    await next(page);
+
+    // Secret values have their own step
     await page.getByRole('button', { name: 'Add secret' }).click();
-    await page.getByLabel('Name', { exact: true }).nth(1).fill('TOKEN');
-    await page.getByLabel('Value', { exact: true }).nth(1).fill('abc');
+    await page.getByLabel('Name', { exact: true }).fill('TOKEN');
+    await page.getByLabel('Value', { exact: true }).fill('abc');
     await next(page, 3);
 
     await page.getByRole('button', { name: 'Create' }).click();
@@ -177,7 +180,7 @@ test.describe('app create', () => {
     const paths = page
       .getByRole('group', {
         exact: true,
-        name: 'Paths (none: / to the first port)'
+        name: 'Paths'
       })
       .last();
     await expect(paths.locator('[data-slot="badge"]').first()).toHaveText('5');
@@ -204,7 +207,7 @@ test.describe('app create', () => {
     const request = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
     );
-    await next(page, 4);
+    await next(page, 5);
     await page.getByRole('button', { name: 'Create' }).click();
     const body = (await request).postDataJSON();
     expect(body.spec.hosts[0]).toMatchObject({ cert: null, dns: null });
@@ -221,7 +224,7 @@ test.describe('app create', () => {
     const request = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
     );
-    await next(page, 4);
+    await next(page, 5);
     await page.getByRole('button', { name: 'Create' }).click();
     expect((await request).postDataJSON().spec.ingress).toBeNull();
   });
@@ -229,7 +232,7 @@ test.describe('app create', () => {
   test('picks a storage class for volumes', async ({ page }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
-    await next(page, 2);
+    await next(page, 3);
 
     const volumes = page.getByRole('group', { exact: true, name: 'Volumes' });
     const height = await formHeight(page);
@@ -271,7 +274,7 @@ test.describe('app create', () => {
     await expect(page.getByRole('option')).toHaveText(['http (80)']);
     await page.keyboard.press('Escape');
 
-    await next(page, 4);
+    await next(page, 5);
     await page.getByText('Readiness probe').click();
     await expect(select(page, 'Port')).toHaveText('http (80)');
   });
@@ -281,7 +284,7 @@ test.describe('app create', () => {
   }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
-    await next(page, 3);
+    await next(page, 4);
     await select(page, 'Database').click();
     await page.getByRole('option', { exact: true, name: /^postgres/ }).click();
     await page.keyboard.press('Escape');
@@ -298,10 +301,85 @@ test.describe('app create', () => {
     await expect(page.getByText('Advanced', { exact: true })).toBeVisible();
   });
 
-  test('tag inputs are as high as text inputs', async ({ page }) => {
+  test('config and secrets steps keep their height and fit the screen', async ({
+    page
+  }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
     await next(page);
+    // The page has 1rem padding around the card
+    const screen = page.viewportSize()?.height ?? 0;
+    const add = async (button: string, times: number) => {
+      for (let i = 0; i < times; i += 1) {
+        // oxlint-disable-next-line no-await-in-loop
+        await page.getByRole('button', { name: button }).click();
+      }
+    };
+
+    await expect(page.getByText('Config', { exact: true })).toBeVisible();
+    await add('Add variable', 1);
+    await add('Add file', 1);
+    const config = await formHeight(page);
+    await add('Add variable', 6);
+    await add('Add file', 3);
+    await expect.poll(async () => formHeight(page)).toBe(config);
+    expect(config).toBeLessThanOrEqual(screen - 32);
+
+    // Empty rows do not pass the step, remove them again
+    for (let i = 7; i > 0; i -= 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page
+        .getByRole('button', { name: `Remove Environment variables ${i}` })
+        .click();
+    }
+    for (let i = 4; i > 0; i -= 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByRole('button', { name: `Remove file ${i}` }).click();
+    }
+    await next(page);
+
+    await expect(page.getByText('Secrets', { exact: true })).toBeVisible();
+    await add('Add secret', 1);
+    await add('Add generated secret', 1);
+    await add('Add external secret', 1);
+    const secrets = await formHeight(page);
+    await add('Add secret', 4);
+    await add('Add generated secret', 4);
+    await add('Add external secret', 3);
+    await expect.poll(async () => formHeight(page)).toBe(secrets);
+    expect(secrets).toBeLessThanOrEqual(screen - 32);
+  });
+
+  test('app, routing, config and secrets steps are equally high', async ({
+    isMobile,
+    page
+  }) => {
+    // Narrow screens stack the fields of a row, so the steps differ there
+    test.skip(isMobile, 'desktop layout only');
+    await gotoReady(page, '/apps/create');
+    await expect(page.getByText('App', { exact: true })).toBeVisible();
+    const heights = [await formHeight(page)];
+    await fillApp(page, 'web');
+    for (const step of ['Config', 'Secrets']) {
+      // oxlint-disable-next-line no-await-in-loop
+      heights.push(await formHeight(page));
+      // oxlint-disable-next-line no-await-in-loop
+      await next(page);
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(page.getByText(step, { exact: true })).toBeVisible();
+    }
+    heights.push(await formHeight(page));
+    for (const height of heights) {
+      expect(Math.abs((height ?? 0) - (heights[0] ?? 0))).toBeLessThanOrEqual(
+        4
+      );
+    }
+  });
+
+  test('tag inputs are as high as text inputs', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page, 2);
     await page.getByRole('button', { name: 'Add external secret' }).click();
     const input = await page.getByLabel('Path in the store').boundingBox();
     const tags = await page.getByPlaceholder('KEY').locator('..').boundingBox();
@@ -312,7 +390,7 @@ test.describe('app create', () => {
     await gotoReady(page, '/apps/create');
 
     await fillApp(page, 'taken');
-    await next(page, 4);
+    await next(page, 5);
     await page.getByRole('button', { name: 'Create' }).click();
 
     await expect(
@@ -361,13 +439,9 @@ test.describe('app detail', () => {
     await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(page.getByText('Key is used twice')).toBeVisible();
 
-    // The failed submit writes its data back a moment after the error shows
-    await expect(async () => {
-      await names.nth(1).fill('OTHER');
-      await expect(page.getByText('Key is used twice')).toHaveCount(0, {
-        timeout: 500
-      });
-    }).toPass();
+    // Typed right after the failed save, the form must keep it
+    await names.nth(1).fill('OTHER');
+    await expect(names.nth(1)).toHaveValue('OTHER');
     await page.getByRole('button', { name: /Save Changes|Retry/ }).click();
     await expect(
       page.getByText('Saved, the app is being updated.')

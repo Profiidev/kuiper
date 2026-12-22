@@ -10,9 +10,11 @@
     label: string;
     /** Keys with a stored value; an empty value keeps it. */
     stored?: string[];
+    /** Height class of a box the rows scroll in. */
+    scroll?: string;
   }
 
-  const { label, stored = [], ...props }: Props = $props();
+  const { label, stored = [], scroll, ...props }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
@@ -24,6 +26,7 @@
   {label}
   addLabel="Add secret"
   columns="1fr 1fr"
+  {scroll}
   newRow={() => ({ key: '', value: '' })}
 >
   {#snippet row(i)}
