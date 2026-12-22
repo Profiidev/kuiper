@@ -72,7 +72,7 @@ test.describe('app create', () => {
 
     await page.getByRole('button', { name: 'Add host' }).click();
     await page.getByLabel('Host', { exact: true }).fill('web.example.com');
-    // a new host starts with one path
+    // A new host starts with one path
     await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/');
     await page.getByLabel('Path', { exact: true }).fill('/api');
     await page
@@ -115,13 +115,13 @@ test.describe('app create', () => {
   const select = (page: Page, label: string) =>
     page.getByText(label, { exact: true }).locator('..').getByRole('combobox');
 
-  // a centred form that keeps its height does not move
+  // A centred form that keeps its height does not move
   const formHeight = async (page: Page) =>
     (await page.locator('[data-slot="card"]').first().boundingBox())?.height;
 
   test('names the first port http and counts the ports', async ({ page }) => {
     await gotoReady(page, '/apps/create');
-    const ports = page.getByRole('group', { name: 'Ports', exact: true });
+    const ports = page.getByRole('group', { exact: true, name: 'Ports' });
     const names = page.getByLabel('Port name');
 
     await expect(ports.locator('[data-slot="badge"]')).toHaveText('1');
@@ -185,7 +185,7 @@ test.describe('app create', () => {
 
     await page.getByRole('button', { name: 'Add host' }).click();
     await page.getByLabel('Host', { exact: true }).fill('web.example.com');
-    // the default DNS provider has a proxy setting, the other one not
+    // The default DNS provider has a proxy setting, the other one not
     await expect(select(page, 'DNS proxy')).toBeVisible();
     await pick('DNS', 'plain (externalDns)');
     await expect(page.getByText('DNS proxy')).toHaveCount(0);
