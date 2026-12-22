@@ -260,6 +260,7 @@ export const providers = [
     kind: 'DnsProvider',
     message: '',
     name: 'cloudflare',
+    proxied: true,
     proxy: true,
     ready: true,
     reason: 'Available',

@@ -430,6 +430,10 @@ export type ProviderInfo = {
    * Apps may choose per host whether traffic is proxied.
    */
   proxy: boolean;
+  /**
+   * The proxy setting of hosts that choose none, if apps may choose one.
+   */
+  proxied?: boolean | null;
   ready: boolean;
   reason: string;
   variant: string;

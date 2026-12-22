@@ -8,6 +8,7 @@ import {
   dnsProxy,
   portOptions,
   providerOptions,
+  proxyOptions,
   secretEdit,
   storageClassOptions
 } from '#routes/apps/spec.ts';
@@ -364,6 +365,35 @@ describe('helpers', () => {
       label: 'None',
       value: OFF
     });
+  });
+
+  it('names the default provider of the kind', () => {
+    const providers = [
+      { default: true, kind: 'CertProvider', name: 'cf' },
+      { default: true, kind: 'DnsProvider', name: 'dns' },
+      { default: false, kind: 'CertProvider', name: 'le' }
+    ] as ProviderInfo[];
+    expect(providerOptions(providers, 'CertProvider')[1].label).toBe(
+      'Default (cf)'
+    );
+    expect(providerOptions([], 'CertProvider')[1].label).toBe(
+      'Default (none set)'
+    );
+  });
+
+  it('names the proxy default of the chosen DNS provider', () => {
+    const providers = [
+      { default: true, kind: 'DnsProvider', name: 'cf', proxied: true },
+      { default: false, kind: 'DnsProvider', name: 'off', proxied: false },
+      { default: false, kind: 'DnsProvider', name: 'plain' }
+    ] as ProviderInfo[];
+    expect(proxyOptions(providers, DEFAULT)[0].label).toBe(
+      'Provider default (proxied)'
+    );
+    expect(proxyOptions(providers, 'off')[0].label).toBe(
+      'Provider default (not proxied)'
+    );
+    expect(proxyOptions(providers, 'plain')[0].label).toBe('Provider default');
   });
 
   it('knows which DNS choice offers a proxy setting', () => {

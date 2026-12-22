@@ -618,6 +618,8 @@ struct ProviderInfo {
   default: bool,
   /// Apps may choose per host whether traffic is proxied.
   proxy: bool,
+  /// The proxy setting of hosts that choose none, if apps may choose one.
+  proxied: Option<bool>,
   ready: bool,
   reason: String,
   message: String,
@@ -636,6 +638,7 @@ async fn providers_of<P: ProviderKind>(
       variant: p.variant().into(),
       default: p.is_default(),
       proxy: p.proxy(),
+      proxied: p.proxied(),
       ready: ready.is_some_and(|c| c.status == "True"),
       reason: ready.map_or_else(|| "Pending".into(), |c| c.reason.clone()),
       message: ready.map(|c| c.message.clone()).unwrap_or_default(),

@@ -199,6 +199,11 @@ test.describe('app create', () => {
 
     // The default DNS provider has a proxy setting, the other one not
     await expect(select(page, 'DNS proxy')).toBeVisible();
+    // The defaults name what they are
+    await expect(select(page, 'DNS')).toContainText('Default (cloudflare)');
+    await expect(select(page, 'DNS proxy')).toContainText(
+      'Provider default (proxied)'
+    );
     await pick('DNS', 'plain (externalDns)');
     await expect(page.getByText('DNS proxy')).toHaveCount(0);
     await pick('DNS', 'None');
