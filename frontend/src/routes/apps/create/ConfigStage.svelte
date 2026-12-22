@@ -1,13 +1,18 @@
 <script lang="ts">
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
-  import FormTextarea from '@profidev/pleiades/components/form/form-textarea.svelte';
   import type { StageProps } from '@profidev/pleiades/components/form/types';
   import ConfigFields from '../fields/ConfigFields.svelte';
+  import SecretRows from '../fields/SecretRows.svelte';
   import { config, secretValues } from '../schema.svelte';
   import type { CreateData } from './types';
 
-  let { initialValue, onsubmit, footer, isLoading }: StageProps<CreateData> =
-    $props();
+  let {
+    initialValue,
+    onsubmit,
+    footer,
+    isLoading,
+    data
+  }: StageProps<CreateData> = $props();
 
   const schema = config.extend(secretValues.shape);
   let form: BaseForm<typeof schema> | undefined = $state();
@@ -24,13 +29,10 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <ConfigFields {...props} />
-    <FormTextarea
+    <ConfigFields {...props} providers={data.providers} />
+    <SecretRows
       {...props}
-      key="secrets"
-      label="Secret values, one KEY=value per line (stored in a Secret, never shown again)"
-      placeholder="API_TOKEN=..."
-      class="font-mono"
+      label="Secret values (stored in a Secret, never shown again)"
     />
   {/snippet}
 </BaseForm>

@@ -1,21 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT,
-  FieldError,
+  FIRST_PORT,
   OFF,
-  formatHosts,
-  fromForm,
-  parseEnv,
-  parseExternal,
-  parseGenerated,
-  parseHosts,
-  parsePortList,
-  parsePorts,
-  parseSecretEdit,
-  parseVolumes,
+  portOptions,
   providerOptions,
-  toForm
+  secretEdit
 } from '#routes/apps/spec.ts';
+import {
+  formatData,
+  reformatData,
+  secretValues,
+  settings
+} from '#routes/apps/schema.svelte.ts';
 import type { AppSpec, ProviderInfo } from '#lib/client/index.ts';
 
 const full: AppSpec = {
@@ -38,6 +35,7 @@ const full: AppSpec = {
   ingress: 'traefik',
   network: { egressPorts: [443, 587], provider: 'cilium' },
   oidc: {
+    clientIdKey: 'ID',
     forwardAuth: true,
     groups: ['Admins'],
     redirectPath: '/cb'
@@ -59,172 +57,193 @@ const full: AppSpec = {
   volumes: [{ mountPath: '/data', name: 'data', size: '1Gi' }]
 };
 
-describe('line parsers', () => {
-  it('parses env lines, keeping = in values and skipping comments', () => {
-    expect(parseEnv('A=1\n\n# note\nB = x=y\n')).toEqual({ A: '1', B: ' x=y' });
-    expect(() => parseEnv('NOVALUE')).toThrow('NOVALUE');
-    expect(() => parseEnv('=x')).toThrow();
-  });
+/** Drops undefined fields, as JSON does on the way to the API. */
+const json = (value: unknown): unknown =>
+  // oxlint-disable-next-line unicorn/prefer-structured-clone
+  JSON.parse(JSON.stringify(value));
 
-  it('parses ports', () => {
-    expect(parsePorts('http:80\n grpc : 9000')).toEqual([
-      { name: 'http', port: 80 },
-      { name: 'grpc', port: 9000 }
-    ]);
-    expect(() => parsePorts('http')).toThrow('name:port');
-    expect(() => parsePorts('http:abc')).toThrow('abc');
-    expect(() => parsePorts('http:-1')).toThrow();
-  });
+const errors = (form: unknown) => {
+  const result = settings.safeParse(form);
+  return result.success
+    ? []
+    : result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+};
 
-  it('parses hosts with paths and options', () => {
-    expect(
-      parseHosts('a.com\nb.com /api@grpc / cert=le dns=cf proxied=false')
-    ).toEqual([
-      { host: 'a.com' },
-      {
-        cert: 'le',
-        dns: 'cf',
-        host: 'b.com',
-        paths: [{ path: '/api', port: 'grpc' }, { path: '/' }],
-        proxied: false
-      }
-    ]);
-    expect(() => parseHosts('a.com proxied=maybe')).toThrow('proxied=maybe');
-    expect(() => parseHosts('a.com other=1')).toThrow();
-  });
-
-  it('formats hosts back to the same lines', () => {
-    const text = 'a.com\nb.com /api@grpc / cert=le dns=cf proxied=false';
-    expect(formatHosts(parseHosts(text))).toBe(text);
-  });
-
-  it('parses volumes', () => {
-    expect(parseVolumes('data:/data:1Gi')).toEqual([
-      { mountPath: '/data', name: 'data', size: '1Gi' }
-    ]);
-    expect(() => parseVolumes('data:data:1Gi')).toThrow();
-    expect(() => parseVolumes('data:/data')).toThrow();
-  });
-
-  it('parses generated secrets with optional length', () => {
-    expect(parseGenerated('A\nB:64')).toEqual([
-      { key: 'A' },
-      { key: 'B', length: 64 }
-    ]);
-    expect(() => parseGenerated('B:x')).toThrow();
-  });
-
-  it('parses external secret refs', () => {
-    expect(parseExternal('apps/a\napps/b X,Y provider=vault')).toEqual([
-      { key: 'apps/a' },
-      { key: 'apps/b', properties: ['X', 'Y'], provider: 'vault' }
-    ]);
-  });
-
-  it('parses port lists', () => {
-    expect(parsePortList('443, 587 25')).toEqual([443, 587, 25]);
-    expect(parsePortList('')).toEqual([]);
-  });
-});
-
-describe('spec form', () => {
-  it('round-trips a full spec', () => {
-    expect(fromForm(toForm(full))).toEqual(full);
-  });
-
-  it('keeps fields without form field in the advanced JSON', () => {
-    const advanced = JSON.parse(toForm(full).advanced);
-    expect(advanced).toEqual({
-      database: { env: { URL: 'x' } },
+describe('settings mapping', () => {
+  it('keeps every field on a round trip', () => {
+    const roundTrip = reformatData(formatData(full));
+    expect(json(roundTrip)).toEqual({
+      ...full,
       files: full.files,
-      oidc: { redirectPath: '/cb' },
-      probes: full.probes,
-      secrets: { files: full.secrets?.files }
+      hosts: [
+        { host: 'a.example.com', paths: [] },
+        {
+          cert: 'le',
+          dns: 'cf',
+          host: 'b.example.com',
+          paths: [{ path: '/api', port: 'grpc' }, { path: '/' }],
+          proxied: false
+        }
+      ],
+      imagePullSecrets: [],
+      probes: { readiness: { path: '/health' } },
+      secrets: {
+        ...full.secrets,
+        external: [
+          { key: 'apps/a' },
+          { key: 'apps/b', properties: ['X', 'Y'], provider: 'vault' }
+        ]
+      },
+      volumes: [
+        {
+          accessMode: 'ReadWriteOnce',
+          mountPath: '/data',
+          name: 'data',
+          size: '1Gi'
+        }
+      ]
     });
   });
 
-  it('maps provider claims to select values', () => {
-    const form = toForm(full);
-    expect(form.database).toBe(DEFAULT);
-    expect(form.storage).toBe(OFF);
-    expect(form.network).toBe('cilium');
-    expect(form.ingress).toBe('traefik');
-    expect(toForm({ image: 'x' }).ingress).toBe(DEFAULT);
-  });
-
-  it('creates a minimal spec from defaults', () => {
-    const spec = fromForm({
-      ...toForm({ image: ' nginx ' }),
-      ports: 'http:80'
+  it('maps a minimal spec to off claims and defaults', () => {
+    const form = formatData({ image: 'nginx' });
+    expect(form.database).toEqual([OFF]);
+    expect(form.ingress).toEqual([DEFAULT]);
+    expect(form.liveness).toEqual({
+      enabled: false,
+      path: '/',
+      port: [FIRST_PORT]
     });
-    expect(spec).toEqual({
-      access: { groups: [], users: [] },
-      command: undefined,
-      database: undefined,
-      env: {},
-      hosts: [],
-      image: 'nginx',
-      ingress: undefined,
-      network: undefined,
-      oidc: undefined,
-      ports: [{ name: 'http', port: 80 }],
-      replicas: 1,
-      secrets: { external: [], generate: [] },
-      storage: undefined,
-      volumes: []
-    });
-  });
-
-  it('turns claims off and on', () => {
-    const form = { ...toForm(full), database: OFF, storage: 'garage' };
-    const spec = fromForm(form);
+    const spec = reformatData(form);
     expect(spec.database).toBeUndefined();
-    expect(spec.storage).toEqual({ provider: 'garage' });
+    expect(spec.ingress).toBeUndefined();
+    expect(spec.command).toBeUndefined();
+    expect(spec.resources).toBeUndefined();
+    expect(spec.probes).toEqual({ liveness: undefined, readiness: undefined });
   });
 
-  it('names the field of a parse error', () => {
-    const bad = (patch: object) => {
-      try {
-        fromForm({ ...toForm(full), ...patch });
-      } catch (error) {
-        return error instanceof FieldError ? error.field : undefined;
-      }
-      throw new Error('no error');
-    };
-    expect(bad({ env: 'X' })).toBe('env');
-    expect(bad({ ports: 'x' })).toBe('ports');
-    expect(bad({ advanced: '{' })).toBe('advanced');
-    expect(bad({ advanced: '[]' })).toBe('advanced');
-    expect(bad({ egressPorts: 'abc' })).toBe('egressPorts');
-  });
-});
-
-describe('provider options', () => {
-  const providers = [
-    { kind: 'CertProvider', name: 'le', variant: 'certManager' },
-    { kind: 'DnsProvider', name: 'cf', variant: 'externalDns' }
-  ] as ProviderInfo[];
-
-  it('lists providers of the kind after off and default', () => {
-    expect(providerOptions(providers, 'CertProvider')).toEqual([
-      { label: 'Off', value: OFF },
-      { label: 'Default provider', value: DEFAULT },
-      { label: 'le (certManager)', value: 'le' }
-    ]);
-    expect(providerOptions(providers, 'IngressProvider', false)).toEqual([
-      { label: 'Default provider', value: DEFAULT }
-    ]);
-  });
-});
-
-describe('secret edit', () => {
-  it('keeps bare keys and sets assigned ones', () => {
-    expect(parseSecretEdit('A\nB=new\n\nC=x=y')).toEqual({
-      A: null,
-      B: 'new',
-      C: 'x=y'
+  it('turns claims on with the default or a named provider', () => {
+    const form = formatData({ image: 'x' });
+    const spec = reformatData({
+      ...form,
+      database: [DEFAULT],
+      databaseEnv: [{ key: 'URL', value: 'tpl' }],
+      storage: ['garage'],
+      storageKeys: { accessKeyIdKey: 'KEY', regionKey: '' }
     });
-    expect(parseSecretEdit('')).toEqual({});
-    expect(() => parseSecretEdit('=x')).toThrow();
+    expect(spec.database).toEqual({ env: { URL: 'tpl' }, provider: undefined });
+    expect(spec.storage).toEqual({
+      keys: { accessKeyIdKey: 'KEY' },
+      provider: 'garage'
+    });
+  });
+
+  it('keeps only the set resources', () => {
+    const form = formatData({ image: 'x' });
+    const spec = reformatData({
+      ...form,
+      resources: { ...form.resources, limitsMemory: '512Mi' }
+    });
+    expect(spec.resources).toEqual({
+      limits: { memory: '512Mi' },
+      requests: undefined
+    });
+  });
+
+  it('maps the proxy choice', () => {
+    const form = formatData({ hosts: [{ host: 'a.b' }], image: 'x' });
+    const proxied = (value: string) =>
+      reformatData({ ...form, hosts: [{ ...form.hosts[0], proxied: [value] }] })
+        .hosts?.[0].proxied;
+    expect(proxied('')).toBeUndefined();
+    expect(proxied('true')).toBe(true);
+    expect(proxied('false')).toBe(false);
+  });
+});
+
+describe('settings validation', () => {
+  it('accepts a full spec', () => {
+    expect(errors(formatData(full))).toEqual([]);
+  });
+
+  it('names duplicate rows', () => {
+    const form = formatData(full);
+    expect(
+      errors({
+        ...form,
+        env: [
+          { key: 'A', value: '1' },
+          { key: 'A', value: '2' }
+        ],
+        ports: [...form.ports, { name: 'http', port: 81 }]
+      })
+    ).toEqual([
+      'ports.2.name: Name is used twice',
+      'env.1.key: Key is used twice'
+    ]);
+  });
+
+  it('rejects references to missing ports', () => {
+    const form = formatData(full);
+    expect(errors({ ...form, ports: [{ name: 'http', port: 80 }] })).toEqual([
+      'hosts.1.paths.0.port: Port grpc does not exist'
+    ]);
+  });
+
+  it('checks paths, hosts and sizes', () => {
+    const form = formatData(full);
+    expect(
+      errors({
+        ...form,
+        files: [{ content: '', path: 'relative' }],
+        hosts: [{ ...form.hosts[0], host: 'not a host' }],
+        volumes: [{ ...form.volumes[0], size: 'big' }]
+      })
+    ).toEqual([
+      'hosts.0.host: A domain name like app.example.com',
+      'files.0.path: Must start with /',
+      'volumes.0.size: Like 500m, 1, 256Mi or 1Gi'
+    ]);
+  });
+
+  it('requires values of new secrets', () => {
+    const result = secretValues.safeParse({
+      secrets: [{ key: 'A', value: '' }]
+    });
+    expect(result.success).toBe(false);
+  });
+});
+
+describe('helpers', () => {
+  it('keeps stored secrets for empty values', () => {
+    expect(
+      secretEdit([
+        { key: ' A ', value: '' },
+        { key: 'B', value: 'new' }
+      ])
+    ).toEqual({ A: null, B: 'new' });
+  });
+
+  it('lists providers of the kind with off and default', () => {
+    const providers = [
+      { kind: 'CertProvider', name: 'le', variant: 'certManager' },
+      { kind: 'DnsProvider', name: 'cf', variant: 'externalDns' }
+    ] as ProviderInfo[];
+    expect(
+      providerOptions(providers, 'CertProvider').map((o) => o.value)
+    ).toEqual([OFF, DEFAULT, 'le']);
+    expect(providerOptions(providers, 'CertProvider', false)).toHaveLength(2);
+  });
+
+  it('lists named ports after the first port option', () => {
+    expect(
+      portOptions([
+        { name: 'http', port: 80 },
+        { name: '', port: 81 }
+      ])
+    ).toEqual([
+      { label: 'First port', value: FIRST_PORT },
+      { label: 'http (80)', value: 'http' }
+    ]);
   });
 });

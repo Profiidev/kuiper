@@ -75,32 +75,15 @@ describe('create submit', () => {
   const form = {
     ...formatData({ image: 'nginx' }),
     name: 'web',
-    secrets: 'TOKEN=abc'
+    secrets: [{ key: 'TOKEN', value: 'abc' }]
   };
 
   it('sends the app and returns its path', async () => {
     createApp.mockResolvedValue({ data: { name: 'web' } });
-    await expect(submitCreate(form)).resolves.toEqual({
-      path: '/apps/web'
-    });
+    await expect(submitCreate(form)).resolves.toEqual({ path: '/apps/web' });
     const [[{ body }]] = createApp.mock.calls;
-    expect(body).toMatchObject({
-      name: 'web',
-      secrets: { TOKEN: 'abc' }
-    });
+    expect(body).toMatchObject({ name: 'web', secrets: { TOKEN: 'abc' } });
     expect(body.spec.image).toBe('nginx');
-  });
-
-  it('names the field of a parse error without calling the API', async () => {
-    await expect(submitCreate({ ...form, ports: 'bad' })).resolves.toEqual({
-      error: 'ports: "bad" is not name:port'
-    });
-    await expect(
-      submitCreate({ ...form, secrets: 'NOVALUE' })
-    ).resolves.toMatchObject({
-      error: expect.stringContaining('secrets:')
-    });
-    expect(createApp).not.toHaveBeenCalled();
   });
 
   it.each([

@@ -49,37 +49,72 @@ test.describe('apps list', () => {
 test.describe('app create', () => {
   test.beforeEach(async ({ context }) => setupSession(context));
 
-  const fillGeneral = async (page: Page, name: string) => {
-    await page.getByPlaceholder('my-app').first().fill(name);
-    await page.getByLabel('Image').fill('nginx:1');
-    await page.getByRole('button', { name: 'Next' }).click();
-    await page.getByRole('button', { name: 'Next' }).click();
+  const next = async (page: Page, times = 1) => {
+    for (let i = 0; i < times; i += 1) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByRole('button', { name: 'Next' }).click();
+    }
   };
 
-  test('creates an app and opens it', async ({ page }) => {
+  const fillApp = async (page: Page, name: string) => {
+    await page.getByPlaceholder('my-app').fill(name);
+    await page.getByLabel('Image').fill('nginx:1');
+    await next(page);
+  };
+
+  test('creates an app with rows on every step', async ({ page }) => {
     await gotoReady(page, '/apps/create');
 
-    await fillGeneral(page, 'web');
-    await page.getByRole('button', { name: 'Create' }).click();
+    await page.getByRole('button', { name: 'Add port' }).click();
+    await page.getByLabel('Port name').nth(1).fill('api');
+    await page.getByLabel('Port', { exact: true }).nth(1).fill('8080');
+    await fillApp(page, 'web');
 
+    await page.getByRole('button', { name: 'Add host' }).click();
+    await page.getByLabel('Host', { exact: true }).fill('web.example.com');
+    await page.getByRole('button', { name: 'Add path' }).click();
+    await page.getByLabel('Path', { exact: true }).fill('/api');
+    await page
+      .getByRole('group', { name: /^Paths/ })
+      .getByRole('combobox')
+      .click();
+    await page.getByRole('option', { name: 'api (8080)' }).click();
+    await next(page);
+
+    await page.getByRole('button', { name: 'Add variable' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('MODE');
+    await page.getByLabel('Value', { exact: true }).fill('one');
+    await page.getByRole('button', { name: 'Add secret' }).click();
+    await page.getByLabel('Name', { exact: true }).nth(1).fill('TOKEN');
+    await page.getByLabel('Value', { exact: true }).nth(1).fill('abc');
+    await next(page, 3);
+
+    await page.getByRole('button', { name: 'Create' }).click();
     await expect(page).toHaveURL(/\/apps\/web/);
   });
 
-  test('rejects an invalid name', async ({ page }) => {
+  test('rejects an invalid name and duplicate ports', async ({ page }) => {
     await gotoReady(page, '/apps/create');
 
-    await page.getByPlaceholder('my-app').first().fill('Not Valid');
-    await page.getByRole('button', { name: 'Next' }).click();
+    await page.getByPlaceholder('my-app').fill('Not Valid');
+    await page.getByRole('button', { name: 'Add port' }).click();
+    await page.getByLabel('Port name').nth(1).fill('http');
+    await next(page);
 
     await expect(
       page.getByText('Lowercase letters, digits and dashes only').first()
     ).toBeVisible();
+    await expect(page.getByText('Name is used twice')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Remove Ports 2' }).click();
+    await expect(page.getByText('Name is used twice')).toHaveCount(0);
   });
 
   test('reports a taken name', async ({ page }) => {
     await gotoReady(page, '/apps/create');
 
-    await fillGeneral(page, 'taken');
+    await fillApp(page, 'taken');
+    await next(page, 4);
     await page.getByRole('button', { name: 'Create' }).click();
 
     await expect(
@@ -116,29 +151,44 @@ test.describe('app detail', () => {
     await expect(page.getByLabel('Image')).toHaveValue(
       'traefik/whoami:v1.10.4'
     );
-    await expect(page.getByLabel(/^Environment/)).toHaveValue('MODE=one');
+    await expect(page.getByLabel('Host', { exact: true })).toHaveValue(
+      'web.example.com'
+    );
+    const env = page.getByRole('group', { name: 'Environment variables' });
+    const names = env.getByLabel('Name', { exact: true });
+    await expect(names).toHaveValue('MODE');
 
-    await page.getByLabel(/^Environment/).fill('BROKEN');
+    await env.getByRole('button', { name: 'Add variable' }).click();
+    await names.nth(1).fill('MODE');
     await page.getByRole('button', { name: 'Save Changes' }).click();
-    await expect(
-      page.getByText('"BROKEN" is not KEY=value').first()
-    ).toBeVisible();
+    await expect(page.getByText('Key is used twice')).toBeVisible();
 
-    await page.getByLabel(/^Environment/).fill('MODE=two');
-    await page.getByRole('button', { name: 'Retry' }).click();
+    await names.nth(1).fill('OTHER');
+    await page.getByRole('button', { name: /Save Changes|Retry/ }).click();
     await expect(
       page.getByText('Saved, the app is being updated.')
     ).toBeVisible();
   });
 
-  test('saves secrets', async ({ page }) => {
+  test('keeps, replaces and adds secrets', async ({ page }) => {
     await gotoReady(page, '/apps/web');
     await page.getByRole('tab', { name: 'Secrets' }).click();
+    const panel = page.getByRole('tabpanel');
+    const names = panel.getByLabel('Name', { exact: true });
+    const values = panel.getByLabel('Value', { exact: true });
 
-    const field = page.getByLabel('Secret values');
-    await expect(field).toHaveValue('TOKEN');
-    await field.fill('TOKEN\nOTHER=x');
-    await page.getByRole('button', { name: 'Save Secrets' }).click();
+    await expect(names).toHaveValue('TOKEN');
+    await expect(values).toHaveAttribute(
+      'placeholder',
+      'Stored, type to replace'
+    );
+    await panel.getByRole('button', { name: 'Add secret' }).click();
+    await names.nth(1).fill('OTHER');
+    await panel.getByRole('button', { name: 'Save Secrets' }).click();
+    await expect(panel.getByText('Required for a new key')).toBeVisible();
+
+    await values.nth(1).fill('x');
+    await panel.getByRole('button', { name: /Save Secrets|Retry/ }).click();
     await expect(
       page.getByText('Secrets saved, the app restarts with them.')
     ).toBeVisible();

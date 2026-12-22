@@ -1,15 +1,19 @@
 <script lang="ts">
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
-  import FormInput from '@profidev/pleiades/components/form/form-input.svelte';
   import type { StageProps } from '@profidev/pleiades/components/form/types';
-  import ContainerFields from '../fields/ContainerFields.svelte';
-  import { container, location } from '../schema.svelte';
+  import AdvancedFields from '../fields/AdvancedFields.svelte';
+  import { advanced } from '../schema.svelte';
   import type { CreateData } from './types';
 
-  let { initialValue, onsubmit, footer, isLoading }: StageProps<CreateData> =
-    $props();
+  let {
+    initialValue,
+    onsubmit,
+    footer,
+    isLoading,
+    data
+  }: StageProps<CreateData> = $props();
 
-  const schema = location.extend(container.shape);
+  const schema = advanced;
   let form: BaseForm<typeof schema> | undefined = $state();
 
   export const getValue = () => form?.getValue();
@@ -24,7 +28,6 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <FormInput {...props} key="name" label="Name" placeholder="my-app" />
-    <ContainerFields {...props} />
+    <AdvancedFields {...props} ports={data.ports()} />
   {/snippet}
 </BaseForm>
