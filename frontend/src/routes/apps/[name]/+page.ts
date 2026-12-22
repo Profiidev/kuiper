@@ -5,7 +5,8 @@ import {
   listAppEvents,
   listAppPods,
   listPrincipals,
-  listProviders
+  listProviders,
+  listStorageClasses
 } from '#lib/client/index.ts';
 import type { PageLoad } from './$types';
 
@@ -20,6 +21,9 @@ export const load: PageLoad = ({ fetch, params }) => {
     providers: listProviders({ fetch }).then(({ data }) => data ?? []),
     secrets: getAppSecrets({ fetch, path }).then(
       ({ data }) => data?.keys ?? []
+    ),
+    storageClasses: listStorageClasses({ fetch }).then(
+      ({ data }) => data ?? []
     ),
     webhook: getAppWebhook({ fetch, path }).then(({ data }) => data)
   };

@@ -25,7 +25,10 @@ use centaurus::{
 use chrono::Utc;
 use futures_util::{AsyncBufReadExt, StreamExt};
 use http::StatusCode;
-use k8s_openapi::api::core::v1::{Event, Pod};
+use k8s_openapi::api::{
+  core::v1::{Event, Pod},
+  storage::v1::StorageClass,
+};
 use kube::{
   Api, Client, ResourceExt,
   api::{DeleteParams, ListParams, LogParams, Patch, PatchParams, PostParams},
@@ -64,6 +67,10 @@ pub fn router() -> ApiRouter {
     .api_route(
       "/providers",
       get_with(list_providers, |op| op.id("listProviders")),
+    )
+    .api_route(
+      "/storage-classes",
+      get_with(list_storage_classes, |op| op.id("listStorageClasses")),
     )
     .api_route("/{name}", get_with(get_app, |op| op.id("getApp")))
     .api_route("/{name}", put_with(update_app, |op| op.id("updateApp")))
@@ -229,7 +236,7 @@ async fn get_app(
 
 /// A DNS label, the format of app names.
 /// Names of the static routes next to `/{name}`, an app with one would be unreachable.
-const RESERVED: [&str; 2] = ["principals", "providers"];
+const RESERVED: [&str; 3] = ["principals", "providers", "storage-classes"];
 
 pub fn valid_name(name: &str) -> bool {
   !RESERVED.contains(&name)
@@ -265,7 +272,7 @@ async fn create_app(
   if !valid_name(&req.name) {
     bail!(
       BAD_REQUEST,
-      "the name must be a lowercase DNS label and not principals or providers"
+      "the name must be a lowercase DNS label and not principals, providers or storage-classes"
     );
   }
   let client = kube.client()?;
@@ -627,6 +634,31 @@ async fn list_providers(
   providers_of::<OidcProvider>(client, &mut out).await?;
   providers_of::<NetworkPolicyProvider>(client, &mut out).await?;
   Ok(Json(out))
+}
+
+#[derive(Serialize, JsonSchema)]
+struct StorageClassInfo {
+  name: String,
+  /// Volumes without a storage class use this one.
+  default: bool,
+}
+
+/// Storage classes of the cluster, volumes pick one by name.
+async fn list_storage_classes(_auth: JwtAuth, kube: Kube) -> Result<Json<Vec<StorageClassInfo>>> {
+  let api: Api<StorageClass> = Api::all(kube.client()?.clone());
+  let list = api.list(&ListParams::default()).await.map_err(kube_error)?;
+  Ok(Json(
+    list
+      .into_iter()
+      .map(|c| StorageClassInfo {
+        default: c
+          .annotations()
+          .get("storageclass.kubernetes.io/is-default-class")
+          .is_some_and(|v| v == "true"),
+        name: c.name_any(),
+      })
+      .collect(),
+  ))
 }
 
 #[derive(Deserialize)]

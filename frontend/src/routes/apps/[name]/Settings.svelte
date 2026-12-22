@@ -8,6 +8,7 @@
   import {
     type AppDetails,
     type Principals,
+    type StorageClassInfo,
     type ProviderInfo,
     updateApp
   } from '#lib/client/index.ts';
@@ -28,9 +29,10 @@
     app: AppDetails;
     providers: ProviderInfo[];
     principals?: Principals;
+    storageClasses: StorageClassInfo[];
   }
 
-  const { app, providers, principals }: Props = $props();
+  const { app, providers, principals, storageClasses }: Props = $props();
 
   const onsubmit = async (form: SettingsForm) => {
     const res = await updateApp({
@@ -66,7 +68,7 @@
       </section>
       <section class="flex flex-col gap-3">
         <h4>Storage</h4>
-        <StorageFields {...props} />
+        <StorageFields {...props} {storageClasses} />
       </section>
       <section class="flex flex-col gap-3">
         <h4>Integrations and access</h4>

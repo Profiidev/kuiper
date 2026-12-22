@@ -5,8 +5,13 @@
   import { storage } from '../schema.svelte';
   import type { CreateData } from './types';
 
-  let { initialValue, onsubmit, footer, isLoading }: StageProps<CreateData> =
-    $props();
+  let {
+    initialValue,
+    onsubmit,
+    footer,
+    isLoading,
+    data
+  }: StageProps<CreateData> = $props();
 
   const schema = storage;
   let form: BaseForm<typeof schema> | undefined = $state();
@@ -23,6 +28,6 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <StorageFields {...props} />
+    <StorageFields {...props} storageClasses={data.storageClasses} />
   {/snippet}
 </BaseForm>

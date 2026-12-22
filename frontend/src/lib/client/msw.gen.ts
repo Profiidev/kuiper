@@ -56,6 +56,7 @@ import type {
   ListGroupsSimpleResponses,
   ListPrincipalsResponses,
   ListProvidersResponses,
+  ListStorageClassesResponses,
   ListUsersResponses,
   ListUsersSimpleResponses,
   MailActiveResponses,
@@ -1710,6 +1711,42 @@ export function handleListProviders(
   );
 }
 
+export type HandleListStorageClassesResponse = {
+  body: ListStorageClassesResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/storage-classes` operation.
+ */
+export function handleListStorageClasses(
+  response?:
+    | HandleListStorageClassesResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/apps/storage-classes`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type HandleDeleteAppResponse = {
   body: DeleteAppResponses[200];
   status?: 200;
@@ -2398,6 +2435,10 @@ export type MswHandlerFactories = {
    */
   listProviders: typeof handleListProviders;
   /**
+   * Handler for the `GET /api/apps/storage-classes` operation.
+   */
+  listStorageClasses: typeof handleListStorageClasses;
+  /**
    * Handler for the `DELETE /api/apps/{name}` operation.
    */
   deleteApp: typeof handleDeleteApp;
@@ -2510,6 +2551,7 @@ export function createMswHandlers(
     createApp: wrap(handleCreateApp),
     listPrincipals: wrap(handleListPrincipals),
     listProviders: wrap(handleListProviders),
+    listStorageClasses: wrap(handleListStorageClasses),
     deleteApp: wrap(handleDeleteApp),
     getApp: wrap(handleGetApp),
     updateApp: wrap(handleUpdateApp),
@@ -2575,6 +2617,7 @@ export function createMswHandlers(
       invoke(pick.listUsersSimple, overrides.listUsersSimple),
       invoke(pick.listPrincipals, overrides.listPrincipals),
       invoke(pick.listProviders, overrides.listProviders),
+      invoke(pick.listStorageClasses, overrides.listStorageClasses),
       invoke(pick.groupInfo, overrides.groupInfo),
       invoke(pick.deleteApp, overrides.deleteApp),
       invoke(pick.getApp, overrides.getApp),

@@ -68,7 +68,11 @@ pub struct AppSpec {
   #[serde(default)]
   pub image_pull_secrets: Vec<String>,
   /// Name of the ingress provider: the default one if omitted. Null exposes no host.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  #[serde(
+    default,
+    deserialize_with = "present",
+    skip_serializing_if = "Option::is_none"
+  )]
   pub ingress: Option<Option<String>>,
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub database: Option<DatabaseClaim>,
@@ -106,10 +110,18 @@ pub struct Host {
   #[serde(default)]
   pub paths: Vec<HostPath>,
   /// Name of the cert provider: the default one if omitted, none if null.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  #[serde(
+    default,
+    deserialize_with = "present",
+    skip_serializing_if = "Option::is_none"
+  )]
   pub cert: Option<Option<String>>,
   /// Name of the DNS provider: the default one if omitted, none if null.
-  #[serde(default, deserialize_with = "present", skip_serializing_if = "Option::is_none")]
+  #[serde(
+    default,
+    deserialize_with = "present",
+    skip_serializing_if = "Option::is_none"
+  )]
   pub dns: Option<Option<String>>,
   /// Overrides the proxy setting of the DNS provider, if it supports one.
   #[serde(default, skip_serializing_if = "Option::is_none")]

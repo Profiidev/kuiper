@@ -3,7 +3,12 @@
   import MultiStepForm from '@profidev/pleiades/components/form/multistep-form.svelte';
   import type { Stage } from '@profidev/pleiades/components/form/types';
   import { toast } from '@profidev/pleiades/components/util/general';
-  import type { Port, Principals, ProviderInfo } from '#lib/client/index.ts';
+  import type {
+    Port,
+    Principals,
+    ProviderInfo,
+    StorageClassInfo
+  } from '#lib/client/index.ts';
   import AdvancedStage from './AdvancedStage.svelte';
   import AppStage from './AppStage.svelte';
   import ConfigStage from './ConfigStage.svelte';
@@ -17,10 +22,17 @@
 
   let providers: ProviderInfo[] = $state([]);
   let principals: Principals | undefined = $state();
+  let storageClasses: StorageClassInfo[] = $state([]);
 
   $effect(() => {
     data.providers.then((p) => {
       providers = p;
+    });
+  });
+
+  $effect(() => {
+    data.storageClasses.then((c) => {
+      storageClasses = c;
     });
   });
 
@@ -52,7 +64,7 @@
 <MultiStepForm
   {stages}
   onsubmit={submit}
-  data={{ ports, principals, providers }}
+  data={{ ports, principals, providers, storageClasses }}
   cancelHref="/apps"
   class="w-180"
 />

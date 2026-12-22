@@ -159,7 +159,12 @@ fn chosen<'a, S>(
 ) -> PlanResult<Option<(&'a str, &'a S)>> {
   match choice {
     Some(None) => Ok(None),
-    _ => optional(category, providers, choice.as_ref().and_then(Option::as_deref), is_default),
+    _ => optional(
+      category,
+      providers,
+      choice.as_ref().and_then(Option::as_deref),
+      is_default,
+    ),
   }
 }
 

@@ -1,4 +1,4 @@
-import type { ProviderInfo } from '#lib/client/index.ts';
+import type { ProviderInfo, StorageClassInfo } from '#lib/client/index.ts';
 
 /** Select value of a provider claim: off, the default provider or one by name. */
 export const OFF = '';
@@ -56,9 +56,29 @@ export const dnsProxy = (providers: ProviderInfo[], choice: string) => {
   return picked?.proxy ?? false;
 };
 
+/** Volumes without a storage class use the default one of the cluster. */
+export const CLUSTER_DEFAULT = '';
+
+/** Select options for the storage class of a volume, the cluster default first. */
+export const storageClassOptions = (classes: StorageClassInfo[]) => {
+  const fallback = classes.find((c) => c.default);
+  return [
+    {
+      label: fallback
+        ? `Cluster default (${fallback.name})`
+        : 'Cluster default',
+      value: CLUSTER_DEFAULT
+    },
+    ...classes.map((c) => ({ label: c.name, value: c.name }))
+  ];
+};
+
 /** Select options for a port reference. */
 export const portOptions = (ports: { name: string; port: number }[]) => [
-  { label: 'First port', value: FIRST_PORT },
+  {
+    label: ports[0]?.name ? `First port (${ports[0].name})` : 'First port',
+    value: FIRST_PORT
+  },
   ...ports
     .filter((p) => p.name)
     .map((p) => ({ label: `${p.name} (${p.port})`, value: p.name }))

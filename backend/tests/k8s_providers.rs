@@ -115,6 +115,21 @@ async fn k8s_providers_render_and_switch() {
     assert_eq!(p["reason"], expected, "{p}");
   }
 
+  // k3s ships local-path as its default storage class
+  let classes: Value = server
+    .get("/apps/storage-classes")
+    .await
+    .json()
+    .await
+    .unwrap();
+  assert!(
+    classes
+      .as_array()
+      .unwrap()
+      .contains(&json!({ "name": "local-path", "default": true })),
+    "{classes}"
+  );
+
   cluster
     .apply(app_object(
       NS,

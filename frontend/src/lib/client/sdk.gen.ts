@@ -108,6 +108,9 @@ import type {
   ListProvidersData,
   ListProvidersErrors,
   ListProvidersResponses,
+  ListStorageClassesData,
+  ListStorageClassesErrors,
+  ListStorageClassesResponses,
   ListUsersData,
   ListUsersErrors,
   ListUsersResponses,
@@ -799,6 +802,19 @@ export const listProviders = <ThrowOnError extends boolean = false>(
     ListProvidersErrors,
     ThrowOnError
   >({ url: '/api/apps/providers', ...options });
+
+export const listStorageClasses = <ThrowOnError extends boolean = false>(
+  options?: Options<ListStorageClassesData, ThrowOnError>
+): RequestResult<
+  ListStorageClassesResponses,
+  ListStorageClassesErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListStorageClassesResponses,
+    ListStorageClassesErrors,
+    ThrowOnError
+  >({ url: '/api/apps/storage-classes', ...options });
 
 export const deleteApp = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAppData, ThrowOnError>

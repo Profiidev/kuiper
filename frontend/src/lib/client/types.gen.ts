@@ -512,6 +512,14 @@ export type StorageClaim = {
   provider?: string | null;
 };
 
+export type StorageClassInfo = {
+  /**
+   * Volumes without a storage class use this one.
+   */
+  default: boolean;
+  name: string;
+};
+
 export type UpdateApp = {
   spec: AppSpec;
 };
@@ -2083,6 +2091,31 @@ export type ListProvidersResponses = {
 
 export type ListProvidersResponse =
   ListProvidersResponses[keyof ListProvidersResponses];
+
+export type ListStorageClassesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/storage-classes';
+};
+
+export type ListStorageClassesErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListStorageClassesResponses = {
+  200: Array<StorageClassInfo>;
+};
+
+export type ListStorageClassesResponse =
+  ListStorageClassesResponses[keyof ListStorageClassesResponses];
 
 export type DeleteAppData = {
   body?: never;

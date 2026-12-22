@@ -126,6 +126,15 @@ test.describe('app create', () => {
 
     await expect(ports.locator('[data-slot="badge"]')).toHaveText('1');
     await expect(names.first()).toHaveValue('http');
+    // The add button sits at the right edge of the list
+    const box = await ports.locator('[data-slot="scroll-area"]').boundingBox();
+    const add = await page
+      .getByRole('button', { name: 'Add port' })
+      .boundingBox();
+    expect((add?.x ?? 0) + (add?.width ?? 0)).toBeCloseTo(
+      (box?.x ?? 0) + (box?.width ?? 0),
+      0
+    );
     await page.getByRole('button', { name: 'Add port' }).click();
     await expect(names.nth(1)).toHaveValue('');
     await expect(ports.locator('[data-slot="badge"]')).toHaveText('2');
@@ -151,8 +160,11 @@ test.describe('app create', () => {
     await expect(page.getByLabel('Port name').last()).toBeInViewport();
     await fillApp(page, 'web');
 
+    await page.getByRole('button', { name: 'Add host' }).click();
+    // Measured once the step change has settled
+    await expect(page.getByLabel('Host', { exact: true })).toBeVisible();
     const routingHeight = await formHeight(page);
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 1; i < 3; i += 1) {
       // oxlint-disable-next-line no-await-in-loop
       await page.getByRole('button', { name: 'Add host' }).click();
     }
@@ -170,7 +182,7 @@ test.describe('app create', () => {
       })
       .last();
     await expect(paths.locator('[data-slot="badge"]').first()).toHaveText('5');
-    expect(await formHeight(page)).toBe(routingHeight);
+    await expect.poll(async () => formHeight(page)).toBe(routingHeight);
   });
 
   test('turns off cert, DNS and ingress', async ({ page }) => {
@@ -215,6 +227,50 @@ test.describe('app create', () => {
     await next(page, 4);
     await page.getByRole('button', { name: 'Create' }).click();
     expect((await request).postDataJSON().spec.ingress).toBeNull();
+  });
+
+  test('picks a storage class for volumes', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page, 2);
+
+    const volumes = page.getByRole('group', { exact: true, name: 'Volumes' });
+    const height = await formHeight(page);
+    await page.getByRole('button', { name: 'Add volume' }).click();
+    await page.getByRole('button', { name: 'Add volume' }).click();
+    await expect(volumes.locator('[data-slot="badge"]')).toHaveText('2');
+    expect(await formHeight(page)).toBe(height);
+
+    await expect(select(page, 'Storage class').first()).toHaveText(
+      'Cluster default (local-path)'
+    );
+    await page.getByRole('button', { name: 'Remove volume 2' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('data');
+    await page.getByLabel('Mount path').fill('/data');
+    await select(page, 'Storage class').click();
+    await page.getByRole('option', { exact: true, name: 'fast' }).click();
+
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
+    );
+    await next(page, 2);
+    await page.getByRole('button', { name: 'Create' }).click();
+    expect((await request).postDataJSON().spec.volumes).toEqual([
+      {
+        accessMode: 'ReadWriteOnce',
+        mountPath: '/data',
+        name: 'data',
+        size: '1Gi',
+        storageClass: 'fast'
+      }
+    ]);
+  });
+
+  test('names the first port in the path port select', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await page.getByRole('button', { name: 'Add host' }).click();
+    await expect(select(page, 'Port')).toHaveText('First port (http)');
   });
 
   test('tag inputs are as high as text inputs', async ({ page }) => {
@@ -280,7 +336,13 @@ test.describe('app detail', () => {
     await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(page.getByText('Key is used twice')).toBeVisible();
 
-    await names.nth(1).fill('OTHER');
+    // The failed submit writes its data back a moment after the error shows
+    await expect(async () => {
+      await names.nth(1).fill('OTHER');
+      await expect(page.getByText('Key is used twice')).toHaveCount(0, {
+        timeout: 500
+      });
+    }).toPass();
     await page.getByRole('button', { name: /Save Changes|Retry/ }).click();
     await expect(
       page.getByText('Saved, the app is being updated.')

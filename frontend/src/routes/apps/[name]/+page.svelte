@@ -13,6 +13,7 @@
     type EventInfo,
     type PodInfo,
     type Principals,
+    type StorageClassInfo,
     type ProviderInfo,
     type Webhook as WebhookInfo,
     redeployApp
@@ -33,6 +34,7 @@
   let events: EventInfo[] = $state([]);
   let providers: ProviderInfo[] = $state([]);
   let principals: Principals | undefined = $state();
+  let storageClasses: StorageClassInfo[] = $state([]);
   let secrets: string[] | undefined = $state();
   let webhook: WebhookInfo | undefined = $state();
   let deleteOpen = $state(false);
@@ -64,6 +66,7 @@
   });
   $effect(() => {
     data.principals.then((d) => (principals = d));
+    data.storageClasses.then((d) => (storageClasses = d));
   });
   $effect(() => {
     data.secrets.then((d) => (secrets = d));
@@ -136,7 +139,7 @@
         <Overview {app} {pods} {events} />
       </Tabs.Content>
       <Tabs.Content value="settings" class="overflow-auto">
-        <Settings {app} {providers} {principals} />
+        <Settings {app} {providers} {principals} {storageClasses} />
       </Tabs.Content>
       <Tabs.Content value="secrets">
         {#if secrets}

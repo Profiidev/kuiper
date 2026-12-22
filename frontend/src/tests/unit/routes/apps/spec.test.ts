@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLUSTER_DEFAULT,
   DEFAULT,
   FIRST_PORT,
   OFF,
   dnsProxy,
   portOptions,
   providerOptions,
-  secretEdit
+  secretEdit,
+  storageClassOptions
 } from '#routes/apps/spec.ts';
 import {
   formatData,
@@ -56,7 +58,10 @@ const full: AppSpec = {
     files: [{ key: 'CERT', path: '/etc/cert' }],
     generate: [{ key: 'SECRET' }, { key: 'LONG', length: 64 }]
   },
-  volumes: [{ mountPath: '/data', name: 'data', size: '1Gi' }]
+  volumes: [
+    { mountPath: '/data', name: 'data', size: '1Gi' },
+    { mountPath: '/cache', name: 'cache', size: '2Gi', storageClass: 'fast' }
+  ]
 };
 
 /** Drops undefined fields, as JSON does on the way to the API. */
@@ -103,6 +108,13 @@ describe('settings mapping', () => {
           mountPath: '/data',
           name: 'data',
           size: '1Gi'
+        },
+        {
+          accessMode: 'ReadWriteOnce',
+          mountPath: '/cache',
+          name: 'cache',
+          size: '2Gi',
+          storageClass: 'fast'
         }
       ]
     });
@@ -275,6 +287,20 @@ describe('helpers', () => {
     expect(dnsProxy(providers.slice(1), DEFAULT)).toBe(false);
   });
 
+  it('offers the cluster default storage class first', () => {
+    expect(
+      storageClassOptions([
+        { default: false, name: 'fast' },
+        { default: true, name: 'local-path' }
+      ])
+    ).toEqual([
+      { label: 'Cluster default (local-path)', value: CLUSTER_DEFAULT },
+      { label: 'fast', value: 'fast' },
+      { label: 'local-path', value: 'local-path' }
+    ]);
+    expect(storageClassOptions([])[0].label).toBe('Cluster default');
+  });
+
   it('lists named ports after the first port option', () => {
     expect(
       portOptions([
@@ -282,7 +308,7 @@ describe('helpers', () => {
         { name: '', port: 81 }
       ])
     ).toEqual([
-      { label: 'First port', value: FIRST_PORT },
+      { label: 'First port (http)', value: FIRST_PORT },
       { label: 'http (80)', value: 'http' }
     ]);
   });

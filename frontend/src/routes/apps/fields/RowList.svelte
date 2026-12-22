@@ -89,7 +89,7 @@
     type="button"
     variant="outline"
     size="sm"
-    class="w-fit cursor-pointer"
+    class="w-fit cursor-pointer self-end"
     {disabled}
     onclick={async () => {
       $values = [...$values, newRow()];

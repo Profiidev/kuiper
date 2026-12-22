@@ -1,7 +1,14 @@
 import z from 'zod';
 import type { FormValue } from '@profidev/pleiades/components/form/types';
 import type { AppSpec, Host, HttpProbe } from '#lib/client/index.ts';
-import { DEFAULT, FIRST_PORT, INHERIT, OFF, STORAGE_KEYS } from './spec';
+import {
+  CLUSTER_DEFAULT,
+  DEFAULT,
+  FIRST_PORT,
+  INHERIT,
+  OFF,
+  STORAGE_KEYS
+} from './spec';
 
 const dnsName = z
   .string()
@@ -147,7 +154,7 @@ const volume = z.object({
   mountPath: absolutePath,
   name: dnsName,
   size: quantity.min(1, 'Required'),
-  storageClass: z.string().trim()
+  storageClass: select(CLUSTER_DEFAULT)
 });
 
 export const storage = z.object({ volumes: list(volume, 'name', 'Name') });
@@ -310,7 +317,7 @@ const formatConfig = (spec: AppSpec) => ({
     mountPath: v.mountPath,
     name: v.name,
     size: v.size,
-    storageClass: v.storageClass ?? ''
+    storageClass: [v.storageClass ?? CLUSTER_DEFAULT]
   }))
 });
 
@@ -409,7 +416,7 @@ export const reformatData = (form: SettingsForm): AppSpec => {
       mountPath: v.mountPath,
       name: v.name,
       size: v.size,
-      storageClass: unset(v.storageClass)
+      storageClass: unset(one(v.storageClass, CLUSTER_DEFAULT))
     }))
   };
 };

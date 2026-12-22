@@ -276,6 +276,11 @@ export const providers = [
   }
 ];
 
+export const storageClasses = [
+  { default: false, name: 'fast' },
+  { default: true, name: 'local-path' }
+];
+
 export const principals = {
   groups: [{ name: 'Admins', uuid: 'group-admins' }],
   users: [{ name: 'Admin', uuid: 'user-admin' }]
