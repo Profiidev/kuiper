@@ -3,6 +3,7 @@
   import Trash from '@lucide/svelte/icons/trash';
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import { Button } from '@profidev/pleiades/components/ui/button';
+  import { ScrollArea } from '@profidev/pleiades/components/ui/scroll-area';
   import { tick, type Snippet } from 'svelte';
   import { arrayProxy } from 'sveltekit-superforms';
 
@@ -41,15 +42,12 @@
   // svelte-ignore state_referenced_locally
   const { values } = arrayProxy(formData, key);
 
-  let list: HTMLDivElement | undefined = $state();
+  let list: HTMLElement | null = $state(null);
 </script>
 
 <div class="flex flex-col gap-2" role="group" aria-label={label}>
   <span class="text-sm font-medium">{label}</span>
-  <div
-    bind:this={list}
-    class={['flex flex-col gap-2', scroll && 'h-52 overflow-y-auto p-0.5 pr-1']}
-  >
+  {#snippet rows()}
     {#each $values as _, i (i)}
       <div
         class="grid items-start gap-2"
@@ -73,7 +71,16 @@
         </Button>
       </div>
     {/each}
-  </div>
+  {/snippet}
+  {#if scroll}
+    <ScrollArea class="h-52 rounded-md border" bind:viewportRef={list}>
+      <div class="flex flex-col gap-2 p-2 pr-4">
+        {@render rows()}
+      </div>
+    </ScrollArea>
+  {:else}
+    {@render rows()}
+  {/if}
   <Button
     type="button"
     variant="outline"

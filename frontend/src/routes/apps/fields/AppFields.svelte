@@ -10,6 +10,15 @@
   }
 
   const props: Props = $props();
+  // svelte-ignore state_referenced_locally
+  const { form } = props.formData;
+  // the first port is named http, so one port needs no typing
+  const newPort = () => ({
+    name: $form.ports.some((p: { name: string }) => p.name === 'http')
+      ? ''
+      : 'http',
+    port: 80
+  });
 </script>
 
 <FormInput
@@ -26,14 +35,14 @@
   addLabel="Add port"
   columns="1fr 8rem"
   scroll
-  newRow={() => ({ name: '', port: 80 })}
+  newRow={newPort}
 >
   {#snippet row(i)}
     <FormInput
       {...props}
       key="ports[{i}].name"
       aria-label="Port name"
-      placeholder="http"
+      placeholder="api"
     />
     <FormInput
       {...props}
