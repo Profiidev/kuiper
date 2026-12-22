@@ -7,6 +7,7 @@
   import { ScrollArea } from '@profidev/pleiades/components/ui/scroll-area';
   import { tick, type Snippet } from 'svelte';
   import { arrayProxy } from 'sveltekit-superforms';
+  import InfoTip from './InfoTip.svelte';
 
   interface Props {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -23,6 +24,8 @@
     labelled?: boolean;
     /** Height class of a box the rows scroll in, so the form keeps its size. */
     scroll?: string;
+    /** Explanation behind an info icon next to the label. */
+    info?: string;
     row: Snippet<[number]>;
   }
 
@@ -36,6 +39,7 @@
     columns = '1fr',
     labelled = false,
     scroll,
+    info,
     row
   }: Props = $props();
 
@@ -55,6 +59,9 @@
   <div class="flex items-center gap-2">
     <span class="text-sm font-medium">{label}</span>
     <Badge variant="secondary">{$values.length}</Badge>
+    {#if info}
+      <InfoTip {label} text={info} />
+    {/if}
   </div>
   {#snippet rows()}
     {#each $values as _, i (i)}

@@ -11,9 +11,10 @@ import {
   storageClassOptions
 } from '#routes/apps/spec.ts';
 import {
+  type SettingsForm,
   advancedStep,
+  dataStep,
   formatData,
-  integrationsStep,
   newHost,
   reformatData,
   routing,
@@ -259,6 +260,14 @@ describe('settings validation', () => {
 describe('hidden fields', () => {
   const base = () => formatData(full);
 
+  it('sends empty access from the create flow without access fields', () => {
+    const { groups: _g, users: _u, ...form } = base();
+    expect(reformatData(form as SettingsForm).access).toEqual({
+      groups: [],
+      users: []
+    });
+  });
+
   it('does not check database variables without a database', () => {
     const rows = [{ key: '', value: '' }];
     expect(errors({ ...base(), database: [OFF], databaseEnv: rows })).toEqual(
@@ -271,7 +280,7 @@ describe('hidden fields', () => {
       'databaseEnv.0.value: Required'
     ]);
     expect(
-      integrationsStep.safeParse({ database: [OFF], databaseEnv: rows }).success
+      dataStep.safeParse({ database: [OFF], databaseEnv: rows }).success
     ).toBe(true);
   });
 

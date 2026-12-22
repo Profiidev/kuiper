@@ -190,21 +190,28 @@ export const storage = z.object({ volumes: list(volume, 'name', 'Name') });
 
 const looseKeyValue = z.object({ key: z.string(), value: z.string() });
 
-export const integrations = z.object({
+export const data = z.object({
+  database: select(OFF),
+  // Only checked while a database is chosen, see `checkData`
+  databaseEnv: z.array(looseKeyValue).default([]),
+  storage: select(OFF),
+  storageKeys: z.record(z.string(), z.string()).default({})
+});
+
+export const login = z.object({
   clientIdKey: z.string().trim().default(''),
   clientSecretKey: z.string().trim().default(''),
-  database: select(OFF),
-  // Only checked while a database is chosen, see `checkIntegrations`
-  databaseEnv: z.array(looseKeyValue).default([]),
   egressPorts: z.array(z.string()).default([]),
   forwardAuth: z.boolean().default(false),
-  groups: z.array(z.string()).default([]),
   network: select(OFF),
   oidc: select(OFF),
   oidcGroups: z.array(z.string()).default([]),
-  redirectPath: z.string().trim().default(''),
-  storage: select(OFF),
-  storageKeys: z.record(z.string(), z.string()).default({}),
+  redirectPath: z.string().trim().default('')
+});
+
+/** Only in the settings, a new app is accessible to its creator. */
+export const access = z.object({
+  groups: z.array(z.string()).default([]),
   users: z.array(z.string()).default([])
 });
 
@@ -228,7 +235,9 @@ const fullSpec = app
   .extend(routing.shape)
   .extend(config.shape)
   .extend(storage.shape)
-  .extend(integrations.shape)
+  .extend(data.shape)
+  .extend(login.shape)
+  .extend(access.shape)
   .extend(advanced.shape);
 
 /** Reports the issues of `schema` for `value` at `path`. */
@@ -258,10 +267,7 @@ const checkRouting = (form: z.infer<typeof routing>, ctx: z.RefinementCtx) => {
 };
 
 /** Settings of an integration only count while it is on. */
-const checkIntegrations = (
-  form: z.infer<typeof integrations>,
-  ctx: z.RefinementCtx
-) => {
+const checkData = (form: z.infer<typeof data>, ctx: z.RefinementCtx) => {
   if (one(form.database, OFF) !== OFF) {
     checkAt(
       list(requiredKeyValue, 'key', 'Key'),
@@ -282,7 +288,7 @@ const checkProbes = (form: z.infer<typeof advanced>, ctx: z.RefinementCtx) => {
 };
 
 export const routingStep = routing.superRefine(checkRouting);
-export const integrationsStep = integrations.superRefine(checkIntegrations);
+export const dataStep = data.superRefine(checkData);
 export const advancedStep = advanced.superRefine(checkProbes);
 
 /** Port references must name a defined port. */
@@ -316,7 +322,7 @@ const checkPorts = (form: z.infer<typeof fullSpec>, ctx: z.RefinementCtx) => {
 export const settings = fullSpec
   .superRefine(checkPorts)
   .superRefine(checkRouting)
-  .superRefine(checkIntegrations)
+  .superRefine(checkData)
   .superRefine(checkProbes);
 
 export type SettingsForm = FormValue<typeof settings>;
@@ -451,7 +457,7 @@ export const reformatData = (form: SettingsForm): AppSpec => {
     memory: form.resources.requestsMemory
   });
   return {
-    access: { groups: form.groups, users: form.users },
+    access: { groups: form.groups ?? [], users: form.users ?? [] },
     args: nonEmpty(form.args),
     command: nonEmpty(form.command),
     database: claim(form.database, {

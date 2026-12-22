@@ -5,7 +5,6 @@
   import { toast } from '@profidev/pleiades/components/util/general';
   import type {
     Port,
-    Principals,
     ProviderInfo,
     StorageClassInfo
   } from '#lib/client/index.ts';
@@ -13,7 +12,8 @@
   import AppStage from './AppStage.svelte';
   import ConfigStage from './ConfigStage.svelte';
   import SecretsStage from './SecretsStage.svelte';
-  import IntegrationsStage from './IntegrationsStage.svelte';
+  import DataStage from './DataStage.svelte';
+  import LoginStage from './LoginStage.svelte';
   import RoutingStage from './RoutingStage.svelte';
   import StorageStage from './StorageStage.svelte';
   import { type CreateForm, submitCreate } from './submit';
@@ -22,7 +22,6 @@
   const { data } = $props();
 
   let providers: ProviderInfo[] = $state([]);
-  let principals: Principals | undefined = $state();
   let storageClasses: StorageClassInfo[] = $state([]);
   let pullSecrets: string[] = $state([]);
 
@@ -44,12 +43,6 @@
     });
   });
 
-  $effect(() => {
-    data.principals.then((p) => {
-      principals = p;
-    });
-  });
-
   // state, so later steps see the ports the first step stored
   const stages: Stage<CreateData>[] = $state([
     { content: AppStage, data: {}, title: 'App' },
@@ -57,7 +50,8 @@
     { content: ConfigStage, data: {}, title: 'Config' },
     { content: SecretsStage, data: {}, title: 'Secrets' },
     { content: StorageStage, data: {}, title: 'Storage' },
-    { content: IntegrationsStage, data: {}, title: 'Integrations' },
+    { content: DataStage, data: {}, title: 'Database and S3' },
+    { content: LoginStage, data: {}, title: 'Login and network' },
     { content: AdvancedStage, data: {}, title: 'Advanced' }
   ]);
   const ports = () => (stages[0].data as { ports?: Port[] }).ports ?? [];
@@ -81,7 +75,7 @@
 <MultiStepForm
   {stages}
   onsubmit={submit}
-  data={{ ports, principals, providers, pullSecrets, storageClasses }}
+  data={{ ports, providers, pullSecrets, storageClasses }}
   cancelHref="/apps"
   class="w-180 {sameHeight}"
 />

@@ -16,7 +16,9 @@
   import AppFields from '../fields/AppFields.svelte';
   import ConfigFields from '../fields/ConfigFields.svelte';
   import SecretFields from '../fields/SecretFields.svelte';
-  import IntegrationFields from '../fields/IntegrationFields.svelte';
+  import AccessFields from '../fields/AccessFields.svelte';
+  import DataFields from '../fields/DataFields.svelte';
+  import LoginFields from '../fields/LoginFields.svelte';
   import RoutingFields from '../fields/RoutingFields.svelte';
   import StorageFields from '../fields/StorageFields.svelte';
   import {
@@ -78,8 +80,18 @@
         <StorageFields {...props} {storageClasses} />
       </section>
       <section class="flex flex-col gap-3">
-        <h4>Integrations and access</h4>
-        <IntegrationFields {...props} {providers} {principals} />
+        <h4>Database and S3</h4>
+        <DataFields {...props} {providers} />
+      </section>
+      <section class="flex flex-col gap-3">
+        <h4>Login and network</h4>
+        <LoginFields {...props} {providers} />
+      </section>
+      <section class="flex flex-col gap-3">
+        <h4>Access</h4>
+        {#if principals}
+          <AccessFields {...props} {principals} />
+        {/if}
       </section>
       <section class="flex flex-col gap-3">
         <h4>Advanced</h4>

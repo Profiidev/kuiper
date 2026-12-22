@@ -91,7 +91,7 @@ test.describe('app create', () => {
     await page.getByRole('button', { name: 'Add secret' }).click();
     await page.getByLabel('Name', { exact: true }).fill('TOKEN');
     await page.getByLabel('Value', { exact: true }).fill('abc');
-    await next(page, 3);
+    await next(page, 4);
 
     await page.getByRole('button', { name: 'Create' }).click();
     await expect(page).toHaveURL(/\/apps\/web/);
@@ -207,7 +207,7 @@ test.describe('app create', () => {
     const request = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
     );
-    await next(page, 5);
+    await next(page, 6);
     await page.getByRole('button', { name: 'Create' }).click();
     const body = (await request).postDataJSON();
     expect(body.spec.hosts[0]).toMatchObject({ cert: null, dns: null });
@@ -224,7 +224,7 @@ test.describe('app create', () => {
     const request = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
     );
-    await next(page, 5);
+    await next(page, 6);
     await page.getByRole('button', { name: 'Create' }).click();
     expect((await request).postDataJSON().spec.ingress).toBeNull();
   });
@@ -253,7 +253,7 @@ test.describe('app create', () => {
     const request = page.waitForRequest(
       (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
     );
-    await next(page, 2);
+    await next(page, 3);
     await page.getByRole('button', { name: 'Create' }).click();
     expect((await request).postDataJSON().spec.volumes).toEqual([
       {
@@ -274,7 +274,7 @@ test.describe('app create', () => {
     await expect(page.getByRole('option')).toHaveText(['http (80)']);
     await page.keyboard.press('Escape');
 
-    await next(page, 5);
+    await next(page, 6);
     // Both probes check the first port, also while switched off
     await expect(select(page, 'Port').first()).toHaveText('http (80)');
     await expect(select(page, 'Port').last()).toHaveText('http (80)');
@@ -289,7 +289,6 @@ test.describe('app create', () => {
     await select(page, 'Database').click();
     await page.getByRole('option', { exact: true, name: /^postgres/ }).click();
     await page.keyboard.press('Escape');
-    await page.getByText('Database variables').click();
     await page.getByRole('button', { name: 'Add variable' }).click();
 
     await next(page);
@@ -299,7 +298,9 @@ test.describe('app create', () => {
     await page.getByRole('option', { exact: true, name: 'None' }).click();
     await page.keyboard.press('Escape');
     await next(page);
-    await expect(page.getByText('Advanced', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('Login and network', { exact: true })
+    ).toBeVisible();
   });
 
   test('config and secrets steps keep their height and fit the screen', async ({
@@ -362,7 +363,8 @@ test.describe('app create', () => {
       'Config',
       'Secrets',
       'Storage',
-      'Integrations',
+      'Database and S3',
+      'Login and network',
       'Advanced'
     ]) {
       // oxlint-disable-next-line no-await-in-loop
@@ -412,7 +414,7 @@ test.describe('app create', () => {
   }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
-    await next(page, 5);
+    await next(page, 6);
     await expect(page.getByText('Advanced', { exact: true })).toBeVisible();
 
     const height = await formHeight(page);
@@ -438,6 +440,62 @@ test.describe('app create', () => {
     expect(body.spec.probes).toEqual({});
   });
 
+  test('creates without access fields, the settings edit them', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    for (const step of ['Database and S3', 'Login and network', 'Advanced']) {
+      // oxlint-disable-next-line no-await-in-loop
+      await next(page, step === 'Database and S3' ? 4 : 1);
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(page.getByText(step, { exact: true })).toBeVisible();
+      // oxlint-disable-next-line no-await-in-loop
+      await expect(page.getByText('Users with access')).toHaveCount(0);
+    }
+    // Database variables show without expanding anything
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await page.getByRole('button', { name: 'Previous' }).click();
+    await select(page, 'Database').click();
+    await page.getByRole('option', { exact: true, name: /^postgres/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(
+      page.getByRole('button', { name: 'Add variable' })
+    ).toBeVisible();
+  });
+
+  test('database and S3 keep the step height and explain the variables', async ({
+    isMobile,
+    page
+  }) => {
+    test.skip(isMobile, 'desktop layout only');
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page, 4);
+    await expect(
+      page.getByText('Database and S3', { exact: true })
+    ).toBeVisible();
+    const height = await formHeight(page);
+    for (const label of ['Database', 'S3 storage']) {
+      // oxlint-disable-next-line no-await-in-loop
+      await select(page, label).click();
+      // oxlint-disable-next-line no-await-in-loop
+      await page.getByRole('option').nth(1).click();
+      // oxlint-disable-next-line no-await-in-loop
+      await page.keyboard.press('Escape');
+    }
+    await page.getByRole('button', { name: 'Add variable' }).click();
+    await expect(page.getByLabel('Bucket')).toBeVisible();
+    expect(await formHeight(page)).toBe(height);
+
+    await page
+      .getByRole('button', { name: 'About Database variables' })
+      .hover();
+    await expect(page.getByText(/Without rows/).first()).toBeVisible();
+    await page.getByRole('button', { name: 'About S3 variable names' }).hover();
+    await expect(page.getByText(/An empty name/).first()).toBeVisible();
+  });
+
   test('tag inputs are as high as text inputs', async ({ page }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
@@ -452,7 +510,7 @@ test.describe('app create', () => {
     await gotoReady(page, '/apps/create');
 
     await fillApp(page, 'taken');
-    await next(page, 5);
+    await next(page, 6);
     await page.getByRole('button', { name: 'Create' }).click();
 
     await expect(
@@ -492,6 +550,13 @@ test.describe('app detail', () => {
     await expect(page.getByLabel('Host', { exact: true })).toHaveValue(
       'web.example.com'
     );
+    // Access is only edited here
+    await expect(
+      page.getByText('Users with access', { exact: true })
+    ).toBeVisible();
+    await expect(
+      page.getByText('Groups with access', { exact: true })
+    ).toBeVisible();
     const env = page.getByRole('group', { name: 'Environment variables' });
     const names = env.getByLabel('Name', { exact: true });
     await expect(names).toHaveValue('MODE');
