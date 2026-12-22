@@ -20,7 +20,6 @@
     redeployApp
   } from '#lib/client/index.ts';
   import DeleteApp from '../../DeleteApp.svelte';
-  import { status } from '../../table.svelte';
   import Deploys from '../Deploys.svelte';
   import Logs from '../Logs.svelte';
   import Overview from '../Overview.svelte';
@@ -41,8 +40,6 @@
   let webhook: WebhookInfo | undefined = $state();
   let deleteOpen = $state(false);
   let redeploying = $state(false);
-
-  let ready = $derived(app?.status.conditions?.find((c) => c.type === 'Ready'));
 
   $effect(() => {
     data.app.then((res) => {
@@ -98,14 +95,6 @@
     <h3 class="flex items-center text-xl font-medium break-all">
       {data.path.name}
     </h3>
-    {#if app}
-      <span class="text-muted-foreground text-sm" data-testid="app-status">
-        {status({
-          ready: ready?.status === 'True',
-          reason: ready?.reason ?? ''
-        })}
-      </span>
-    {/if}
     <Button
       class="ml-auto cursor-pointer"
       variant="outline"
@@ -150,7 +139,10 @@
         <Tabs.Trigger value="deploys">Deploys</Tabs.Trigger>
         <Tabs.Trigger value="webhook">Webhook</Tabs.Trigger>
       </Tabs.List>
-      <Tabs.Content value="overview" class="-m-1 overflow-auto p-1">
+      <Tabs.Content
+        value="overview"
+        class="-m-1 min-h-0 overflow-auto p-1 lg:overflow-visible"
+      >
         <Overview {app} {pods} {events} />
       </Tabs.Content>
       <!-- the padding keeps the card borders inside the scroll box -->

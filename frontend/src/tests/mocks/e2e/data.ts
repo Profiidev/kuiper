@@ -295,6 +295,7 @@ export const pods = [
 export const events = [
   {
     count: 2,
+    last: '2026-01-01T00:00:00Z',
     message: 'Back-off pulling image',
     object: 'Pod/web-abc',
     reason: 'BackOff',

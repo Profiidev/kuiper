@@ -572,13 +572,22 @@ test.describe('app detail', () => {
   test('shows status, pods and events', async ({ page }) => {
     await gotoReady(page, '/apps/web');
 
-    await expect(page.getByTestId('app-status')).toHaveText('Ready');
+    // The status shows in the status card only, not next to the name
+    await expect(page.getByTestId('app-status')).toHaveCount(0);
     await expect(
       page.getByRole('tabpanel').getByText('sha256:abc')
     ).toBeVisible();
     await expect(page.getByTestId('condition')).toHaveCount(2);
     await expect(page.getByText('web-abc', { exact: true })).toBeVisible();
     await expect(page.getByText('Back-off pulling image')).toBeVisible();
+    // Each event and condition names what happened, when and the full message
+    const event = page.getByTestId('event');
+    await expect(event.getByText('BackOff')).toBeVisible();
+    await expect(event.getByText('2x')).toBeVisible();
+    await expect(event.getByText(/ago$/)).toBeVisible();
+    const waiting = page.getByTestId('condition').nth(1);
+    await expect(waiting.getByText('Database is being created')).toBeVisible();
+    await expect(waiting.getByText(/ago$/)).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 
@@ -626,6 +635,34 @@ test.describe('app detail', () => {
     expect((card?.x ?? 0) + (card?.width ?? 0)).toBeLessThanOrEqual(
       (box?.x ?? 0) + (box?.width ?? 0) - 1
     );
+  });
+
+  test('overview cards fit the page and scroll themselves', async ({
+    isMobile,
+    page
+  }) => {
+    test.skip(isMobile, 'narrow screens scroll the whole page');
+    await page.setViewportSize({ height: 480, width: 1280 });
+    await gotoReady(page, '/apps/web');
+    await expect(page.getByTestId('event')).toBeVisible();
+    const sizes = await page.evaluate(() => [
+      document.documentElement.scrollHeight,
+      innerHeight
+    ]);
+    expect(sizes[0]).toBe(sizes[1]);
+    const events = page
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Events' });
+    const box = await events.boundingBox();
+    expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(480);
+    // Deployment and status only take the height they need
+    await page.setViewportSize({ height: 720, width: 1280 });
+    const deployment = await page
+      .locator('[data-slot="card"]')
+      .filter({ hasText: 'Deployment' })
+      .boundingBox();
+    const grown = await events.boundingBox();
+    expect(deployment?.height ?? 0).toBeLessThan(grown?.height ?? 0);
   });
 
   test('edits the settings', async ({ page }) => {

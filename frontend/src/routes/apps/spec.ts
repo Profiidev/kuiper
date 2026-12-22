@@ -95,3 +95,21 @@ export const secretEdit = (
   }
   return values;
 };
+
+const UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
+  ['day', 86_400],
+  ['hour', 3600],
+  ['minute', 60]
+];
+
+/** How long ago an ISO time was, e.g. `5 minutes ago`; `just now` under a minute. */
+export const ago = (time: string | Date, now = Date.now()) => {
+  const seconds = Math.round((now - new Date(time).getTime()) / 1000);
+  const format = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  for (const [unit, size] of UNITS) {
+    if (seconds >= size) {
+      return format.format(-Math.floor(seconds / size), unit);
+    }
+  }
+  return 'just now';
+};

@@ -4,6 +4,7 @@ import {
   DEFAULT,
   NO_PORT,
   OFF,
+  ago,
   dnsProxy,
   portOptions,
   providerOptions,
@@ -400,5 +401,17 @@ describe('helpers', () => {
         { name: '', port: 81 }
       ])
     ).toEqual([{ label: 'http (80)', value: 'http' }]);
+  });
+});
+
+describe('ago', () => {
+  const now = Date.parse('2026-01-02T12:00:00Z');
+
+  it('names the largest whole unit', () => {
+    expect(ago('2026-01-02T11:59:30Z', now)).toBe('just now');
+    expect(ago('2026-01-02T11:55:00Z', now)).toBe('5 minutes ago');
+    expect(ago('2026-01-02T10:00:00Z', now)).toBe('2 hours ago');
+    expect(ago('2026-01-01T12:00:00Z', now)).toBe('yesterday');
+    expect(ago('2025-12-29T12:00:00Z', now)).toBe('4 days ago');
   });
 });
