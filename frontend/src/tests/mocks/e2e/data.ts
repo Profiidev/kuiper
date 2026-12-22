@@ -173,6 +173,7 @@ const appSpec = {
   hosts: [{ host: 'web.example.com' }],
   image: 'traefik/whoami:v1.10.4',
   ports: [{ name: 'http', port: 80 }],
+  probes: { readiness: { path: '/health', port: 'http' } },
   replicas: 1,
   secrets: { generate: [{ key: 'SECRET' }] }
 };

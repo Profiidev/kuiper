@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import * as Tabs from '@profidev/pleiades/components/ui/tabs';
   import Save from '@lucide/svelte/icons/save';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
@@ -18,26 +20,65 @@
   import SecretFields from '../fields/SecretFields.svelte';
   import AccessFields from '../fields/AccessFields.svelte';
   import DataFields from '../fields/DataFields.svelte';
+  import OtherErrors from '../fields/OtherErrors.svelte';
+  import UnsavedGuard from '../fields/UnsavedGuard.svelte';
+  import Secrets from './Secrets.svelte';
   import LoginFields from '../fields/LoginFields.svelte';
   import RoutingFields from '../fields/RoutingFields.svelte';
   import StorageFields from '../fields/StorageFields.svelte';
   import {
     type SettingsForm,
+    access,
+    advanced,
+    app as appSchema,
+    configStep,
+    data,
     formatData,
+    login,
+    routing,
+    storage,
     reformatData,
     settings
   } from '../schema.svelte';
 
+  const keys = (schema: { shape: object }) => Object.keys(schema.shape);
+  const SECTIONS = [
+    { id: 'app', keys: keys(appSchema), title: 'App' },
+    { id: 'routing', keys: keys(routing), title: 'Routing' },
+    { id: 'config', keys: keys(configStep), title: 'Config' },
+    { id: 'secrets', keys: ['external', 'generate'], title: 'Secrets' },
+    { id: 'storage', keys: keys(storage), title: 'Storage' },
+    { id: 'data', keys: keys(data), title: 'Database and S3' },
+    { id: 'login', keys: keys(login), title: 'Login and network' },
+    { id: 'access', keys: keys(access), title: 'Access' },
+    { id: 'advanced', keys: keys(advanced), title: 'Advanced' }
+  ];
+
   interface Props {
     app: AppDetails;
+    /** Open section, `app` without a url segment. */
+    section: string;
+    /** Keys of the stored secret values. */
+    secrets?: string[];
     providers: ProviderInfo[];
     principals?: Principals;
     storageClasses: StorageClassInfo[];
     pullSecrets: string[];
   }
 
-  const { app, providers, principals, pullSecrets, storageClasses }: Props =
-    $props();
+  const {
+    app,
+    section,
+    secrets,
+    providers,
+    principals,
+    pullSecrets,
+    storageClasses
+  }: Props = $props();
+
+  let saved = $state(0);
+  // follows the url, back to it when leaving the section was cancelled
+  let active = $derived(section);
 
   const onsubmit = async (form: SettingsForm) => {
     const res = await updateApp({
@@ -51,69 +92,91 @@
       return { error: `Failed to save: ${String(res.error)}` };
     }
     toast.success('Saved, the app is being updated.');
+    saved += 1;
     // keep the form as it is
     return { error: '' };
   };
 </script>
 
-<BaseForm schema={settings} {onsubmit} initialValue={formatData(app.spec)}>
-  {#snippet children({ props })}
-    <div class="grid gap-x-8 gap-y-6 lg:grid-cols-2">
-      <section class="grid content-start gap-3">
-        <h4>App</h4>
-        <AppFields {...props} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Routing</h4>
-        <RoutingFields {...props} {providers} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Config</h4>
-        <ConfigFields {...props} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Secrets</h4>
-        <SecretFields {...props} {providers} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Storage</h4>
-        <StorageFields {...props} {storageClasses} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Database and S3</h4>
-        <DataFields {...props} {providers} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Login and network</h4>
-        <LoginFields {...props} {providers} />
-      </section>
-      <section class="grid content-start gap-3">
-        <h4>Access</h4>
-        {#if principals}
-          <AccessFields {...props} {principals} />
+<!-- scrolls on narrow screens without showing a scrollbar -->
+<Tabs.Root
+  bind:value={active}
+  activationMode="manual"
+  onValueChange={async (value) => {
+    const segment = value === 'app' ? '' : `/${value}`;
+    await goto(`/apps/${app.name}/settings${segment}`, { reset: false });
+    active = section;
+  }}
+>
+  <Tabs.List
+    class="max-w-full [scrollbar-width:none] justify-start overflow-x-auto overflow-y-hidden"
+  >
+    {#each SECTIONS as s (s.id)}
+      <Tabs.Trigger value={s.id}>{s.title}</Tabs.Trigger>
+    {/each}
+  </Tabs.List>
+</Tabs.Root>
+<!-- each section is its own form: switching sections drops unsaved edits -->
+{#key section}
+  <!-- fills the page height, the lists grow into it as in the create form -->
+  <BaseForm
+    class="mt-4 flex flex-1 flex-col"
+    schema={settings}
+    {onsubmit}
+    initialValue={formatData(app.spec)}
+  >
+    {#snippet children({ props })}
+      <section class="flex grow flex-col gap-3">
+        {#if section === 'app'}
+          <AppFields {...props} />
+        {:else if section === 'routing'}
+          <RoutingFields {...props} {providers} />
+        {:else if section === 'config'}
+          <ConfigFields {...props} />
+        {:else if section === 'secrets'}
+          <SecretFields {...props} {providers} />
+        {:else if section === 'storage'}
+          <StorageFields {...props} {storageClasses} />
+        {:else if section === 'data'}
+          <DataFields {...props} {providers} />
+        {:else if section === 'login'}
+          <LoginFields {...props} {providers} />
+        {:else if section === 'access'}
+          {#if principals}
+            <AccessFields {...props} {principals} />
+          {/if}
+        {:else}
+          <AdvancedFields {...props} {pullSecrets} />
         {/if}
       </section>
-      <section class="grid content-start gap-3">
-        <h4>Advanced</h4>
-        <AdvancedFields {...props} {pullSecrets} />
-      </section>
-    </div>
-  {/snippet}
-  {#snippet footer({ isLoading, isError })}
-    <Button
-      class="mt-4 ml-auto cursor-pointer"
-      type="submit"
-      disabled={isLoading}
-      variant={isError ? 'destructive' : undefined}
-    >
-      {#if isLoading}
-        <Spinner />
-      {:else if isError}
-        <RotateCcw />
-      {:else}
-        <Save />
-      {/if}
-      {isError ? 'Retry' : 'Save Changes'}
-    </Button>
-  {/snippet}
-</BaseForm>
+      <UnsavedGuard formData={props.formData} {saved} />
+      <OtherErrors
+        formData={props.formData}
+        hidden={SECTIONS.filter((s) => s.id !== section)}
+      />
+    {/snippet}
+    {#snippet footer({ isLoading, isError })}
+      <Button
+        class="mt-4 ml-auto cursor-pointer"
+        type="submit"
+        disabled={isLoading}
+        variant={isError ? 'destructive' : undefined}
+      >
+        {#if isLoading}
+          <Spinner />
+        {:else if isError}
+          <RotateCcw />
+        {:else}
+          <Save />
+        {/if}
+        {isError ? 'Retry' : 'Save Changes'}
+      </Button>
+    {/snippet}
+  </BaseForm>
+  {#if section === 'secrets' && secrets}
+    <section class="mt-6 grid gap-3" data-testid="secret-values">
+      <h4>Secret values</h4>
+      <Secrets path={{ name: app.name }} keys={secrets} />
+    </section>
+  {/if}
+{/key}

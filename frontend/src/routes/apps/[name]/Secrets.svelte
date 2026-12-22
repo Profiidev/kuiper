@@ -8,6 +8,7 @@
   import z from 'zod';
   import { setAppSecrets } from '#lib/client/index.ts';
   import SecretRows from '../fields/SecretRows.svelte';
+  import UnsavedGuard from '../fields/UnsavedGuard.svelte';
   import { secretEdit } from '../spec';
 
   interface Props {
@@ -48,6 +49,8 @@
     })
   );
 
+  let saved = $state(0);
+
   const onsubmit = async (form: {
     secrets: { key: string; value: string }[];
   }) => {
@@ -59,6 +62,7 @@
       return { error: `Failed to save secrets: ${String(res.error)}` };
     }
     toast.success('Secrets saved, the app restarts with them.');
+    saved += 1;
     await invalidate(`/api/apps/${path.name}/secrets`);
   };
 </script>
@@ -74,6 +78,7 @@
 >
   {#snippet children({ props })}
     <SecretRows {...props} label="Secret values" stored={keys} />
+    <UnsavedGuard formData={props.formData} {saved} />
   {/snippet}
   {#snippet footer({ isLoading })}
     <Button
