@@ -370,9 +370,7 @@ test.describe('app create', () => {
     }
     heights.push(await formHeight(page));
     for (const height of heights) {
-      expect(Math.abs((height ?? 0) - (heights[0] ?? 0))).toBeLessThanOrEqual(
-        4
-      );
+      expect(height).toBe(heights[0]);
     }
   });
 

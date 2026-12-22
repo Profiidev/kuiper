@@ -55,6 +55,14 @@
   ]);
   const ports = () => (stages[0].data as { ports?: Port[] }).ports ?? [];
 
+  // Every step is at least as high as the tallest of the first four, the buttons stay at the bottom
+  const sameHeight = [
+    'min-h-172',
+    '[&>[data-slot=card-content]]:flex [&>[data-slot=card-content]]:flex-1',
+    '[&>[data-slot=card-content]>form]:flex [&>[data-slot=card-content]>form]:flex-1 [&>[data-slot=card-content]>form]:flex-col',
+    '[&_[data-slot=card-footer]]:mt-auto'
+  ].join(' ');
+
   const submit = async (raw: object) => {
     const result = await submitCreate(raw as CreateForm);
     if ('error' in result) return result;
@@ -68,5 +76,5 @@
   onsubmit={submit}
   data={{ ports, principals, providers, storageClasses }}
   cancelHref="/apps"
-  class="w-180"
+  class="w-180 {sameHeight}"
 />
