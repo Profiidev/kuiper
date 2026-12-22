@@ -305,6 +305,7 @@ provider_kind!(SecretProvider, crd::SecretProviderSpec, |_s| vec![
   "externalsecrets.external-secrets.io"
 ]);
 provider_kind!(OidcProvider, crd::OidcProviderSpec, |_s| vec![
+  "groups.positron.profidev.io",
   "oauthclients.positron.profidev.io",
   "oauthclientaccesses.positron.profidev.io",
 ]);

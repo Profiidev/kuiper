@@ -85,6 +85,14 @@ impl Integration for OidcProviderSpec {
     out.objects.push(oauth);
 
     for group in &claim.groups {
+      // a missing group would block the access; adopted groups outlive the app
+      out.objects.push(owned(
+        app,
+        POSITRON,
+        "Group",
+        &format!("{name}-{}", slug(group)),
+        json!({ "spec": { "name": group, "adopt": true, "deletionPolicy": "Retain" } }),
+      ));
       out.objects.push(owned(
         app,
         POSITRON,
@@ -170,6 +178,10 @@ mod test {
     let access = find(&out.objects, "OAuthClientAccess", "web-sure-admin");
     assert_eq!(access.data["spec"]["group"], "Sure Admin");
     assert_eq!(access.data["spec"]["client"], "kuiper-apps-web");
+    let group = find(&out.objects, "Group", "web-sure-admin");
+    assert_eq!(group.data["spec"]["name"], "Sure Admin");
+    assert_eq!(group.data["spec"]["adopt"], true);
+    assert_eq!(group.data["spec"]["deletionPolicy"], "Retain");
     assert!(out.ingress.middlewares.is_empty());
     assert_eq!(out.env.len(), 2);
   }

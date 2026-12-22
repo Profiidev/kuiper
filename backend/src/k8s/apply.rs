@@ -28,6 +28,7 @@ const OWNED_KINDS: &[(&str, &str)] = &[
   ("garage.rajsingh.info/v1beta1", "GarageBucket"),
   ("garage.rajsingh.info/v1beta1", "GarageKey"),
   ("external-secrets.io/v1", "ExternalSecret"),
+  ("positron.profidev.io/v1alpha1", "Group"),
   ("positron.profidev.io/v1alpha1", "OAuthClient"),
   ("positron.profidev.io/v1alpha1", "OAuthClientAccess"),
   ("traefik.io/v1alpha1", "Middleware"),

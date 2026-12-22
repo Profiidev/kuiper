@@ -214,6 +214,15 @@ async fn k8s_providers_render_and_switch() {
       "web-web",
     )
     .await;
+  let group = cluster
+    .wait_for(
+      "positron.profidev.io/v1alpha1",
+      "Group",
+      Some(NS),
+      "web-web",
+    )
+    .await;
+  assert_eq!(group.data["spec"]["name"], "Web");
   cluster
     .wait_for("traefik.io/v1alpha1", "Middleware", Some(NS), "web-oidc")
     .await;
