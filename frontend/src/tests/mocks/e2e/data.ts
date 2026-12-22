@@ -239,6 +239,7 @@ export const providers = [
     kind: 'IngressProvider',
     message: '',
     name: 'traefik',
+    proxy: false,
     ready: true,
     reason: 'Available',
     variant: 'traefik'
@@ -248,11 +249,39 @@ export const providers = [
     kind: 'DatabaseProvider',
     message: 'CRD databases.kinda.rocks is missing',
     name: 'postgres',
+    proxy: false,
     ready: false,
     reason: 'MissingCrd',
     variant: 'dbOperator'
+  },
+  {
+    default: true,
+    kind: 'DnsProvider',
+    message: '',
+    name: 'cloudflare',
+    proxy: true,
+    ready: true,
+    reason: 'Available',
+    variant: 'externalDns'
+  },
+  {
+    default: false,
+    kind: 'DnsProvider',
+    message: '',
+    name: 'plain',
+    proxy: false,
+    ready: true,
+    reason: 'Available',
+    variant: 'externalDns'
   }
 ];
+
+export const storageClasses = [
+  { default: false, name: 'fast' },
+  { default: true, name: 'local-path' }
+];
+
+export const pullSecrets = ['ghcr', 'registry'];
 
 export const principals = {
   groups: [{ name: 'Admins', uuid: 'group-admins' }],

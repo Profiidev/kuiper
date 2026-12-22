@@ -108,6 +108,12 @@ import type {
   ListProvidersData,
   ListProvidersErrors,
   ListProvidersResponses,
+  ListPullSecretsData,
+  ListPullSecretsErrors,
+  ListPullSecretsResponses,
+  ListStorageClassesData,
+  ListStorageClassesErrors,
+  ListStorageClassesResponses,
   ListUsersData,
   ListUsersErrors,
   ListUsersResponses,
@@ -799,6 +805,32 @@ export const listProviders = <ThrowOnError extends boolean = false>(
     ListProvidersErrors,
     ThrowOnError
   >({ url: '/api/apps/providers', ...options });
+
+export const listStorageClasses = <ThrowOnError extends boolean = false>(
+  options?: Options<ListStorageClassesData, ThrowOnError>
+): RequestResult<
+  ListStorageClassesResponses,
+  ListStorageClassesErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListStorageClassesResponses,
+    ListStorageClassesErrors,
+    ThrowOnError
+  >({ url: '/api/apps/storage-classes', ...options });
+
+export const listPullSecrets = <ThrowOnError extends boolean = false>(
+  options?: Options<ListPullSecretsData, ThrowOnError>
+): RequestResult<
+  ListPullSecretsResponses,
+  ListPullSecretsErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListPullSecretsResponses,
+    ListPullSecretsErrors,
+    ThrowOnError
+  >({ url: '/api/apps/pull-secrets', ...options });
 
 export const deleteApp = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAppData, ThrowOnError>

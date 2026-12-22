@@ -1,46 +1,68 @@
 <script lang="ts">
+  import FormInput from '@profidev/pleiades/components/form/form-input.svelte';
   import FormTextarea from '@profidev/pleiades/components/form/form-textarea.svelte';
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
+  import CardList from './CardList.svelte';
+  import RowList from './RowList.svelte';
 
   interface Props {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     formData: SuperForm<any>;
     disabled: boolean;
-    readonly?: boolean;
   }
 
-  const { readonly = false, ...props }: Props = $props();
+  const props: Props = $props();
 </script>
 
-<FormTextarea
+<RowList
   {...props}
   key="env"
-  label="Environment, one KEY=value per line"
-  placeholder="LOG_LEVEL=info"
-  class="font-mono"
-  disabled={readonly}
-/>
-<FormTextarea
+  label="Environment variables"
+  addLabel="Add variable"
+  columns="1fr 1fr"
+  scroll="h-40"
+  newRow={() => ({ key: '', value: '' })}
+>
+  {#snippet row(i)}
+    <FormInput
+      {...props}
+      key="env[{i}].key"
+      aria-label="Name"
+      placeholder="NAME"
+    />
+    <FormInput
+      {...props}
+      key="env[{i}].value"
+      aria-label="Value"
+      placeholder="value"
+    />
+  {/snippet}
+</RowList>
+
+<CardList
   {...props}
-  key="generate"
-  label="Generated secrets, one KEY[:length] per line, created once"
-  placeholder="SECRET_KEY_BASE:64"
-  class="font-mono"
-  disabled={readonly}
-/>
-<FormTextarea
-  {...props}
-  key="external"
-  label="Secrets from a secret provider: path [KEY,...] [provider=name]"
-  placeholder="apps/my-app"
-  class="font-mono"
-  disabled={readonly}
-/>
-<FormTextarea
-  {...props}
-  key="volumes"
-  label="Volumes, one name:/mount/path:size per line"
-  placeholder="data:/data:1Gi"
-  class="font-mono"
-  disabled={readonly}
-/>
+  key="files"
+  label="Config files"
+  item="File"
+  addLabel="Add file"
+  height="h-56"
+  newItem={() => ({ content: '', path: '' })}
+>
+  {#snippet head(i)}
+    <FormInput
+      {...props}
+      key="files[{i}].path"
+      label="Mount path"
+      placeholder="/etc/app/config.yaml"
+    />
+  {/snippet}
+  {#snippet body(i)}
+    <FormTextarea
+      {...props}
+      key="files[{i}].content"
+      aria-label="Content"
+      placeholder="File content"
+      class="font-mono"
+    />
+  {/snippet}
+</CardList>

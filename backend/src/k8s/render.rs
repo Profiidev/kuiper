@@ -10,10 +10,9 @@ use k8s_openapi::{
     apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy},
     core::v1::{
       ConfigMap, ConfigMapEnvSource, ConfigMapVolumeSource, Container, ContainerPort,
-      EnvFromSource, HTTPGetAction, KeyToPath, LocalObjectReference, PersistentVolumeClaim,
+      EnvFromSource, HTTPGetAction, LocalObjectReference, PersistentVolumeClaim,
       PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSpec, PodTemplateSpec,
-      Probe, ProjectedVolumeSource, SecretProjection, Service, ServicePort, ServiceSpec, Volume,
-      VolumeMount, VolumeProjection, VolumeResourceRequirements,
+      Probe, Service, ServicePort, ServiceSpec, Volume, VolumeMount, VolumeResourceRequirements,
     },
   },
   apimachinery::pkg::{
@@ -150,6 +149,24 @@ fn optional<'a, S>(
   }
 }
 
+/// Provider of a host setting: `null` turns it off, a missing one picks the default.
+fn chosen<'a, S>(
+  category: &str,
+  providers: &'a [(String, S)],
+  choice: &Option<Option<String>>,
+  is_default: impl Fn(&S) -> bool,
+) -> PlanResult<Option<(&'a str, &'a S)>> {
+  match choice {
+    Some(None) => Ok(None),
+    _ => optional(
+      category,
+      providers,
+      choice.as_ref().and_then(Option::as_deref),
+      is_default,
+    ),
+  }
+}
+
 /// Ingress, certificate and DNS of every host.
 fn hosts(
   app: &App,
@@ -158,13 +175,13 @@ fn hosts(
   plan: &mut Plan,
 ) -> PlanResult<()> {
   let spec = &app.spec;
-  if spec.hosts.is_empty() {
+  if spec.hosts.is_empty() || spec.ingress == Some(None) {
     return Ok(());
   }
   let (_, ingress) = pick(
     "ingress",
     &providers.ingress,
-    spec.ingress.as_deref(),
+    spec.ingress.clone().flatten().as_deref(),
     |p| p.default,
   )?;
 
@@ -172,7 +189,7 @@ fn hosts(
   let mut certs: BTreeMap<&str, (&CertProviderSpec, Vec<String>)> = BTreeMap::new();
   let mut host_certs = Vec::new();
   for host in &spec.hosts {
-    let cert = optional("cert", &providers.cert, host.cert.as_deref(), |p| p.default)?;
+    let cert = chosen("cert", &providers.cert, &host.cert, |p| p.default)?;
     if let Some((name, provider)) = cert {
       certs
         .entry(name)
@@ -198,7 +215,7 @@ fn hosts(
     if let Some(cert) = cert {
       extras.merge(cert_extras[cert].clone());
     }
-    if let Some((_, dns)) = optional("DNS", &providers.dns, host.dns.as_deref(), |p| p.default)? {
+    if let Some((_, dns)) = chosen("DNS", &providers.dns, &host.dns, |p| p.default)? {
       let mut out = dns.contribute(app, host)?;
       extras.merge(std::mem::take(&mut out.ingress));
       extra.merge(out);
@@ -324,44 +341,6 @@ fn base(app: &App, image: &str, extra: &Contribution) -> PlanResult<Vec<DynamicO
     });
     for (i, file) in spec.files.iter().enumerate() {
       mounts.push(file_mount("kuiper-files", &file.path, i));
-    }
-  }
-
-  if !spec.secrets.files.is_empty() {
-    // a key only exists in one of both secrets
-    let (generated, values): (Vec<KeyToPath>, Vec<KeyToPath>) = spec
-      .secrets
-      .files
-      .iter()
-      .enumerate()
-      .map(|(i, f)| KeyToPath {
-        key: f.key.clone(),
-        path: format!("file-{i}"),
-        ..Default::default()
-      })
-      .partition(|item| spec.secrets.generate.iter().any(|g| g.key == item.key));
-    let source = |secret: String, items: Vec<KeyToPath>| VolumeProjection {
-      secret: Some(SecretProjection {
-        name: secret,
-        items: Some(items),
-        optional: Some(true),
-      }),
-      ..Default::default()
-    };
-    let mut sources = vec![source(values_secret(app), values)];
-    if !generated.is_empty() {
-      sources.push(source(generated_secret(app), generated));
-    }
-    volumes.push(Volume {
-      name: "kuiper-secret-files".into(),
-      projected: Some(ProjectedVolumeSource {
-        sources: Some(sources),
-        ..Default::default()
-      }),
-      ..Default::default()
-    });
-    for (i, file) in spec.secrets.files.iter().enumerate() {
-      mounts.push(file_mount("kuiper-secret-files", &file.path, i));
     }
   }
 
@@ -602,7 +581,6 @@ mod test {
       "secrets": {
         "generate": [{ "key": "SECRET_KEY_BASE" }],
         "external": [{ "key": "apps/web" }],
-        "files": [{ "path": "/run/key", "key": "SECRET_KEY_BASE" }, { "path": "/run/token", "key": "TOKEN" }],
       },
       "imagePullSecrets": ["ghcr"],
       "database": {},
@@ -640,11 +618,6 @@ mod test {
       ["web-env", "web-values", "web-generated", "web-ext-0"]
     );
     assert_eq!(pod["imagePullSecrets"][0]["name"], "ghcr");
-
-    let projected = &pod["volumes"][2]["projected"]["sources"];
-    assert_eq!(projected[0]["secret"]["items"][0]["key"], "TOKEN");
-    assert_eq!(projected[1]["secret"]["name"], "web-generated");
-    assert_eq!(projected[1]["secret"]["items"][0]["key"], "SECRET_KEY_BASE");
 
     let pvc = find(&plan.objects, "PersistentVolumeClaim", "web-data");
     assert_eq!(pvc.data["spec"]["storageClassName"], "longhorn");
@@ -714,6 +687,37 @@ mod test {
     assert_eq!(plan.urls, ["http://a.example.com"]);
     let ingress = find(&plan.objects, "Ingress", "web-a-example-com");
     assert!(ingress.data["spec"].get("tls").is_none());
+  }
+
+  #[test]
+  fn null_turns_off_cert_dns_and_ingress() {
+    let off = app(json!({
+      "image": "nginx",
+      "ports": [{ "name": "http", "port": 80 }],
+      "hosts": [{ "host": "a.example.com", "cert": null, "dns": null }],
+    }));
+    assert_eq!(off.spec.hosts[0].cert, Some(None));
+    let plan_off = plan(&off, &providers(), "nginx").unwrap();
+    assert_eq!(plan_off.urls, ["http://a.example.com"]);
+    let ingress = find(&plan_off.objects, "Ingress", "web-a-example-com");
+    assert!(ingress.data["spec"].get("tls").is_none());
+    assert!(
+      ingress
+        .metadata
+        .annotations
+        .as_ref()
+        .is_none_or(|a| !a.contains_key("external-dns.kubernetes.io/hostname"))
+    );
+
+    let no_ingress = app(json!({
+      "image": "nginx",
+      "ports": [{ "name": "http", "port": 80 }],
+      "hosts": [{ "host": "a.example.com" }],
+      "ingress": null,
+    }));
+    let plan_none = plan(&no_ingress, &Providers::default(), "nginx").unwrap();
+    assert!(plan_none.urls.is_empty());
+    assert_eq!(plan_none.objects.len(), 2, "{:#?}", plan_none.objects);
   }
 
   #[test]

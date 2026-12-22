@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "@lucide/svelte": "^1.81.0",
-    "@profidev/pleiades": "^1.15.0",
+    "@profidev/pleiades": "^1.16.1",
     "@sveltejs/enhanced-img": "1.0.1",
     "jsencrypt": "^3.5.4",
     "valibot": "^1.5.0"

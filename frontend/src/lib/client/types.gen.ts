@@ -68,7 +68,7 @@ export type AppSpec = {
    */
   imagePullSecrets?: Array<string>;
   /**
-   * Name of the ingress provider, the default one if omitted.
+   * Name of the ingress provider: the default one if omitted. Null exposes no host.
    */
   ingress?: string | null;
   network?: NetworkClaim | null;
@@ -273,11 +273,11 @@ export type GroupViewPath = {
 
 export type Host = {
   /**
-   * Name of the cert provider, the default one if omitted.
+   * Name of the cert provider: the default one if omitted, none if null.
    */
   cert?: string | null;
   /**
-   * Name of the DNS provider, the default one if omitted.
+   * Name of the DNS provider: the default one if omitted, none if null.
    */
   dns?: string | null;
   host: string;
@@ -286,7 +286,7 @@ export type Host = {
    */
   paths?: Array<HostPath>;
   /**
-   * Overrides the proxy setting of the DNS provider.
+   * Overrides the proxy setting of the DNS provider, if it supports one.
    */
   proxied?: boolean | null;
 };
@@ -426,6 +426,10 @@ export type ProviderInfo = {
   kind: string;
   message: string;
   name: string;
+  /**
+   * Apps may choose per host whether traffic is proxied.
+   */
+  proxy: boolean;
   ready: boolean;
   reason: string;
   variant: string;
@@ -449,11 +453,6 @@ export const SsoType = { OIDC: 'Oidc', NONE: 'None' } as const;
 
 export type SsoType = (typeof SsoType)[keyof typeof SsoType];
 
-export type SecretFile = {
-  key: string;
-  path: string;
-};
-
 export type SecretKeys = {
   keys: Array<string>;
 };
@@ -463,10 +462,6 @@ export type Secrets = {
    * Secrets synced from a secret provider into the environment.
    */
   external?: Array<ExternalSecretRef>;
-  /**
-   * Keys of the inline or generated secrets mounted as files.
-   */
-  files?: Array<SecretFile>;
   /**
    * Random values created once and never changed, e.g. for `SECRET_KEY_BASE`.
    */
@@ -506,6 +501,14 @@ export type StorageClaim = {
     [key: string]: string;
   };
   provider?: string | null;
+};
+
+export type StorageClassInfo = {
+  /**
+   * Volumes without a storage class use this one.
+   */
+  default: boolean;
+  name: string;
 };
 
 export type UpdateApp = {
@@ -2079,6 +2082,56 @@ export type ListProvidersResponses = {
 
 export type ListProvidersResponse =
   ListProvidersResponses[keyof ListProvidersResponses];
+
+export type ListStorageClassesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/storage-classes';
+};
+
+export type ListStorageClassesErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListStorageClassesResponses = {
+  200: Array<StorageClassInfo>;
+};
+
+export type ListStorageClassesResponse =
+  ListStorageClassesResponses[keyof ListStorageClassesResponses];
+
+export type ListPullSecretsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/pull-secrets';
+};
+
+export type ListPullSecretsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListPullSecretsResponses = {
+  200: Array<string>;
+};
+
+export type ListPullSecretsResponse =
+  ListPullSecretsResponses[keyof ListPullSecretsResponses];
 
 export type DeleteAppData = {
   body?: never;

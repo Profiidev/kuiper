@@ -16,10 +16,10 @@ use kube::{
   api::{ListParams, Patch, PatchParams},
   core::{ClusterResourceScope, object::HasStatus},
   runtime::{
-    Controller,
+    Controller, WatchStreamExt,
     controller::Action,
     finalizer,
-    reflector::{ObjectRef, Store},
+    reflector::{self, ObjectRef, Store},
     wait::{await_condition, conditions},
     watcher,
   },
@@ -27,7 +27,7 @@ use kube::{
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use tokio::time::timeout;
-use tracing::{debug, error, info, warn};
+use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use crate::utils::{UpdateMessage, Updater};
@@ -59,6 +59,48 @@ pub struct Context {
   pub insecure_registries: Vec<String>,
   /// The only namespace with apps, Kuiper needs no rights elsewhere.
   pub namespace: String,
+  pub stores: Stores,
+}
+
+/// Caches of the watched objects, shared by the controllers and the API.
+#[derive(Clone)]
+pub struct Stores {
+  pub apps: Store<App>,
+  /// Deployments of the apps namespace.
+  pub deployments: Store<Deployment>,
+  pub ingress: Store<IngressProvider>,
+  pub cert: Store<CertProvider>,
+  pub dns: Store<DnsProvider>,
+  pub database: Store<DatabaseProvider>,
+  pub storage: Store<StorageProvider>,
+  pub secret: Store<SecretProvider>,
+  pub oidc: Store<OidcProvider>,
+  pub network: Store<NetworkPolicyProvider>,
+}
+
+/// Waits for the first full list of a store, a store that is not ready looks empty.
+pub async fn ready<K>(store: &Store<K>) -> Result<()>
+where
+  K: Resource + Clone + 'static,
+  K::DynamicType: Eq + std::hash::Hash + Clone,
+{
+  timeout(Duration::from_secs(30), store.wait_until_ready())
+    .await
+    .map_err(std::io::Error::other)?
+    .map_err(std::io::Error::other)?;
+  Ok(())
+}
+
+/// The cached objects of a store sorted by name, like a list from the API.
+pub async fn cached<K>(store: &Store<K>) -> Result<Vec<Arc<K>>>
+where
+  K: Resource + Clone + 'static,
+  K::DynamicType: Eq + std::hash::Hash + Clone,
+{
+  ready(store).await?;
+  let mut objects = store.state();
+  objects.sort_by_key(|o| o.name_any());
+  Ok(objects)
 }
 
 pub async fn client() -> kube::Result<Client> {
@@ -69,36 +111,83 @@ pub async fn client() -> kube::Result<Client> {
   Client::try_default().await
 }
 
-/// Starts the controllers in the background. Failures never affect the web server.
-pub fn spawn(updater: Updater, insecure_registries: Vec<String>, namespace: String) {
-  tokio::spawn(async move {
-    let client = match client().await {
-      Ok(client) => client,
-      Err(e) => {
-        error!("Kubernetes controller disabled, failed to create client: {e}");
-        return;
-      }
-    };
-    let ctx = Arc::new(Context {
-      client,
-      updater,
-      insecure_registries,
-      namespace,
-    });
+/// Starts the controllers in the background and returns their caches. Failures never affect
+/// the web server.
+pub fn spawn(
+  client: Client,
+  updater: Updater,
+  insecure_registries: Vec<String>,
+  namespace: String,
+) -> Stores {
+  let (ingress_c, ingress) = provider_controller::<IngressProvider>(&client);
+  let (cert_c, cert) = provider_controller::<CertProvider>(&client);
+  let (dns_c, dns) = provider_controller::<DnsProvider>(&client);
+  let (database_c, database) = provider_controller::<DatabaseProvider>(&client);
+  let (storage_c, storage) = provider_controller::<StorageProvider>(&client);
+  let (secret_c, secret) = provider_controller::<SecretProvider>(&client);
+  let (oidc_c, oidc) = provider_controller::<OidcProvider>(&client);
+  let (network_c, network) = provider_controller::<NetworkPolicyProvider>(&client);
 
-    info!("Starting Kubernetes controller");
+  // the controller reacts to deployment changes and the status reads them from the cache
+  let (deployments, writer) = reflector::store();
+  let deployment_events = reflector::reflector(
+    writer,
+    watcher(
+      Api::<Deployment>::namespaced(client.clone(), &namespace),
+      watcher::Config::default(),
+    ),
+  )
+  .touched_objects();
+  let controller = Controller::new(
+    Api::<App>::namespaced(client.clone(), &namespace),
+    watcher::Config::default(),
+  )
+  .owns_stream(deployment_events);
+  let apps = controller.store();
+  let controller = on_provider_change::<IngressProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<CertProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<DnsProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<DatabaseProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<StorageProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<SecretProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<OidcProvider>(controller, &client, apps.clone());
+  let controller = on_provider_change::<NetworkPolicyProvider>(controller, &client, apps.clone());
+
+  let stores = Stores {
+    apps,
+    deployments,
+    ingress,
+    cert,
+    dns,
+    database,
+    storage,
+    secret,
+    oidc,
+    network,
+  };
+  let ctx = Arc::new(Context {
+    client,
+    updater,
+    insecure_registries,
+    namespace,
+    stores: stores.clone(),
+  });
+
+  info!("Starting Kubernetes controller");
+  tokio::spawn(async move {
     tokio::join!(
-      run_apps(ctx.clone()),
-      run_provider::<IngressProvider>(ctx.clone()),
-      run_provider::<CertProvider>(ctx.clone()),
-      run_provider::<DnsProvider>(ctx.clone()),
-      run_provider::<DatabaseProvider>(ctx.clone()),
-      run_provider::<StorageProvider>(ctx.clone()),
-      run_provider::<SecretProvider>(ctx.clone()),
-      run_provider::<OidcProvider>(ctx.clone()),
-      run_provider::<NetworkPolicyProvider>(ctx),
+      run_apps(controller, ctx.clone()),
+      run_provider(ingress_c, ctx.clone()),
+      run_provider(cert_c, ctx.clone()),
+      run_provider(dns_c, ctx.clone()),
+      run_provider(database_c, ctx.clone()),
+      run_provider(storage_c, ctx.clone()),
+      run_provider(secret_c, ctx.clone()),
+      run_provider(oidc_c, ctx.clone()),
+      run_provider(network_c, ctx),
     );
   });
+  stores
 }
 
 /// Prints the CRDs or applies them to the current cluster.
@@ -152,10 +241,17 @@ pub trait ProviderKind:
   fn variant(&self) -> &'static str;
   /// CRDs the variant creates objects of.
   fn required_crds(&self) -> Vec<&'static str>;
+  /// Apps may choose per host whether traffic is proxied, see [`crd::Host::proxied`].
+  fn proxy(&self) -> bool {
+    false
+  }
 }
 
 macro_rules! provider_kind {
   ($kind:ty, $spec:ty, |$s:ident| $crds:expr) => {
+    provider_kind!($kind, $spec, |$s| $crds, |_p| false);
+  };
+  ($kind:ty, $spec:ty, |$s:ident| $crds:expr, |$p:ident| $proxy:expr) => {
     impl ProviderKind for $kind {
       type Spec = $spec;
 
@@ -175,6 +271,11 @@ macro_rules! provider_kind {
         let $s = &self.spec;
         $crds
       }
+
+      fn proxy(&self) -> bool {
+        let $p = &self.spec;
+        $proxy
+      }
     }
   };
 }
@@ -187,7 +288,11 @@ provider_kind!(CertProvider, crd::CertProviderSpec, |s| {
     vec![]
   }
 });
-provider_kind!(DnsProvider, crd::DnsProviderSpec, |_s| vec![]);
+provider_kind!(DnsProvider, crd::DnsProviderSpec, |_s| vec![], |p| {
+  p.external_dns
+    .as_ref()
+    .is_some_and(|d| d.cloudflare_proxied.is_some())
+});
 provider_kind!(DatabaseProvider, crd::DatabaseProviderSpec, |_s| vec![
   "databases.kinda.rocks"
 ]);
@@ -200,6 +305,7 @@ provider_kind!(SecretProvider, crd::SecretProviderSpec, |_s| vec![
   "externalsecrets.external-secrets.io"
 ]);
 provider_kind!(OidcProvider, crd::OidcProviderSpec, |_s| vec![
+  "groups.positron.profidev.io",
   "oauthclients.positron.profidev.io",
   "oauthclientaccesses.positron.profidev.io",
 ]);
@@ -209,43 +315,44 @@ provider_kind!(
   |_s| vec!["ciliumnetworkpolicies.cilium.io"]
 );
 
-async fn list<P: ProviderKind>(client: &Client) -> Result<Vec<(String, P::Spec)>> {
-  let api: Api<P> = Api::all(client.clone());
+async fn list<P: ProviderKind>(store: &Store<P>) -> Result<Vec<(String, P::Spec)>> {
   Ok(
-    api
-      .list(&ListParams::default())
+    cached(store)
       .await?
-      .into_iter()
+      .iter()
       .map(|p| (p.name_any(), p.spec().clone()))
       .collect(),
   )
 }
 
-pub async fn load_providers(client: &Client) -> Result<Providers> {
+pub async fn load_providers(stores: &Stores) -> Result<Providers> {
   Ok(Providers {
-    ingress: list::<IngressProvider>(client).await?,
-    cert: list::<CertProvider>(client).await?,
-    dns: list::<DnsProvider>(client).await?,
-    database: list::<DatabaseProvider>(client).await?,
-    storage: list::<StorageProvider>(client).await?,
-    secret: list::<SecretProvider>(client).await?,
-    oidc: list::<OidcProvider>(client).await?,
-    network: list::<NetworkPolicyProvider>(client).await?,
+    ingress: list(&stores.ingress).await?,
+    cert: list(&stores.cert).await?,
+    dns: list(&stores.dns).await?,
+    database: list(&stores.database).await?,
+    storage: list(&stores.storage).await?,
+    secret: list(&stores.secret).await?,
+    oidc: list(&stores.oidc).await?,
+    network: list(&stores.network).await?,
   })
 }
 
-async fn run_provider<P: ProviderKind>(ctx: Arc<Context>) {
-  Controller::new(
-    Api::<P>::all(ctx.client.clone()),
-    watcher::Config::default(),
-  )
-  .run(reconcile_provider::<P>, error_policy, ctx)
-  .for_each(|result| async move {
-    if let Err(e) = result {
-      warn!("Kubernetes controller for {} failed: {e}", P::kind(&()));
-    }
-  })
-  .await;
+fn provider_controller<P: ProviderKind>(client: &Client) -> (Controller<P>, Store<P>) {
+  let controller = Controller::new(Api::<P>::all(client.clone()), watcher::Config::default());
+  let store = controller.store();
+  (controller, store)
+}
+
+async fn run_provider<P: ProviderKind>(controller: Controller<P>, ctx: Arc<Context>) {
+  controller
+    .run(reconcile_provider::<P>, error_policy, ctx)
+    .for_each(|result| async move {
+      if let Err(e) = result {
+        warn!("Kubernetes controller for {} failed: {e}", P::kind(&()));
+      }
+    })
+    .await;
 }
 
 fn error_policy<K>(_: Arc<K>, _: &ErrorReport, _: Arc<Context>) -> Action {
@@ -337,28 +444,7 @@ fn on_provider_change<P: ProviderKind>(
   )
 }
 
-async fn run_apps(ctx: Arc<Context>) {
-  let client = &ctx.client;
-  // the watches retry with a backoff, so missing CRDs can be installed later
-  let ns = &ctx.namespace;
-  let controller = Controller::new(
-    Api::<App>::namespaced(client.clone(), ns),
-    watcher::Config::default(),
-  )
-  .owns(
-    Api::<Deployment>::namespaced(client.clone(), ns),
-    watcher::Config::default(),
-  );
-  let store = controller.store();
-  let controller = on_provider_change::<IngressProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<CertProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<DnsProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<DatabaseProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<StorageProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<SecretProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<OidcProvider>(controller, client, store.clone());
-  let controller = on_provider_change::<NetworkPolicyProvider>(controller, client, store);
-
+async fn run_apps(controller: Controller<App>, ctx: Arc<Context>) {
   controller
     .run(reconcile_app, error_policy, ctx.clone())
     .for_each(|result| async move {
@@ -518,7 +604,7 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
   let (ok, reason, message) = image.condition;
   push("Image", ok, reason, message);
 
-  let providers = load_providers(client).await?;
+  let providers = load_providers(&ctx.stores).await?;
   let ready = match render::plan(app, &providers, &image.image) {
     Ok(plan) => {
       let ready = deploy(app, plan, &mut status, &mut push, ctx).await?;
@@ -575,11 +661,11 @@ async fn deploy(
 
   status.urls = plan.urls;
 
-  let deployments: Api<Deployment> = Api::namespaced(client.clone(), &namespace);
-  let available = deployments
-    .get_opt(&app.name_any())
-    .await?
-    .and_then(|d| d.status)
+  let available = ctx
+    .stores
+    .deployments
+    .get(&ObjectRef::new(&app.name_any()).within(&namespace))
+    .and_then(|d| d.status.clone())
     .and_then(|s| s.available_replicas)
     .unwrap_or(0);
   let deployment_ready = available >= app.spec.replicas;

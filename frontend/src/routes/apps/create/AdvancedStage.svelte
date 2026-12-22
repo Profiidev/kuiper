@@ -1,8 +1,8 @@
 <script lang="ts">
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
   import type { StageProps } from '@profidev/pleiades/components/form/types';
-  import IntegrationFields from '../fields/IntegrationFields.svelte';
-  import { integrations } from '../schema.svelte';
+  import AdvancedFields from '../fields/AdvancedFields.svelte';
+  import { advancedStep } from '../schema.svelte';
   import type { CreateData } from './types';
 
   let {
@@ -13,13 +13,14 @@
     data
   }: StageProps<CreateData> = $props();
 
-  let form: BaseForm<typeof integrations> | undefined = $state();
+  const schema = advancedStep;
+  let form: BaseForm<typeof schema> | undefined = $state();
 
   export const getValue = () => form?.getValue();
 </script>
 
 <BaseForm
-  schema={integrations}
+  {schema}
   {onsubmit}
   {footer}
   {initialValue}
@@ -27,10 +28,10 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <IntegrationFields
+    <AdvancedFields
       {...props}
-      providers={data.providers}
-      principals={data.principals}
+      ports={data.ports()}
+      pullSecrets={data.pullSecrets}
     />
   {/snippet}
 </BaseForm>

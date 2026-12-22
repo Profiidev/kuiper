@@ -1,14 +1,14 @@
 <script lang="ts">
   import Save from '@lucide/svelte/icons/save';
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
-  import FormTextarea from '@profidev/pleiades/components/form/form-textarea.svelte';
   import { Button } from '@profidev/pleiades/components/ui/button';
   import { Spinner } from '@profidev/pleiades/components/ui/spinner';
   import { toast } from '@profidev/pleiades/components/util/general';
   import { invalidate } from '$app/navigation';
   import z from 'zod';
   import { setAppSecrets } from '#lib/client/index.ts';
-  import { parseSecretEdit } from '../spec';
+  import SecretRows from '../fields/SecretRows.svelte';
+  import { secretEdit } from '../spec';
 
   interface Props {
     path: { name: string };
@@ -17,37 +17,63 @@
 
   const { path, keys }: Props = $props();
 
-  const schema = z.object({ secrets: z.string().default('') });
+  // a new key needs a value, a stored one keeps its value when empty
+  const schema = $derived(
+    z.object({
+      secrets: z
+        .array(
+          z.object({
+            key: z
+              .string()
+              .trim()
+              .regex(
+                /^[A-Za-z_][A-Za-z0-9_.-]*$/,
+                'Letters, digits and _ . - only'
+              ),
+            value: z.string()
+          })
+        )
+        .superRefine((rows, ctx) => {
+          for (const [i, row] of rows.entries()) {
+            if (row.value === '' && !keys.includes(row.key.trim())) {
+              ctx.addIssue({
+                code: 'custom',
+                message: 'Required for a new key',
+                path: [i, 'value']
+              });
+            }
+          }
+        })
+        .default([])
+    })
+  );
 
-  const onsubmit = async (form: { secrets: string }) => {
-    let values;
-    try {
-      values = parseSecretEdit(form.secrets);
-    } catch (e) {
-      return { error: (e as Error).message, field: 'secrets' as const };
-    }
-    const res = await setAppSecrets({ body: { values }, path });
-    if (res.error)
+  const onsubmit = async (form: {
+    secrets: { key: string; value: string }[];
+  }) => {
+    const res = await setAppSecrets({
+      body: { values: secretEdit(form.secrets) },
+      path
+    });
+    if (res.error) {
       return { error: `Failed to save secrets: ${String(res.error)}` };
+    }
     toast.success('Secrets saved, the app restarts with them.');
     await invalidate(`/api/apps/${path.name}/secrets`);
   };
 </script>
 
 <p class="text-muted-foreground mb-2 text-sm">
-  Values are write only. A line with only a key keeps the stored value, <code>
-    KEY=value
-  </code>
-  sets a new one, removing the line deletes the key.
+  Values are write only. Leave a stored value empty to keep it, type a new one
+  to replace it, remove the row to delete the key.
 </p>
-<BaseForm {schema} {onsubmit} initialValue={{ secrets: keys.join('\n') }}>
+<BaseForm
+  {schema}
+  {onsubmit}
+  initialValue={{ secrets: keys.map((key) => ({ key, value: '' })) }}
+>
   {#snippet children({ props })}
-    <FormTextarea
-      {...props}
-      key="secrets"
-      label="Secret values"
-      class="min-h-40 font-mono"
-    />
+    <SecretRows {...props} label="Secret values" stored={keys} />
   {/snippet}
   {#snippet footer({ isLoading })}
     <Button

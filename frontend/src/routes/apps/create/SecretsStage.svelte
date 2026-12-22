@@ -1,15 +1,20 @@
 <script lang="ts">
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
-  import FormInput from '@profidev/pleiades/components/form/form-input.svelte';
   import type { StageProps } from '@profidev/pleiades/components/form/types';
-  import ContainerFields from '../fields/ContainerFields.svelte';
-  import { container, location } from '../schema.svelte';
+  import SecretFields from '../fields/SecretFields.svelte';
+  import SecretRows from '../fields/SecretRows.svelte';
+  import { secretsStep } from '../schema.svelte';
   import type { CreateData } from './types';
 
-  let { initialValue, onsubmit, footer, isLoading }: StageProps<CreateData> =
-    $props();
+  let {
+    initialValue,
+    onsubmit,
+    footer,
+    isLoading,
+    data
+  }: StageProps<CreateData> = $props();
 
-  const schema = location.extend(container.shape);
+  const schema = secretsStep;
   let form: BaseForm<typeof schema> | undefined = $state();
 
   export const getValue = () => form?.getValue();
@@ -24,7 +29,11 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <FormInput {...props} key="name" label="Name" placeholder="my-app" />
-    <ContainerFields {...props} />
+    <SecretRows
+      {...props}
+      label="Secret values (stored in a Secret, never shown again)"
+      scroll="h-30"
+    />
+    <SecretFields {...props} providers={data.providers} />
   {/snippet}
 </BaseForm>

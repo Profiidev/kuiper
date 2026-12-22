@@ -115,6 +115,35 @@ async fn k8s_providers_render_and_switch() {
     assert_eq!(p["reason"], expected, "{p}");
   }
 
+  // k3s ships local-path as its default storage class
+  let classes: Value = server
+    .get("/apps/storage-classes")
+    .await
+    .json()
+    .await
+    .unwrap();
+  assert!(
+    classes
+      .as_array()
+      .unwrap()
+      .contains(&json!({ "name": "local-path", "default": true })),
+    "{classes}"
+  );
+
+  // only registry logins are offered as image pull secrets
+  cluster.secret(NS, "plain", json!({ "a": "b" })).await;
+  cluster
+    .apply(json!({
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": { "name": "registry", "namespace": NS },
+      "type": "kubernetes.io/dockerconfigjson",
+      "stringData": { ".dockerconfigjson": "{\"auths\":{}}" },
+    }))
+    .await;
+  let pull: Value = server.get("/apps/pull-secrets").await.json().await.unwrap();
+  assert_eq!(pull, json!(["registry"]));
+
   cluster
     .apply(app_object(
       NS,
@@ -185,6 +214,15 @@ async fn k8s_providers_render_and_switch() {
       "web-web",
     )
     .await;
+  let group = cluster
+    .wait_for(
+      "positron.profidev.io/v1alpha1",
+      "Group",
+      Some(NS),
+      "web-web",
+    )
+    .await;
+  assert_eq!(group.data["spec"]["name"], "Web");
   cluster
     .wait_for("traefik.io/v1alpha1", "Middleware", Some(NS), "web-oidc")
     .await;
@@ -436,9 +474,13 @@ async fn access(server: &TestServer, cluster: &Cluster) {
     "{}",
     resp.text().await.unwrap()
   );
-  let apps: Value = server.get("/apps").await.json().await.unwrap();
-  assert_eq!(apps.as_array().unwrap().len(), 1);
-  assert_eq!(apps[0]["name"], "mine");
+  // the cache may lag behind the create, a single app falls back to the API
+  assert_eq!(server.get("/apps/mine").await.status(), StatusCode::OK);
+  eventually("the list shows the new app", 10, async || {
+    let apps: Value = server.get("/apps").await.json().await.unwrap();
+    apps.as_array().unwrap().len() == 1 && apps[0]["name"] == "mine"
+  })
+  .await;
 
   // names are unique in the apps namespace
   let resp = server

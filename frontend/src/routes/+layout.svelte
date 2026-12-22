@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Stone from '@lucide/svelte/icons/stone';
   import { ModeWatcher } from '@profidev/pleiades/components/util/general';
   import { Toaster } from '@profidev/pleiades/components/ui/sonner';
   import '../app.css';
@@ -111,6 +112,8 @@
   <Sidebar
     {user}
     app_name="Kuiper"
+    app_icon={Stone}
+    iconClass="text-[#c8a27a]"
     avatar={user ? `${avatarUrl}/${user.uuid}` : undefined}
     {version}
     {items}

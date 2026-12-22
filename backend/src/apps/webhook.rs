@@ -9,10 +9,10 @@ use axum_extra::{
 };
 use centaurus::{bail, error::Result};
 use http::StatusCode;
-use kube::{Api, ResourceExt};
+use kube::ResourceExt;
 
-use super::{AppPath, Kube, annotate, kube_error};
-use crate::k8s::{REDEPLOY_ANNOTATION, crd::App, render::webhook_secret, secrets};
+use super::{AppPath, Kube, annotate};
+use crate::k8s::{REDEPLOY_ANNOTATION, render::webhook_secret, secrets};
 
 pub fn router() -> ApiRouter {
   ApiRouter::new().api_route("/{name}", post_with(trigger, |op| op.id("triggerWebhook")))
@@ -23,9 +23,8 @@ async fn trigger(
   Path(path): Path<AppPath>,
   TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
 ) -> Result<StatusCode> {
-  let api: Api<App> = kube.api()?;
   // a missing app and a wrong token look the same
-  let Some(app) = api.get_opt(&path.name).await.map_err(kube_error)? else {
+  let Some(app) = kube.app(&path.name).await? else {
     bail!(UNAUTHORIZED, "invalid token");
   };
   let values = secrets::read(kube.client()?, &app, &webhook_secret(&app)).await?;

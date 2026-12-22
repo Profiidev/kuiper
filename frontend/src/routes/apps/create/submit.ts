@@ -1,31 +1,22 @@
-import { type AppSpec, createApp } from '#lib/client/index.ts';
+import { createApp } from '#lib/client/index.ts';
 import { type SettingsForm, reformatData } from '../schema.svelte';
-import { FieldError, errorMessage, parseEnv } from '../spec';
 
 export type CreateForm = SettingsForm & {
   name: string;
-  secrets: string;
+  secrets: { key: string; value: string }[];
 };
 
 /** Creates the app; returns the error to show or the path of the new app. */
 export const submitCreate = async (
   form: CreateForm
 ): Promise<{ error: string } | { path: string }> => {
-  let parsed: { spec: AppSpec; secrets: Record<string, string> } | undefined =
-    undefined;
-  try {
-    parsed = { secrets: parseEnv(form.secrets), spec: reformatData(form) };
-  } catch (error) {
-    // The field may be on an earlier step where its error is not shown, so name it
-    const field = error instanceof FieldError ? error.field : 'secrets';
-    return { error: `${field}: ${errorMessage(error)}` };
-  }
-
   const res = await createApp({
     body: {
       name: form.name,
-      secrets: parsed.secrets,
-      spec: parsed.spec
+      secrets: Object.fromEntries(
+        form.secrets.map((s) => [s.key.trim(), s.value])
+      ),
+      spec: reformatData(form)
     }
   });
   if (res.data) {

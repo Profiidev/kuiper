@@ -1,6 +1,14 @@
-import type { Principals, ProviderInfo } from '#lib/client/index.ts';
+import type {
+  Port,
+  ProviderInfo,
+  StorageClassInfo
+} from '#lib/client/index.ts';
 
 export interface CreateData {
   providers: ProviderInfo[];
-  principals?: Principals;
+  storageClasses: StorageClassInfo[];
+  /** Registry login secrets of the apps namespace. */
+  pullSecrets: string[];
+  /** Ports of the first step, for the port selects of later steps. */
+  ports: () => Port[];
 }

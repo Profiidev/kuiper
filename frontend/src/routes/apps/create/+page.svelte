@@ -3,17 +3,27 @@
   import MultiStepForm from '@profidev/pleiades/components/form/multistep-form.svelte';
   import type { Stage } from '@profidev/pleiades/components/form/types';
   import { toast } from '@profidev/pleiades/components/util/general';
-  import type { Principals, ProviderInfo } from '#lib/client/index.ts';
-  import Configuration from './Configuration.svelte';
-  import General from './General.svelte';
-  import Integrations from './Integrations.svelte';
+  import type {
+    Port,
+    ProviderInfo,
+    StorageClassInfo
+  } from '#lib/client/index.ts';
+  import AdvancedStage from './AdvancedStage.svelte';
+  import AppStage from './AppStage.svelte';
+  import ConfigStage from './ConfigStage.svelte';
+  import SecretsStage from './SecretsStage.svelte';
+  import DataStage from './DataStage.svelte';
+  import LoginStage from './LoginStage.svelte';
+  import RoutingStage from './RoutingStage.svelte';
+  import StorageStage from './StorageStage.svelte';
   import { type CreateForm, submitCreate } from './submit';
   import type { CreateData } from './types';
 
   const { data } = $props();
 
   let providers: ProviderInfo[] = $state([]);
-  let principals: Principals | undefined = $state();
+  let storageClasses: StorageClassInfo[] = $state([]);
+  let pullSecrets: string[] = $state([]);
 
   $effect(() => {
     data.providers.then((p) => {
@@ -22,16 +32,37 @@
   });
 
   $effect(() => {
-    data.principals.then((p) => {
-      principals = p;
+    data.pullSecrets.then((s) => {
+      pullSecrets = s;
     });
   });
 
-  const stages: Stage<CreateData>[] = [
-    { content: General, data: {}, title: 'App' },
-    { content: Configuration, data: {}, title: 'Configuration' },
-    { content: Integrations, data: {}, title: 'Integrations' }
-  ];
+  $effect(() => {
+    data.storageClasses.then((c) => {
+      storageClasses = c;
+    });
+  });
+
+  // state, so later steps see the ports the first step stored
+  const stages: Stage<CreateData>[] = $state([
+    { content: AppStage, data: {}, title: 'App' },
+    { content: RoutingStage, data: {}, title: 'Routing' },
+    { content: ConfigStage, data: {}, title: 'Config' },
+    { content: SecretsStage, data: {}, title: 'Secrets' },
+    { content: StorageStage, data: {}, title: 'Storage' },
+    { content: DataStage, data: {}, title: 'Database and S3' },
+    { content: LoginStage, data: {}, title: 'Login and network' },
+    { content: AdvancedStage, data: {}, title: 'Advanced' }
+  ]);
+  const ports = () => (stages[0].data as { ports?: Port[] }).ports ?? [];
+
+  // Every step is at least as high as the tallest of the first four, the buttons stay at the bottom
+  const sameHeight = [
+    'min-h-172',
+    '[&>[data-slot=card-content]]:flex [&>[data-slot=card-content]]:grow',
+    '[&>[data-slot=card-content]>form]:flex [&>[data-slot=card-content]>form]:grow [&>[data-slot=card-content]>form]:flex-col',
+    '[&_[data-slot=card-footer]]:mt-auto'
+  ].join(' ');
 
   const submit = async (raw: object) => {
     const result = await submitCreate(raw as CreateForm);
@@ -44,7 +75,7 @@
 <MultiStepForm
   {stages}
   onsubmit={submit}
-  data={{ principals, providers }}
+  data={{ ports, providers, pullSecrets, storageClasses }}
   cancelHref="/apps"
-  class="w-180"
+  class="w-180 {sameHeight}"
 />

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { load as listLoad } from '#routes/apps/+page.ts';
 import { load as detailLoad } from '#routes/apps/[name]/+page.ts';
+import { load as createLoad } from '#routes/apps/create/+page.ts';
 import { load as providersLoad } from '#routes/providers/+page.ts';
 import { status } from '#routes/apps/table.svelte.ts';
 import { category } from '#routes/providers/table.svelte.ts';
@@ -46,6 +47,32 @@ describe('app loads', () => {
     await expect(result.secrets).resolves.toEqual(['A']);
     await expect(result.webhook).resolves.toEqual({ keys: ['A'] });
   });
+
+  it('loads the storage classes for the volume selects', async () => {
+    const classes = [{ default: true, name: 'local-path' }];
+    const create = await runLoad(createLoad, { fetch: jsonFetch(classes) });
+    await expect(create.storageClasses).resolves.toEqual(classes);
+    const detail = await runLoad(detailLoad, {
+      fetch: jsonFetch(classes),
+      params: { name: 'web' }
+    });
+    await expect(detail.storageClasses).resolves.toEqual(classes);
+    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    await expect(failed.storageClasses).resolves.toEqual([]);
+  });
+
+  it('loads the pull secrets for the image pull secret select', async () => {
+    const names = ['ghcr'];
+    const create = await runLoad(createLoad, { fetch: jsonFetch(names) });
+    await expect(create.pullSecrets).resolves.toEqual(names);
+    const detail = await runLoad(detailLoad, {
+      fetch: jsonFetch(names),
+      params: { name: 'web' }
+    });
+    await expect(detail.pullSecrets).resolves.toEqual(names);
+    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    await expect(failed.pullSecrets).resolves.toEqual([]);
+  });
 });
 
 describe('table helpers', () => {
@@ -75,32 +102,15 @@ describe('create submit', () => {
   const form = {
     ...formatData({ image: 'nginx' }),
     name: 'web',
-    secrets: 'TOKEN=abc'
+    secrets: [{ key: 'TOKEN', value: 'abc' }]
   };
 
   it('sends the app and returns its path', async () => {
     createApp.mockResolvedValue({ data: { name: 'web' } });
-    await expect(submitCreate(form)).resolves.toEqual({
-      path: '/apps/web'
-    });
+    await expect(submitCreate(form)).resolves.toEqual({ path: '/apps/web' });
     const [[{ body }]] = createApp.mock.calls;
-    expect(body).toMatchObject({
-      name: 'web',
-      secrets: { TOKEN: 'abc' }
-    });
+    expect(body).toMatchObject({ name: 'web', secrets: { TOKEN: 'abc' } });
     expect(body.spec.image).toBe('nginx');
-  });
-
-  it('names the field of a parse error without calling the API', async () => {
-    await expect(submitCreate({ ...form, ports: 'bad' })).resolves.toEqual({
-      error: 'ports: "bad" is not name:port'
-    });
-    await expect(
-      submitCreate({ ...form, secrets: 'NOVALUE' })
-    ).resolves.toMatchObject({
-      error: expect.stringContaining('secrets:')
-    });
-    expect(createApp).not.toHaveBeenCalled();
   });
 
   it.each([

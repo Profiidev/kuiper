@@ -39,6 +39,7 @@ spec:
                   enum:
                     - Delete
                     - Retain
+                    - DeleteCreated
                   type: string
                 name:
                   minLength: 1
@@ -167,6 +168,7 @@ spec:
                   enum:
                     - Delete
                     - Retain
+                    - DeleteCreated
                   type: string
                 group:
                   description: Name of the group.
@@ -307,6 +309,7 @@ spec:
                   enum:
                     - Delete
                     - Retain
+                    - DeleteCreated
                   type: string
                 name:
                   minLength: 1
@@ -488,6 +491,7 @@ spec:
                   enum:
                     - Delete
                     - Retain
+                    - DeleteCreated
                   type: string
                 group:
                   description: Name of the group.
@@ -628,6 +632,7 @@ spec:
                   enum:
                     - Delete
                     - Retain
+                    - DeleteCreated
                   type: string
                 mappings:
                   description: Group mappings in order of priority. Managed in the UI if omitted.
@@ -768,6 +773,7 @@ spec:
                   enum:
                     - Delete
                     - Retain
+                    - DeleteCreated
                   type: string
                 name:
                   minLength: 1
