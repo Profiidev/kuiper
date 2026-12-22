@@ -313,7 +313,8 @@ pub struct AppStatus {
   /// Image the digest was resolved for.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub image: Option<String>,
-  #[serde(default, skip_serializing_if = "Option::is_none")]
+  /// Written as null when unset: the status is merge patched, an omitted digest would stay.
+  #[serde(default)]
   pub digest: Option<String>,
   /// Last handled redeploy request.
   #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -609,6 +610,13 @@ mod test {
       .to_string();
     assert!(rule.contains("has(self.spec.certManager)"), "{rule}");
     assert!(rule.contains("has(self.spec.existingSecret)"), "{rule}");
+  }
+
+  #[test]
+  fn unset_digest_clears_the_patched_status() {
+    let status = serde_json::to_value(AppStatus::default()).unwrap();
+    assert_eq!(status["digest"], serde_json::Value::Null);
+    assert!(status.as_object().unwrap().contains_key("digest"));
   }
 
   #[test]
