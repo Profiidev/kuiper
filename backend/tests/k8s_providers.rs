@@ -320,14 +320,37 @@ async fn k8s_providers_render_and_switch() {
       ready(),
     )
     .await;
+  let positron = "positron.profidev.io/v1alpha1";
   cluster
-    .set_status(
-      "positron.profidev.io/v1alpha1",
-      "OAuthClient",
-      Some(NS),
-      "web",
-      ready(),
-    )
+    .set_status(positron, "OAuthClient", Some(NS), "web", ready())
+    .await;
+  cluster
+    .set_status(positron, "OAuthClientAccess", Some(NS), "web-web", ready())
+    .await;
+  // the error Positron reports on the group shows on the app
+  let rejected = json!({ "conditions": [{
+    "type": "Ready", "status": "False", "reason": "Conflict", "message": "group name taken",
+    "lastTransitionTime": "2026-01-01T00:00:00Z",
+  }]});
+  cluster
+    .set_status(positron, "Group", Some(NS), "web-web", rejected)
+    .await;
+  eventually("group error on the app", 60, async || {
+    let app = cluster.app(NS, "web").await;
+    app.data["status"]["conditions"]
+      .as_array()
+      .into_iter()
+      .flatten()
+      .any(|c| {
+        c["type"] == "Oidc"
+          && c["message"]
+            .as_str()
+            .is_some_and(|m| m.contains("Group web-web (group name taken)"))
+      })
+  })
+  .await;
+  cluster
+    .set_status(positron, "Group", Some(NS), "web-web", ready())
     .await;
   cluster
     .secret(NS, "web-db", json!({ "DATABASE_URL": "postgresql://x" }))

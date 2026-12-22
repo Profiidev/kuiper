@@ -86,20 +86,27 @@ impl Integration for OidcProviderSpec {
 
     for group in &claim.groups {
       // a missing group would block the access; only a group created here goes with the app
-      out.objects.push(owned(
+      let group_object = owned(
         app,
         POSITRON,
         "Group",
         &format!("{name}-{}", slug(group)),
         json!({ "spec": { "name": group, "adopt": true, "deletionPolicy": "DeleteCreated" } }),
-      ));
-      out.objects.push(owned(
+      );
+      let access = owned(
         app,
         POSITRON,
         "OAuthClientAccess",
         &format!("{name}-{}", slug(group)),
         json!({ "spec": { "client": client, "group": group } }),
-      ));
+      );
+      // a group or access Positron rejects would lock everyone out without a sign
+      for object in [group_object, access] {
+        out
+          .checks
+          .push(Check::on(CONDITION, &object, ReadyWhen::Condition("Ready")));
+        out.objects.push(object);
+      }
     }
 
     if claim.forward_auth {
@@ -182,6 +189,9 @@ mod test {
     assert_eq!(group.data["spec"]["name"], "Sure Admin");
     assert_eq!(group.data["spec"]["adopt"], true);
     assert_eq!(group.data["spec"]["deletionPolicy"], "DeleteCreated");
+    // every Positron object reports on the app
+    let checked: Vec<&str> = out.checks.iter().map(|c| c.kind.as_str()).collect();
+    assert_eq!(checked, ["OAuthClient", "Group", "OAuthClientAccess"]);
     assert!(out.ingress.middlewares.is_empty());
     assert_eq!(out.env.len(), 2);
   }

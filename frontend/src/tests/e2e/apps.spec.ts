@@ -842,6 +842,18 @@ test.describe('app detail', () => {
     await expect(page.getByTestId('logs')).toContainText('listening on :80');
   });
 
+  test('shows the log of the previous run', async ({ page }) => {
+    await gotoReady(page, '/apps/web/logs');
+    await expect(page.getByTestId('logs')).toContainText('listening on :80');
+    await page.getByRole('combobox', { name: 'Run' }).click();
+    await page.getByRole('option', { name: 'Previous run' }).click();
+
+    await expect(page.getByTestId('logs')).toContainText(
+      'panic: out of memory'
+    );
+    await expect(page.getByTestId('logs')).not.toContainText('listening on');
+  });
+
   test('logs fill the page height', async ({ isMobile, page }) => {
     test.skip(isMobile, 'narrow screens scroll the whole page');
     await page.setViewportSize({ height: 900, width: 1280 });
