@@ -786,27 +786,40 @@ test.describe('app detail', () => {
     );
   });
 
-  test('keeps, replaces and adds secrets', async ({ page }) => {
+  test('saves secrets and secret values with one button', async ({ page }) => {
     await gotoReady(page, '/apps/web/settings/secrets');
-    // The values form sits below the generated and external secrets
-    const panel = page.getByTestId('secret-values');
+    await expect(page.getByRole('button', { name: /^Save/ })).toHaveCount(1);
+    const panel = page.getByRole('group', { name: 'Secret values' });
     const names = panel.getByLabel('Name', { exact: true });
     const values = panel.getByLabel('Value', { exact: true });
 
     await expect(names).toHaveValue('TOKEN');
+    // The rows scroll in a box that grows like the other lists
+    await expect(panel.locator('[data-slot="scroll-area"]')).toBeVisible();
     await expect(values).toHaveAttribute(
       'placeholder',
       'Stored, type to replace'
     );
-    await panel.getByRole('button', { name: 'Add secret' }).click();
+    await page.getByRole('button', { name: 'Add secret' }).click();
     await names.nth(1).fill('OTHER');
-    await panel.getByRole('button', { name: 'Save Secrets' }).click();
+    await page.getByRole('button', { name: 'Save Changes' }).click();
     await expect(panel.getByText('Required for a new key')).toBeVisible();
 
     await values.nth(1).fill('x');
-    await panel.getByRole('button', { name: /Save Secrets|Retry/ }).click();
+    const spec = page.waitForRequest(
+      (r) => r.method() === 'PUT' && r.url().endsWith('/api/apps/web')
+    );
+    const secrets = page.waitForRequest(
+      (r) => r.method() === 'PUT' && r.url().endsWith('/api/apps/web/secrets')
+    );
+    await page.getByRole('button', { name: /Save Changes|Retry/ }).click();
+    await spec;
+    // Stored values are kept (null), the new one is sent
+    expect((await secrets).postDataJSON()).toEqual({
+      values: { OTHER: 'x', TOKEN: null }
+    });
     await expect(
-      page.getByText('Secrets saved, the app restarts with them.')
+      page.getByText('Saved, the app is being updated.')
     ).toBeVisible();
   });
 

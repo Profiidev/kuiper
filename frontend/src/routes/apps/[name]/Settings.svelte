@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
+  import { goto, invalidate } from '$app/navigation';
+  import { secretEdit } from '../spec';
   import * as Tabs from '@profidev/pleiades/components/ui/tabs';
   import Save from '@lucide/svelte/icons/save';
   import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
@@ -12,6 +13,7 @@
     type Principals,
     type StorageClassInfo,
     type ProviderInfo,
+    setAppSecrets,
     updateApp
   } from '#lib/client/index.ts';
   import AdvancedFields from '../fields/AdvancedFields.svelte';
@@ -22,7 +24,7 @@
   import DataFields from '../fields/DataFields.svelte';
   import OtherErrors from '../fields/OtherErrors.svelte';
   import UnsavedGuard from '../fields/UnsavedGuard.svelte';
-  import Secrets from './Secrets.svelte';
+  import SecretRows from '../fields/SecretRows.svelte';
   import LoginFields from '../fields/LoginFields.svelte';
   import RoutingFields from '../fields/RoutingFields.svelte';
   import StorageFields from '../fields/StorageFields.svelte';
@@ -34,6 +36,7 @@
     configStep,
     data,
     formatData,
+    settingsWithSecrets,
     login,
     routing,
     storage,
@@ -80,7 +83,21 @@
   // follows the url, back to it when leaving the section was cancelled
   let active = $derived(section);
 
-  const onsubmit = async (form: SettingsForm) => {
+  let stored = $derived(secrets ?? []);
+  // the secrets section also edits the secret values, saved with the same button
+  let schema = $derived(
+    section === 'secrets' ? settingsWithSecrets(stored) : settings
+  );
+  let initialValue = $derived({
+    ...formatData(app.spec),
+    ...(section === 'secrets'
+      ? { secrets: stored.map((key) => ({ key, value: '' })) }
+      : {})
+  });
+
+  const onsubmit = async (
+    form: SettingsForm & { secrets?: { key: string; value: string }[] }
+  ) => {
     const res = await updateApp({
       body: { spec: reformatData(form) },
       path: { name: app.name }
@@ -90,6 +107,16 @@
         return { error: 'The app changed meanwhile, reload and try again.' };
       }
       return { error: `Failed to save: ${String(res.error)}` };
+    }
+    if (form.secrets) {
+      const secretRes = await setAppSecrets({
+        body: { values: secretEdit(form.secrets) },
+        path: { name: app.name }
+      });
+      if (secretRes.error) {
+        return { error: `Failed to save secrets: ${String(secretRes.error)}` };
+      }
+      await invalidate(`/api/apps/${app.name}/secrets`);
     }
     toast.success('Saved, the app is being updated.');
     saved += 1;
@@ -117,13 +144,14 @@
   </Tabs.List>
 </Tabs.Root>
 <!-- each section is its own form: switching sections drops unsaved edits -->
-{#key section}
+<!-- new stored keys rebuild the form: their values become write only -->
+{#key [section, stored.join()]}
   <!-- fills the page height, the lists grow into it as in the create form -->
   <BaseForm
     class="mt-4 flex flex-1 flex-col lg:max-w-3xl"
-    schema={settings}
+    {schema}
     {onsubmit}
-    initialValue={formatData(app.spec)}
+    {initialValue}
   >
     {#snippet children({ props })}
       <section class="flex grow flex-col gap-3">
@@ -134,6 +162,11 @@
         {:else if section === 'config'}
           <ConfigFields {...props} />
         {:else if section === 'secrets'}
+          <p class="text-muted-foreground text-sm">
+            Values are write only. Leave a stored value empty to keep it, type a
+            new one to replace it, remove the row to delete the key.
+          </p>
+          <SecretRows {...props} label="Secret values" {stored} scroll="h-30" />
           <SecretFields {...props} {providers} />
         {:else if section === 'storage'}
           <StorageFields {...props} {storageClasses} />
@@ -173,10 +206,4 @@
       </Button>
     {/snippet}
   </BaseForm>
-  {#if section === 'secrets' && secrets}
-    <section class="mt-6 grid gap-3 lg:max-w-3xl" data-testid="secret-values">
-      <h4>Secret values</h4>
-      <Secrets path={{ name: app.name }} keys={secrets} />
-    </section>
-  {/if}
 {/key}
