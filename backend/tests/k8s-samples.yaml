@@ -1,0 +1,116 @@
+# One provider of every kind, set up like the profidev.io cluster, plus one App that uses all
+# of them. Used to try the operator locally: `kubectl apply -f backend/tests/k8s-samples.yaml`.
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: IngressProvider
+metadata:
+  name: traefik
+spec:
+  default: true
+  traefik:
+    ingressClass: traefik
+---
+# Cloudflare origin certificate, copied into every namespace by a ClusterExternalSecret
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: CertProvider
+metadata:
+  name: cloudflare
+spec:
+  default: true
+  existingSecret:
+    secretName: cloudflare-cert
+    clientAuthCaSecret: cloudflare-ca-cert
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: CertProvider
+metadata:
+  name: letsencrypt
+spec:
+  certManager:
+    issuer: letsencrypt-prod
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: DnsProvider
+metadata:
+  name: cloudflare
+spec:
+  default: true
+  externalDns:
+    target: cluster.profidev.io
+    cloudflareProxied: true
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: DatabaseProvider
+metadata:
+  name: postgres
+spec:
+  default: true
+  dbOperator:
+    instance: postgres
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: StorageProvider
+metadata:
+  name: garage
+spec:
+  default: true
+  garage:
+    cluster: garage
+    clusterNamespace: garage
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: SecretProvider
+metadata:
+  name: vault
+spec:
+  default: true
+  externalSecrets:
+    store: vault
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: OidcProvider
+metadata:
+  name: positron
+spec:
+  default: true
+  positron:
+    issuerUrl: https://profidev.io/api/oauth
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: NetworkPolicyProvider
+metadata:
+  name: cilium
+spec:
+  default: true
+  cilium:
+    egressPorts: [443]
+---
+apiVersion: kuiper.profidev.io/v1alpha1
+kind: App
+metadata:
+  name: sure
+  namespace: sure
+spec:
+  image: ghcr.io/we-promise/sure:latest
+  ports:
+    - name: http
+      port: 3000
+  hosts:
+    - host: sure.profidev.io
+  env:
+    APP_DOMAIN: sure.profidev.io
+  probes:
+    readiness:
+      path: /up
+  secrets:
+    generate:
+      - key: SECRET_KEY_BASE
+        length: 64
+    external:
+      - key: apps/sure
+  database: {}
+  storage: {}
+  oidc:
+    groups: [Sure, Sure Admin]
+    redirectPath: /auth/openid_connect/callback
+  network:
+    egressPorts: [587]
