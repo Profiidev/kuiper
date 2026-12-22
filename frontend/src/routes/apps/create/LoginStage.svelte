@@ -2,7 +2,7 @@
   import BaseForm from '@profidev/pleiades/components/form/base-form.svelte';
   import type { StageProps } from '@profidev/pleiades/components/form/types';
   import LoginFields from '../fields/LoginFields.svelte';
-  import { login } from '../schema.svelte';
+  import { loginStep } from '../schema.svelte';
   import type { CreateData } from './types';
 
   let {
@@ -13,7 +13,7 @@
     data
   }: StageProps<CreateData> = $props();
 
-  const schema = login;
+  const schema = loginStep;
   let form: BaseForm<typeof schema> | undefined = $state();
 
   export const getValue = () => form?.getValue();

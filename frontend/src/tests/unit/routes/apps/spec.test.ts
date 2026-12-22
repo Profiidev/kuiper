@@ -15,6 +15,7 @@ import {
   advancedStep,
   dataStep,
   formatData,
+  loginStep,
   newHost,
   reformatData,
   routing,
@@ -259,6 +260,31 @@ describe('settings validation', () => {
 
 describe('hidden fields', () => {
   const base = () => formatData(full);
+
+  it('needs a kind of login and a callback for the own login', () => {
+    const form = base();
+    expect(form.appLogin).toBe(true);
+    expect(errors({ ...form, appLogin: false, forwardAuth: false })).toContain(
+      'oidc: Turn on at least one kind of login'
+    );
+    expect(errors({ ...form, redirectPath: 'cb' })).toContain(
+      'redirectPath: Must start with /'
+    );
+    expect(errors({ ...form, oidcGroups: [] })).toContain(
+      'oidcGroups: Add at least one group'
+    );
+    // Forward auth alone ignores and drops the own login settings
+    const forward = { ...form, appLogin: false, redirectPath: 'cb' };
+    expect(errors(forward)).toEqual([]);
+    expect(reformatData(forward).oidc).toEqual({
+      forwardAuth: true,
+      groups: ['Admins']
+    });
+    expect(errors({ ...form, appLogin: false, oidc: [OFF] })).toEqual([]);
+    // Turning OIDC on later starts with forward auth
+    expect(formatData({ image: 'x' }).forwardAuth).toBe(true);
+    expect(loginStep.parse({}).forwardAuth).toBe(true);
+  });
 
   it('sends empty access from the create flow without access fields', () => {
     const { groups: _g, users: _u, ...form } = base();

@@ -43,28 +43,31 @@
   <FormSwitch
     {...props}
     key="forwardAuth"
-    label="Require login in front of the app (forward auth)"
+    label="Login in front of the app (forward auth)"
   />
-  <FormInput
-    {...props}
-    key="redirectPath"
-    label="Redirect path"
-    placeholder="/auth/callback"
-  />
-  <div class="grid gap-2 sm:grid-cols-2">
+  <FormSwitch {...props} key="appLogin" label="The app logs in itself" />
+  {#if $form.appLogin}
     <FormInput
       {...props}
-      key="clientIdKey"
-      label="Client ID variable"
-      placeholder={OIDC_DEFAULT_KEYS.clientIdKey}
+      key="redirectPath"
+      label="Redirect path"
+      placeholder="/auth/callback"
     />
-    <FormInput
-      {...props}
-      key="clientSecretKey"
-      label="Client secret variable"
-      placeholder={OIDC_DEFAULT_KEYS.clientSecretKey}
-    />
-  </div>
+    <div class="grid gap-2 sm:grid-cols-2">
+      <FormInput
+        {...props}
+        key="clientIdKey"
+        label="Client ID variable"
+        placeholder={OIDC_DEFAULT_KEYS.clientIdKey}
+      />
+      <FormInput
+        {...props}
+        key="clientSecretKey"
+        label="Client secret variable"
+        placeholder={OIDC_DEFAULT_KEYS.clientSecretKey}
+      />
+    </div>
+  {/if}
 {/if}
 
 <FormSelect

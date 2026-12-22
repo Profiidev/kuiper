@@ -199,10 +199,13 @@ export const data = z.object({
 });
 
 export const login = z.object({
+  // Form only: the app has its own login, a redirect path is set
+  appLogin: z.boolean().default(false),
   clientIdKey: z.string().trim().default(''),
   clientSecretKey: z.string().trim().default(''),
   egressPorts: z.array(z.string()).default([]),
-  forwardAuth: z.boolean().default(false),
+  // On by default, it needs no further settings
+  forwardAuth: z.boolean().default(true),
   network: select(OFF),
   oidc: select(OFF),
   oidcGroups: z.array(z.string()).default([]),
@@ -278,6 +281,32 @@ const checkData = (form: z.infer<typeof data>, ctx: z.RefinementCtx) => {
   }
 };
 
+/** A chosen OIDC provider needs a login, the app's own one needs its callback. */
+const checkLogin = (form: z.infer<typeof login>, ctx: z.RefinementCtx) => {
+  if (one(form.oidc, OFF) === OFF) {
+    return;
+  }
+  if (!form.forwardAuth && !form.appLogin) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Turn on at least one kind of login',
+      // Shortcut: Pleiades FormSwitch shows errors beside the switch, move to it once fixed
+      path: ['oidc']
+    });
+  }
+  if (form.appLogin) {
+    checkAt(absolutePath, form.redirectPath, ['redirectPath'], ctx);
+  }
+  // Only members of these groups can log in
+  if (form.oidcGroups.length === 0) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Add at least one group',
+      path: ['oidcGroups']
+    });
+  }
+};
+
 /** Same for probes that are off. */
 const checkProbes = (form: z.infer<typeof advanced>, ctx: z.RefinementCtx) => {
   for (const name of ['liveness', 'readiness'] as const) {
@@ -289,6 +318,7 @@ const checkProbes = (form: z.infer<typeof advanced>, ctx: z.RefinementCtx) => {
 
 export const routingStep = routing.superRefine(checkRouting);
 export const dataStep = data.superRefine(checkData);
+export const loginStep = login.superRefine(checkLogin);
 export const advancedStep = advanced.superRefine(checkProbes);
 
 /** Port references must name a defined port. */
@@ -323,6 +353,7 @@ export const settings = fullSpec
   .superRefine(checkPorts)
   .superRefine(checkRouting)
   .superRefine(checkData)
+  .superRefine(checkLogin)
   .superRefine(checkProbes);
 
 export type SettingsForm = FormValue<typeof settings>;
@@ -369,12 +400,13 @@ const quantityText = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
 const formatIntegrations = (spec: AppSpec) => ({
+  appLogin: Boolean(spec.oidc?.redirectPath),
   clientIdKey: spec.oidc?.clientIdKey ?? '',
   clientSecretKey: spec.oidc?.clientSecretKey ?? '',
   database: [claimValue(spec.database)],
   databaseEnv: rows(spec.database?.env),
   egressPorts: (spec.network?.egressPorts ?? []).map(String),
-  forwardAuth: spec.oidc?.forwardAuth ?? false,
+  forwardAuth: spec.oidc ? (spec.oidc.forwardAuth ?? false) : true,
   groups: spec.access?.groups ?? [],
   network: [claimValue(spec.network)],
   oidc: [claimValue(spec.oidc)],
@@ -486,11 +518,11 @@ export const reformatData = (form: SettingsForm): AppSpec => {
       egressPorts: form.egressPorts.map(Number)
     }),
     oidc: claim(form.oidc, {
-      clientIdKey: unset(form.clientIdKey),
-      clientSecretKey: unset(form.clientSecretKey),
+      clientIdKey: form.appLogin ? unset(form.clientIdKey) : undefined,
+      clientSecretKey: form.appLogin ? unset(form.clientSecretKey) : undefined,
       forwardAuth: form.forwardAuth,
       groups: form.oidcGroups,
-      redirectPath: unset(form.redirectPath)
+      redirectPath: form.appLogin ? unset(form.redirectPath) : undefined
     }),
     ports: form.ports,
     probes: {

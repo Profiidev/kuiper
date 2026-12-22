@@ -28,6 +28,12 @@ impl Integration for OidcProviderSpec {
     let Some(positron) = &self.positron else {
       return Ok(out);
     };
+    // without an access no one could log in
+    if claim.groups.is_empty() {
+      return Err(PlanError::Invalid(
+        "OIDC needs at least one group allowed to log in".into(),
+      ));
+    }
 
     let mut paths = Vec::new();
     paths.extend(claim.redirect_path.as_deref());
@@ -109,10 +115,13 @@ impl Integration for OidcProviderSpec {
       out.ingress.middlewares.push(middleware);
     }
 
-    out.env = vec![
-      secret_env(&claim.client_id_key, &secret, &claim.client_id_key),
-      secret_env(&claim.client_secret_key, &secret, &claim.client_secret_key),
-    ];
+    // only an app with its own login reads the client, forward auth takes it from the Secret
+    if claim.redirect_path.is_some() {
+      out.env = vec![
+        secret_env(&claim.client_id_key, &secret, &claim.client_id_key),
+        secret_env(&claim.client_secret_key, &secret, &claim.client_secret_key),
+      ];
+    }
     Ok(out)
   }
 }
@@ -169,6 +178,7 @@ mod test {
   fn forward_auth_adds_middleware_and_cookie_secret() {
     let claim = OidcClaim {
       forward_auth: true,
+      groups: vec!["Web".into()],
       ..Default::default()
     };
     let out = spec().contribute(&app(hosts()), &claim).unwrap();
@@ -193,17 +203,32 @@ mod test {
       "https://sso.example.com/api/oauth"
     );
     assert_eq!(out.ingress.middlewares, vec!["web-oidc"]);
+    // the app has no login of its own, so it gets no client variables
+    assert!(out.env.is_empty());
   }
 
   #[test]
   fn needs_host_and_path() {
+    let claim = OidcClaim {
+      groups: vec!["Web".into()],
+      ..Default::default()
+    };
+    let invalid = |e: PlanError| matches!(e, PlanError::Invalid(m) if m.contains("host"));
     let err = spec()
-      .contribute(&app(json!({ "image": "nginx" })), &OidcClaim::default())
+      .contribute(&app(json!({ "image": "nginx" })), &claim)
       .unwrap_err();
-    assert!(matches!(err, PlanError::Invalid(_)));
-    let err = spec()
-      .contribute(&app(hosts()), &OidcClaim::default())
-      .unwrap_err();
-    assert!(matches!(err, PlanError::Invalid(_)));
+    assert!(invalid(err));
+    let err = spec().contribute(&app(hosts()), &claim).unwrap_err();
+    assert!(invalid(err));
+  }
+
+  #[test]
+  fn needs_a_group() {
+    let claim = OidcClaim {
+      forward_auth: true,
+      ..Default::default()
+    };
+    let err = spec().contribute(&app(hosts()), &claim).unwrap_err();
+    assert!(matches!(err, PlanError::Invalid(m) if m.contains("group")));
   }
 }

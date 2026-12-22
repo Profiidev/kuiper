@@ -496,6 +496,53 @@ test.describe('app create', () => {
     await expect(page.getByText(/An empty name/).first()).toBeVisible();
   });
 
+  test('forward auth needs no client settings, the own login does', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page, 5);
+    await expect(
+      page.getByText('Login and network', { exact: true })
+    ).toBeVisible();
+    await select(page, 'OIDC login').click();
+    await page.getByRole('option').nth(1).click();
+    await page.keyboard.press('Escape');
+
+    // Forward auth is on from the start, turned off a login is missing
+    await page.getByText('Login in front of the app').click();
+    await next(page);
+    // The error sits below the provider select, not beside a switch
+    const error = page.getByText('Turn on at least one kind of login');
+    await expect(error).toBeVisible();
+    const box = await select(page, 'OIDC login').boundingBox();
+    expect((await error.boundingBox())?.y).toBeGreaterThan(
+      (box?.y ?? 0) + (box?.height ?? 0) - 1
+    );
+
+    await expect(page.getByText('Add at least one group')).toBeVisible();
+    const groups = page.getByPlaceholder('Group name');
+    await groups.fill('Web');
+    await groups.press('Enter');
+    await page.getByText('Login in front of the app').click();
+    await expect(page.getByLabel('Redirect path')).toHaveCount(0);
+    await page.getByText('The app logs in itself').click();
+    await expect(page.getByLabel('Client ID variable')).toBeVisible();
+    await page.getByLabel('Redirect path').fill('/cb');
+    // Switched off again, the own login settings are not sent
+    await page.getByText('The app logs in itself').click();
+
+    await next(page);
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
+    );
+    await page.getByRole('button', { name: 'Create' }).click();
+    const body = (await request).postDataJSON();
+    expect(body.spec.oidc.forwardAuth).toBe(true);
+    expect(body.spec.oidc.groups).toEqual(['Web']);
+    expect(body.spec.oidc.redirectPath).toBeUndefined();
+  });
+
   test('tag inputs are as high as text inputs', async ({ page }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
