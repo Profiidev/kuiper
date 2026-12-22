@@ -4,14 +4,14 @@
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import type { Port, ProviderInfo } from '#lib/client/index.ts';
   import {
-    DEFAULT,
-    FIRST_PORT,
+    NO_PORT,
     INHERIT,
     OFF,
     dnsProxy,
     portOptions,
     providerOptions
   } from '../spec';
+  import { newHost } from '../schema.svelte';
   import CardList from './CardList.svelte';
   import RowList from './RowList.svelte';
 
@@ -28,7 +28,20 @@
 
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
-  const ports = $derived(definedPorts ?? $form.ports ?? []);
+  const ports: Port[] = $derived(definedPorts ?? $form.ports ?? []);
+  const first = $derived(ports.find((p) => p.name)?.name ?? NO_PORT);
+
+  type Hosts = { paths: { port: string[] }[] }[];
+  // Paths without a port yet route to the first port, once one is defined
+  $effect(() => {
+    const hosts = $form.hosts as Hosts;
+    if (first && hosts.some((h) => h.paths.some((p) => !p.port[0]))) {
+      $form.hosts = hosts.map((h) => ({
+        ...h,
+        paths: h.paths.map((p) => (p.port[0] ? p : { ...p, port: [first] }))
+      }));
+    }
+  });
 
   const proxied = [
     { label: 'Provider default', value: INHERIT },
@@ -54,14 +67,7 @@
     item="Host"
     addLabel="Add host"
     height="h-86"
-    newItem={() => ({
-      cert: [DEFAULT],
-      dns: [DEFAULT],
-      host: '',
-      // a host almost always routes somewhere, so start with one path
-      paths: [{ path: '/', port: [FIRST_PORT] }],
-      proxied: [INHERIT]
-    })}
+    newItem={newHost}
   >
     {#snippet head(i)}
       <FormInput
@@ -110,7 +116,7 @@
         columns="1fr 1fr"
         labelled
         scroll="h-20"
-        newRow={() => ({ path: '/', port: [FIRST_PORT] })}
+        newRow={() => ({ path: '/', port: [first] })}
       >
         {#snippet row(j)}
           <FormInput

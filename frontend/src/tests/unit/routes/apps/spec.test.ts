@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   CLUSTER_DEFAULT,
   DEFAULT,
-  FIRST_PORT,
+  NO_PORT,
   OFF,
   dnsProxy,
   portOptions,
@@ -11,8 +11,13 @@ import {
   storageClassOptions
 } from '#routes/apps/spec.ts';
 import {
+  advancedStep,
   formatData,
+  integrationsStep,
+  newHost,
   reformatData,
+  routing,
+  routingStep,
   secretValues,
   settings
 } from '#routes/apps/schema.svelte.ts';
@@ -89,12 +94,16 @@ describe('settings mapping', () => {
           cert: 'le',
           dns: 'cf',
           host: 'b.example.com',
-          paths: [{ path: '/api', port: 'grpc' }, { path: '/' }],
+          // The form names the first port the API would pick
+          paths: [
+            { path: '/api', port: 'grpc' },
+            { path: '/', port: 'http' }
+          ],
           proxied: false
         }
       ],
       imagePullSecrets: [],
-      probes: { readiness: { path: '/health' } },
+      probes: { readiness: { path: '/health', port: 'http' } },
       secrets: {
         ...full.secrets,
         external: [
@@ -127,8 +136,12 @@ describe('settings mapping', () => {
     expect(form.liveness).toEqual({
       enabled: false,
       path: '/',
-      port: [FIRST_PORT]
+      port: [NO_PORT]
     });
+    expect(
+      formatData({ image: 'x', ports: [{ name: 'web', port: 80 }] }).liveness
+        .port
+    ).toEqual(['web']);
     const spec = reformatData(form);
     expect(spec.database).toBeUndefined();
     expect(spec.ingress).toBeUndefined();
@@ -168,15 +181,14 @@ describe('settings mapping', () => {
   it('maps no provider to null and the default to a missing field', () => {
     const form = formatData({
       hosts: [{ cert: null, dns: null, host: 'a.b' }, { host: 'c.d' }],
-      image: 'x',
-      ingress: null
+      image: 'x'
     });
-    expect(form.ingress).toEqual([OFF]);
+    expect(formatData({ image: 'x', ingress: null }).ingress).toEqual([OFF]);
     expect(form.hosts[0].cert).toEqual([OFF]);
     expect(form.hosts[0].dns).toEqual([OFF]);
     expect(form.hosts[1].cert).toEqual([DEFAULT]);
     const spec = reformatData(form);
-    expect(spec.ingress).toBeNull();
+    expect(reformatData({ ...form, ingress: [OFF] }).ingress).toBeNull();
     expect(spec.hosts?.[0]).toMatchObject({ cert: null, dns: null });
     expect(json(spec.hosts?.[1])).toEqual({ host: 'c.d', paths: [] });
   });
@@ -231,9 +243,9 @@ describe('settings validation', () => {
         volumes: [{ ...form.volumes[0], size: 'big' }]
       })
     ).toEqual([
-      'hosts.0.host: A domain name like app.example.com',
       'files.0.path: Must start with /',
-      'volumes.0.size: Like 500m, 1, 256Mi or 1Gi'
+      'volumes.0.size: Like 500m, 1, 256Mi or 1Gi',
+      'hosts.0.host: A domain name like app.example.com'
     ]);
   });
 
@@ -242,6 +254,52 @@ describe('settings validation', () => {
       secrets: [{ key: 'A', value: '' }]
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('hidden fields', () => {
+  const base = () => formatData(full);
+
+  it('does not check database variables without a database', () => {
+    const rows = [{ key: '', value: '' }];
+    expect(errors({ ...base(), database: [OFF], databaseEnv: rows })).toEqual(
+      []
+    );
+    expect(
+      errors({ ...base(), database: [DEFAULT], databaseEnv: rows })
+    ).toEqual([
+      'databaseEnv.0.key: Letters, digits and _ . - only',
+      'databaseEnv.0.value: Required'
+    ]);
+    expect(
+      integrationsStep.safeParse({ database: [OFF], databaseEnv: rows }).success
+    ).toBe(true);
+  });
+
+  it('does not check the probe of a probe that is off', () => {
+    const off = { enabled: false, path: 'bad', port: [NO_PORT] };
+    expect(errors({ ...base(), liveness: off })).toEqual([]);
+    expect(errors({ ...base(), liveness: { ...off, enabled: true } })).toEqual([
+      'liveness.port: Choose a port',
+      'liveness.path: Must start with /'
+    ]);
+    expect(advancedStep.safeParse({ liveness: off }).success).toBe(true);
+  });
+
+  it('does not check or send hosts without an ingress provider', () => {
+    const hosts = [newHost()];
+    expect(errors({ ...base(), hosts, ingress: [OFF] })).toEqual([]);
+    expect(errors({ ...base(), hosts, ingress: [DEFAULT] })).toContain(
+      'hosts.0.host: A domain name like app.example.com'
+    );
+    expect(routingStep.safeParse({ hosts, ingress: [OFF] }).success).toBe(true);
+    expect(reformatData({ ...base(), hosts, ingress: [OFF] }).hosts).toEqual(
+      []
+    );
+  });
+
+  it('starts the create flow with one host', () => {
+    expect(routing.parse({}).hosts).toEqual([newHost()]);
   });
 });
 
@@ -301,15 +359,12 @@ describe('helpers', () => {
     expect(storageClassOptions([])[0].label).toBe('Cluster default');
   });
 
-  it('lists named ports after the first port option', () => {
+  it('lists the named ports', () => {
     expect(
       portOptions([
         { name: 'http', port: 80 },
         { name: '', port: 81 }
       ])
-    ).toEqual([
-      { label: 'First port (http)', value: FIRST_PORT },
-      { label: 'http (80)', value: 'http' }
-    ]);
+    ).toEqual([{ label: 'http (80)', value: 'http' }]);
   });
 });

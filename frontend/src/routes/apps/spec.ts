@@ -5,7 +5,8 @@ export const OFF = '';
 export const DEFAULT = 'default';
 
 /** Select value of a port reference: the first port of the app. */
-export const FIRST_PORT = '';
+/** A port select without a choice yet, only when no port is defined. */
+export const NO_PORT = '';
 
 /** Select value of a tri-state switch: keep the provider setting. */
 export const INHERIT = '';
@@ -74,15 +75,10 @@ export const storageClassOptions = (classes: StorageClassInfo[]) => {
 };
 
 /** Select options for a port reference. */
-export const portOptions = (ports: { name: string; port: number }[]) => [
-  {
-    label: ports[0]?.name ? `First port (${ports[0].name})` : 'First port',
-    value: FIRST_PORT
-  },
-  ...ports
+export const portOptions = (ports: { name: string; port: number }[]) =>
+  ports
     .filter((p) => p.name)
-    .map((p) => ({ label: `${p.name} (${p.port})`, value: p.name }))
-];
+    .map((p) => ({ label: `${p.name} (${p.port})`, value: p.name }));
 
 /**
  * Edit of the secret values: an empty value keeps the stored one, a missing key is removed. The

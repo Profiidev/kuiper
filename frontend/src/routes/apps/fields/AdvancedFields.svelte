@@ -5,7 +5,7 @@
   import FormTags from '@profidev/pleiades/components/form/form-tags.svelte';
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import type { Port } from '#lib/client/index.ts';
-  import { portOptions } from '../spec';
+  import { NO_PORT, portOptions } from '../spec';
   import RowList from './RowList.svelte';
 
   interface Props {
@@ -20,7 +20,17 @@
 
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
-  const ports = $derived(definedPorts ?? $form.ports ?? []);
+  const ports: Port[] = $derived(definedPorts ?? $form.ports ?? []);
+  const first = $derived(ports.find((p) => p.name)?.name ?? NO_PORT);
+
+  // Probes without a port yet check the first port, once one is defined
+  $effect(() => {
+    for (const key of ['liveness', 'readiness']) {
+      if (first && !$form[key]?.port?.[0]) {
+        $form[key] = { ...$form[key], port: [first] };
+      }
+    }
+  });
 
   const probes = [
     { key: 'readiness', label: 'Readiness probe (traffic only when ready)' },

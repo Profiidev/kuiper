@@ -60,6 +60,8 @@ test.describe('app create', () => {
     await page.getByPlaceholder('my-app').fill(name);
     await page.getByLabel('Image').fill('nginx:1');
     await next(page);
+    // The routing step starts with one host
+    await page.getByLabel('Host', { exact: true }).fill('web.example.com');
   };
 
   test('creates an app with rows on every step', async ({ page }) => {
@@ -70,8 +72,6 @@ test.describe('app create', () => {
     await page.getByLabel('Port', { exact: true }).nth(1).fill('8080');
     await fillApp(page, 'web');
 
-    await page.getByRole('button', { name: 'Add host' }).click();
-    await page.getByLabel('Host', { exact: true }).fill('web.example.com');
     // A new host starts with one path
     await expect(page.getByLabel('Path', { exact: true })).toHaveValue('/');
     await page.getByLabel('Path', { exact: true }).fill('/api');
@@ -160,7 +160,6 @@ test.describe('app create', () => {
     await expect(page.getByLabel('Port name').last()).toBeInViewport();
     await fillApp(page, 'web');
 
-    await page.getByRole('button', { name: 'Add host' }).click();
     // Measured once the step change has settled
     await expect(page.getByLabel('Host', { exact: true })).toBeVisible();
     const routingHeight = await formHeight(page);
@@ -195,8 +194,6 @@ test.describe('app create', () => {
       await expect(page.getByRole('option')).toHaveCount(0);
     };
 
-    await page.getByRole('button', { name: 'Add host' }).click();
-    await page.getByLabel('Host', { exact: true }).fill('web.example.com');
     // The default DNS provider has a proxy setting, the other one not
     await expect(select(page, 'DNS proxy')).toBeVisible();
     await pick('DNS', 'plain (externalDns)');
@@ -266,11 +263,39 @@ test.describe('app create', () => {
     ]);
   });
 
-  test('names the first port in the path port select', async ({ page }) => {
+  test('routes new paths to the first port', async ({ page }) => {
     await gotoReady(page, '/apps/create');
     await fillApp(page, 'web');
-    await page.getByRole('button', { name: 'Add host' }).click();
-    await expect(select(page, 'Port')).toHaveText('First port (http)');
+    await expect(select(page, 'Port')).toHaveText('http (80)');
+    await select(page, 'Port').click();
+    await expect(page.getByRole('option')).toHaveText(['http (80)']);
+    await page.keyboard.press('Escape');
+
+    await next(page, 4);
+    await page.getByText('Readiness probe').click();
+    await expect(select(page, 'Port')).toHaveText('http (80)');
+  });
+
+  test('hidden integration settings do not block the step', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page, 3);
+    await select(page, 'Database').click();
+    await page.getByRole('option', { exact: true, name: /^postgres/ }).click();
+    await page.keyboard.press('Escape');
+    await page.getByText('Database variables').click();
+    await page.getByRole('button', { name: 'Add variable' }).click();
+
+    await next(page);
+    await expect(page.getByText('Required').first()).toBeVisible();
+
+    await select(page, 'Database').click();
+    await page.getByRole('option', { exact: true, name: 'None' }).click();
+    await page.keyboard.press('Escape');
+    await next(page);
+    await expect(page.getByText('Advanced', { exact: true })).toBeVisible();
   });
 
   test('tag inputs are as high as text inputs', async ({ page }) => {

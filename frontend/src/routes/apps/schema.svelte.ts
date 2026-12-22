@@ -4,8 +4,8 @@ import type { AppSpec, Host, HttpProbe } from '#lib/client/index.ts';
 import {
   CLUSTER_DEFAULT,
   DEFAULT,
-  FIRST_PORT,
   INHERIT,
+  NO_PORT,
   OFF,
   STORAGE_KEYS
 } from './spec';
@@ -84,7 +84,7 @@ const hostName = z
     /^(?:\*\.)?[a-z0-9](?:[-a-z0-9]*[a-z0-9])?(?:\.[a-z0-9](?:[-a-z0-9]*[a-z0-9])?)+$/,
     'A domain name like app.example.com'
   );
-const hostPath = z.object({ path: absolutePath, port: select(FIRST_PORT) });
+const hostPath = z.object({ path: absolutePath, port: select(NO_PORT) });
 
 const host = z.object({
   cert: select(DEFAULT),
@@ -94,11 +94,12 @@ const host = z.object({
   proxied: select(INHERIT)
 });
 
-const noProbe = { enabled: false, path: '/', port: [FIRST_PORT] };
+const noProbe = { enabled: false, path: '/', port: [NO_PORT] };
+// The path is only checked while the probe is on, see `checkProbes`
 const probe = z
   .object({
     enabled: z.boolean(),
-    path: absolutePath,
+    path: z.string().trim(),
     port: z.array(z.string())
   })
   .default(noProbe);
@@ -121,8 +122,29 @@ export const app = z.object({
   replicas: z.number().int().min(0).max(100).default(1)
 });
 
+/** A host routing `/` to the first port, `RoutingFields` fills in the port. */
+export const newHost = () => ({
+  cert: [DEFAULT],
+  dns: [DEFAULT],
+  host: '',
+  paths: [{ path: '/', port: [NO_PORT] }],
+  proxied: [INHERIT]
+});
+
+const loosePath = z.object({ path: z.string(), port: select(NO_PORT) });
+
+// Hosts are only checked while an ingress provider is chosen, see `checkRouting`
+const looseHost = z.object({
+  cert: select(DEFAULT),
+  dns: select(DEFAULT),
+  host: z.string(),
+  paths: z.array(loosePath),
+  proxied: select(INHERIT)
+});
+
 export const routing = z.object({
-  hosts: list(host, 'host', 'Host'),
+  // Most apps are web apps, so the form starts with one host
+  hosts: z.array(looseHost).default(() => [newHost()]),
   ingress: select(DEFAULT)
 });
 
@@ -159,11 +181,14 @@ const volume = z.object({
 
 export const storage = z.object({ volumes: list(volume, 'name', 'Name') });
 
+const looseKeyValue = z.object({ key: z.string(), value: z.string() });
+
 export const integrations = z.object({
   clientIdKey: z.string().trim().default(''),
   clientSecretKey: z.string().trim().default(''),
   database: select(OFF),
-  databaseEnv: list(requiredKeyValue, 'key', 'Key'),
+  // Only checked while a database is chosen, see `checkIntegrations`
+  databaseEnv: z.array(looseKeyValue).default([]),
   egressPorts: z.array(z.string()).default([]),
   forwardAuth: z.boolean().default(false),
   groups: z.array(z.string()).default([]),
@@ -202,12 +227,68 @@ const fullSpec = app
   .extend(integrations.shape)
   .extend(advanced.shape);
 
+/** Reports the issues of `schema` for `value` at `path`. */
+const checkAt = (
+  schema: z.ZodType,
+  value: unknown,
+  path: PropertyKey[],
+  ctx: z.RefinementCtx
+) => {
+  for (const issue of schema.safeParse(value).error?.issues ?? []) {
+    ctx.addIssue({
+      code: 'custom',
+      message: issue.message,
+      path: [...path, ...issue.path]
+    });
+  }
+};
+
+const exposed = (form: { ingress: string[] }) =>
+  one(form.ingress, DEFAULT) !== OFF;
+
+/** Hosts only count with an ingress provider, hidden fields must not block. */
+const checkRouting = (form: z.infer<typeof routing>, ctx: z.RefinementCtx) => {
+  if (exposed(form)) {
+    checkAt(list(host, 'host', 'Host'), form.hosts, ['hosts'], ctx);
+  }
+};
+
+/** Settings of an integration only count while it is on. */
+const checkIntegrations = (
+  form: z.infer<typeof integrations>,
+  ctx: z.RefinementCtx
+) => {
+  if (one(form.database, OFF) !== OFF) {
+    checkAt(
+      list(requiredKeyValue, 'key', 'Key'),
+      form.databaseEnv,
+      ['databaseEnv'],
+      ctx
+    );
+  }
+};
+
+/** Same for probes that are off. */
+const checkProbes = (form: z.infer<typeof advanced>, ctx: z.RefinementCtx) => {
+  for (const name of ['liveness', 'readiness'] as const) {
+    if (form[name].enabled) {
+      checkAt(absolutePath, form[name].path, [name, 'path'], ctx);
+    }
+  }
+};
+
+export const routingStep = routing.superRefine(checkRouting);
+export const integrationsStep = integrations.superRefine(checkIntegrations);
+export const advancedStep = advanced.superRefine(checkProbes);
+
 /** Port references must name a defined port. */
 const checkPorts = (form: z.infer<typeof fullSpec>, ctx: z.RefinementCtx) => {
   const names = new Set(form.ports.map((p) => p.name));
   const check = (value: string[], path: (string | number)[]) => {
-    const name = one(value, FIRST_PORT);
-    if (name !== FIRST_PORT && !names.has(name)) {
+    const name = one(value, NO_PORT);
+    if (name === NO_PORT) {
+      ctx.addIssue({ code: 'custom', message: 'Choose a port', path });
+    } else if (!names.has(name)) {
       ctx.addIssue({
         code: 'custom',
         message: `Port ${name} does not exist`,
@@ -215,17 +296,24 @@ const checkPorts = (form: z.infer<typeof fullSpec>, ctx: z.RefinementCtx) => {
       });
     }
   };
-  for (const [i, h] of form.hosts.entries()) {
+  for (const [i, h] of exposed(form) ? form.hosts.entries() : []) {
     for (const [j, p] of h.paths.entries()) {
       check(p.port, ['hosts', i, 'paths', j, 'port']);
     }
   }
-  check(form.liveness.port, ['liveness', 'port']);
-  check(form.readiness.port, ['readiness', 'port']);
+  for (const name of ['liveness', 'readiness'] as const) {
+    if (form[name].enabled) {
+      check(form[name].port, [name, 'port']);
+    }
+  }
 };
 
 /** Everything the settings of an existing app edit. */
-export const settings = fullSpec.superRefine(checkPorts);
+export const settings = fullSpec
+  .superRefine(checkPorts)
+  .superRefine(checkRouting)
+  .superRefine(checkIntegrations)
+  .superRefine(checkProbes);
 
 export type SettingsForm = FormValue<typeof settings>;
 
@@ -254,12 +342,12 @@ const claim = <T extends object>(value: string[], rest: T) => {
     : { ...rest, provider: provider(selected) };
 };
 
-const probeForm = (p?: HttpProbe | null) =>
-  p ? { enabled: true, path: p.path, port: [p.port ?? FIRST_PORT] } : noProbe;
+const probeForm = (first: string, p?: HttpProbe | null) =>
+  p
+    ? { enabled: true, path: p.path, port: [p.port ?? first] }
+    : { ...noProbe, port: [first] };
 const probeSpec = (p: SettingsForm['liveness']) =>
-  p.enabled
-    ? { path: p.path, port: unset(one(p.port, FIRST_PORT)) }
-    : undefined;
+  p.enabled ? { path: p.path, port: unset(one(p.port, NO_PORT)) } : undefined;
 
 /** Only the values that are set, `undefined` without any. */
 const setValues = (values: Record<string, string>) => {
@@ -289,13 +377,13 @@ const formatIntegrations = (spec: AppSpec) => ({
   users: spec.access?.users ?? []
 });
 
-const formatHost = (h: Host) => ({
+const formatHost = (first: string) => (h: Host) => ({
   cert: [fromChoice(h.cert)],
   dns: [fromChoice(h.dns)],
   host: h.host,
   paths: (h.paths ?? []).map((p) => ({
     path: p.path ?? '/',
-    port: [p.port ?? FIRST_PORT]
+    port: [p.port ?? first]
   })),
   proxied: [typeof h.proxied === 'boolean' ? String(h.proxied) : INHERIT]
 });
@@ -321,12 +409,15 @@ const formatConfig = (spec: AppSpec) => ({
   }))
 });
 
+/** The API routes to the first port when none is named, the form names it. */
+const firstPort = (spec: AppSpec) => spec.ports?.[0]?.name ?? NO_PORT;
+
 const formatAdvanced = (spec: AppSpec) => ({
   args: spec.args ?? [],
   command: spec.command ?? [],
   imagePullSecrets: spec.imagePullSecrets ?? [],
-  liveness: probeForm(spec.probes?.liveness),
-  readiness: probeForm(spec.probes?.readiness),
+  liveness: probeForm(firstPort(spec), spec.probes?.liveness),
+  readiness: probeForm(firstPort(spec), spec.probes?.readiness),
   resources: {
     limitsCpu: quantityText(spec.resources?.limits?.cpu),
     limitsMemory: quantityText(spec.resources?.limits?.memory),
@@ -340,7 +431,7 @@ export const formatData = (spec: AppSpec): SettingsForm => ({
   ...formatConfig(spec),
   ...formatIntegrations(spec),
   ...formatAdvanced(spec),
-  hosts: (spec.hosts ?? []).map(formatHost),
+  hosts: (spec.hosts ?? []).map(formatHost(firstPort(spec))),
   image: spec.image,
   ingress: [fromChoice(spec.ingress)],
   ports: spec.ports ?? [],
@@ -365,7 +456,8 @@ export const reformatData = (form: SettingsForm): AppSpec => {
     }),
     env: toRecord(form.env),
     files: form.files,
-    hosts: form.hosts.map((h) => {
+    // Without an ingress provider the hosts are hidden and not checked, so not sent
+    hosts: (exposed(form) ? form.hosts : []).map((h) => {
       const proxied = one(h.proxied, INHERIT);
       return {
         cert: toChoice(h.cert),
@@ -373,7 +465,7 @@ export const reformatData = (form: SettingsForm): AppSpec => {
         host: h.host,
         paths: h.paths.map((p) => ({
           path: p.path,
-          port: unset(one(p.port, FIRST_PORT))
+          port: unset(one(p.port, NO_PORT))
         })),
         proxied: proxied === INHERIT ? undefined : proxied === 'true'
       };
