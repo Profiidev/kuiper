@@ -10,10 +10,9 @@ use k8s_openapi::{
     apps::v1::{Deployment, DeploymentSpec, DeploymentStrategy},
     core::v1::{
       ConfigMap, ConfigMapEnvSource, ConfigMapVolumeSource, Container, ContainerPort,
-      EnvFromSource, HTTPGetAction, KeyToPath, LocalObjectReference, PersistentVolumeClaim,
+      EnvFromSource, HTTPGetAction, LocalObjectReference, PersistentVolumeClaim,
       PersistentVolumeClaimSpec, PersistentVolumeClaimVolumeSource, PodSpec, PodTemplateSpec,
-      Probe, ProjectedVolumeSource, SecretProjection, Service, ServicePort, ServiceSpec, Volume,
-      VolumeMount, VolumeProjection, VolumeResourceRequirements,
+      Probe, Service, ServicePort, ServiceSpec, Volume, VolumeMount, VolumeResourceRequirements,
     },
   },
   apimachinery::pkg::{
@@ -345,44 +344,6 @@ fn base(app: &App, image: &str, extra: &Contribution) -> PlanResult<Vec<DynamicO
     }
   }
 
-  if !spec.secrets.files.is_empty() {
-    // a key only exists in one of both secrets
-    let (generated, values): (Vec<KeyToPath>, Vec<KeyToPath>) = spec
-      .secrets
-      .files
-      .iter()
-      .enumerate()
-      .map(|(i, f)| KeyToPath {
-        key: f.key.clone(),
-        path: format!("file-{i}"),
-        ..Default::default()
-      })
-      .partition(|item| spec.secrets.generate.iter().any(|g| g.key == item.key));
-    let source = |secret: String, items: Vec<KeyToPath>| VolumeProjection {
-      secret: Some(SecretProjection {
-        name: secret,
-        items: Some(items),
-        optional: Some(true),
-      }),
-      ..Default::default()
-    };
-    let mut sources = vec![source(values_secret(app), values)];
-    if !generated.is_empty() {
-      sources.push(source(generated_secret(app), generated));
-    }
-    volumes.push(Volume {
-      name: "kuiper-secret-files".into(),
-      projected: Some(ProjectedVolumeSource {
-        sources: Some(sources),
-        ..Default::default()
-      }),
-      ..Default::default()
-    });
-    for (i, file) in spec.secrets.files.iter().enumerate() {
-      mounts.push(file_mount("kuiper-secret-files", &file.path, i));
-    }
-  }
-
   volumes.extend(extra.volumes.iter().cloned());
   mounts.extend(extra.volume_mounts.iter().cloned());
 
@@ -620,7 +581,6 @@ mod test {
       "secrets": {
         "generate": [{ "key": "SECRET_KEY_BASE" }],
         "external": [{ "key": "apps/web" }],
-        "files": [{ "path": "/run/key", "key": "SECRET_KEY_BASE" }, { "path": "/run/token", "key": "TOKEN" }],
       },
       "imagePullSecrets": ["ghcr"],
       "database": {},
@@ -658,11 +618,6 @@ mod test {
       ["web-env", "web-values", "web-generated", "web-ext-0"]
     );
     assert_eq!(pod["imagePullSecrets"][0]["name"], "ghcr");
-
-    let projected = &pod["volumes"][2]["projected"]["sources"];
-    assert_eq!(projected[0]["secret"]["items"][0]["key"], "TOKEN");
-    assert_eq!(projected[1]["secret"]["name"], "web-generated");
-    assert_eq!(projected[1]["secret"]["items"][0]["key"], "SECRET_KEY_BASE");
 
     let pvc = find(&plan.objects, "PersistentVolumeClaim", "web-data");
     assert_eq!(pvc.data["spec"]["storageClassName"], "longhorn");

@@ -6,7 +6,6 @@
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import type { Port } from '#lib/client/index.ts';
   import { NO_PORT, portOptions } from '../spec';
-  import RowList from './RowList.svelte';
 
   interface Props {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -14,13 +13,21 @@
     disabled: boolean;
     /** Defined ports; the ports of this form when omitted. */
     ports?: Port[];
+    /** Registry login secrets of the apps namespace. */
+    pullSecrets: string[];
   }
 
-  const { ports: definedPorts, ...props }: Props = $props();
+  const { ports: definedPorts, pullSecrets, ...props }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
   const ports: Port[] = $derived(definedPorts ?? $form.ports ?? []);
+  // a chosen secret that was deleted since stays visible
+  const pullSecretOptions = $derived(
+    [...new Set([...pullSecrets, ...($form.imagePullSecrets ?? [])])].map(
+      (name) => ({ label: name, value: name })
+    )
+  );
   const first = $derived(ports.find((p) => p.name)?.name ?? NO_PORT);
 
   // Probes without a port yet check the first port, once one is defined
@@ -54,23 +61,25 @@
 
 {#each probes as probe (probe.key)}
   <FormSwitch {...props} key="{probe.key}.enabled" label={probe.label} />
-  {#if $form[probe.key]?.enabled}
-    <div class="grid gap-2 sm:grid-cols-2">
-      <FormInput
-        {...props}
-        key="{probe.key}.path"
-        label="Path"
-        placeholder="/health"
-      />
-      <FormSelect
-        {...props}
-        key="{probe.key}.port"
-        label="Port"
-        single
-        data={portOptions(ports)}
-      />
-    </div>
-  {/if}
+  <!-- always shown, so switching a probe keeps the height -->
+  {@const off = props.disabled || !$form[probe.key]?.enabled}
+  <div class="grid gap-2 sm:grid-cols-2">
+    <FormInput
+      {...props}
+      disabled={off}
+      key="{probe.key}.path"
+      label="Path"
+      placeholder="/health"
+    />
+    <FormSelect
+      {...props}
+      disabled={off}
+      key="{probe.key}.port"
+      label="Port"
+      single
+      data={portOptions(ports)}
+    />
+  </div>
 {/each}
 
 <div class="grid gap-2 sm:grid-cols-2">
@@ -84,33 +93,10 @@
   {/each}
 </div>
 
-<FormTags
+<FormSelect
   {...props}
   key="imagePullSecrets"
-  label="Image pull secrets (in the apps namespace)"
-  placeholder="registry-credentials"
+  label="Image pull secrets"
+  placeholder="Registry login secrets"
+  data={pullSecretOptions}
 />
-
-<RowList
-  {...props}
-  key="secretFiles"
-  label="Secrets mounted as files"
-  addLabel="Add secret file"
-  columns="1fr 1fr"
-  newRow={() => ({ key: '', path: '' })}
->
-  {#snippet row(i)}
-    <FormInput
-      {...props}
-      key="secretFiles[{i}].key"
-      aria-label="Secret key"
-      placeholder="TLS_KEY"
-    />
-    <FormInput
-      {...props}
-      key="secretFiles[{i}].path"
-      aria-label="Mount path"
-      placeholder="/run/secrets/tls.key"
-    />
-  {/snippet}
-</RowList>

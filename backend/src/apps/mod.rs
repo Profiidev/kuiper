@@ -26,7 +26,7 @@ use chrono::Utc;
 use futures_util::{AsyncBufReadExt, StreamExt};
 use http::StatusCode;
 use k8s_openapi::api::{
-  core::v1::{Event, Pod},
+  core::v1::{Event, Pod, Secret},
   storage::v1::StorageClass,
 };
 use kube::{
@@ -71,6 +71,10 @@ pub fn router() -> ApiRouter {
     .api_route(
       "/storage-classes",
       get_with(list_storage_classes, |op| op.id("listStorageClasses")),
+    )
+    .api_route(
+      "/pull-secrets",
+      get_with(list_pull_secrets, |op| op.id("listPullSecrets")),
     )
     .api_route("/{name}", get_with(get_app, |op| op.id("getApp")))
     .api_route("/{name}", put_with(update_app, |op| op.id("updateApp")))
@@ -236,7 +240,7 @@ async fn get_app(
 
 /// A DNS label, the format of app names.
 /// Names of the static routes next to `/{name}`, an app with one would be unreachable.
-const RESERVED: [&str; 3] = ["principals", "providers", "storage-classes"];
+const RESERVED: [&str; 4] = ["principals", "providers", "pull-secrets", "storage-classes"];
 
 pub fn valid_name(name: &str) -> bool {
   !RESERVED.contains(&name)
@@ -272,7 +276,7 @@ async fn create_app(
   if !valid_name(&req.name) {
     bail!(
       BAD_REQUEST,
-      "the name must be a lowercase DNS label and not principals, providers or storage-classes"
+      "the name must be a lowercase DNS label and not principals, providers, pull-secrets or storage-classes"
     );
   }
   let client = kube.client()?;
@@ -659,6 +663,14 @@ async fn list_storage_classes(_auth: JwtAuth, kube: Kube) -> Result<Json<Vec<Sto
       })
       .collect(),
   ))
+}
+
+/// Names of the registry login secrets in the apps namespace, apps pull images with them.
+async fn list_pull_secrets(_auth: JwtAuth, kube: Kube) -> Result<Json<Vec<String>>> {
+  let api: Api<Secret> = kube.api()?;
+  let params = ListParams::default().fields("type=kubernetes.io/dockerconfigjson");
+  let list = api.list_metadata(&params).await.map_err(kube_error)?;
+  Ok(Json(list.into_iter().map(|s| s.name_any()).collect()))
 }
 
 #[derive(Deserialize)]

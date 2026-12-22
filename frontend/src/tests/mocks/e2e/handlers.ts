@@ -99,6 +99,7 @@ export const handlers = [
   // Before getApp: its `{name}` matches these paths too.
   gen.handleListProviders(() => j(data.providers)),
   gen.handleListStorageClasses(() => j(data.storageClasses)),
+  gen.handleListPullSecrets(() => j(data.pullSecrets)),
   gen.handleListPrincipals(() => j(data.principals)),
   gen.handleGetApp(({ params }) =>
     params.name === 'missing'

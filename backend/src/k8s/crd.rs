@@ -198,9 +198,6 @@ pub struct Secrets {
   /// Secrets synced from a secret provider into the environment.
   #[serde(default)]
   pub external: Vec<ExternalSecretRef>,
-  /// Keys of the inline or generated secrets mounted as files.
-  #[serde(default)]
-  pub files: Vec<SecretFile>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, JsonSchema)]
@@ -226,13 +223,6 @@ pub struct ExternalSecretRef {
   /// Properties to sync, all if empty.
   #[serde(default)]
   pub properties: Vec<String>,
-}
-
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, JsonSchema)]
-pub struct SecretFile {
-  #[schemars(regex(pattern = r"^/"))]
-  pub path: String,
-  pub key: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq, JsonSchema)]

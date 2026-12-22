@@ -60,7 +60,6 @@ const full: AppSpec = {
       { key: 'apps/a' },
       { key: 'apps/b', properties: ['X', 'Y'], provider: 'vault' }
     ],
-    files: [{ key: 'CERT', path: '/etc/cert' }],
     generate: [{ key: 'SECRET' }, { key: 'LONG', length: 64 }]
   },
   volumes: [

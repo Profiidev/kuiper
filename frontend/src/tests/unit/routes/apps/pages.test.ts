@@ -60,6 +60,19 @@ describe('app loads', () => {
     const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
     await expect(failed.storageClasses).resolves.toEqual([]);
   });
+
+  it('loads the pull secrets for the image pull secret select', async () => {
+    const names = ['ghcr'];
+    const create = await runLoad(createLoad, { fetch: jsonFetch(names) });
+    await expect(create.pullSecrets).resolves.toEqual(names);
+    const detail = await runLoad(detailLoad, {
+      fetch: jsonFetch(names),
+      params: { name: 'web' }
+    });
+    await expect(detail.pullSecrets).resolves.toEqual(names);
+    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    await expect(failed.pullSecrets).resolves.toEqual([]);
+  });
 });
 
 describe('table helpers', () => {

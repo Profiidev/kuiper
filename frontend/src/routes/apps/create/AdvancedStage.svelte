@@ -28,6 +28,10 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <AdvancedFields {...props} ports={data.ports()} />
+    <AdvancedFields
+      {...props}
+      ports={data.ports()}
+      pullSecrets={data.pullSecrets}
+    />
   {/snippet}
 </BaseForm>

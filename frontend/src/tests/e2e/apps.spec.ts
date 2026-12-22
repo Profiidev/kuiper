@@ -275,8 +275,9 @@ test.describe('app create', () => {
     await page.keyboard.press('Escape');
 
     await next(page, 5);
-    await page.getByText('Readiness probe').click();
-    await expect(select(page, 'Port')).toHaveText('http (80)');
+    // Both probes check the first port, also while switched off
+    await expect(select(page, 'Port').first()).toHaveText('http (80)');
+    await expect(select(page, 'Port').last()).toHaveText('http (80)');
   });
 
   test('hidden integration settings do not block the step', async ({
@@ -401,6 +402,37 @@ test.describe('app create', () => {
     await expect(
       page.getByLabel('Name', { exact: true }).last()
     ).toBeInViewport();
+  });
+
+  test('picks image pull secrets and keeps the height on probe switches', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps/create');
+    await fillApp(page, 'web');
+    await next(page, 5);
+    await expect(page.getByText('Advanced', { exact: true })).toBeVisible();
+
+    const height = await formHeight(page);
+    const path = page.getByLabel('Path', { exact: true }).first();
+    await expect(path).toBeDisabled();
+    await page.getByText('Readiness probe').click();
+    await expect(path).toBeEnabled();
+    expect(await formHeight(page)).toBe(height);
+    await page.getByText('Readiness probe').click();
+
+    await select(page, 'Image pull secrets').click();
+    await expect(page.getByRole('option')).toHaveText(['ghcr', 'registry']);
+    await page.getByRole('option', { name: 'registry' }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByText('Secrets mounted as files')).toHaveCount(0);
+
+    const request = page.waitForRequest(
+      (r) => r.method() === 'POST' && r.url().endsWith('/api/apps')
+    );
+    await page.getByRole('button', { name: 'Create' }).click();
+    const body = (await request).postDataJSON();
+    expect(body.spec.imagePullSecrets).toEqual(['registry']);
+    expect(body.spec.probes).toEqual({});
   });
 
   test('tag inputs are as high as text inputs', async ({ page }) => {

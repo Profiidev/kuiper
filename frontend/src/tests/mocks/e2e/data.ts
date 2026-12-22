@@ -281,6 +281,8 @@ export const storageClasses = [
   { default: true, name: 'local-path' }
 ];
 
+export const pullSecrets = ['ghcr', 'registry'];
+
 export const principals = {
   groups: [{ name: 'Admins', uuid: 'group-admins' }],
   users: [{ name: 'Admin', uuid: 'user-admin' }]

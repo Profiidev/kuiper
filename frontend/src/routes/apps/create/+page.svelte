@@ -24,10 +24,17 @@
   let providers: ProviderInfo[] = $state([]);
   let principals: Principals | undefined = $state();
   let storageClasses: StorageClassInfo[] = $state([]);
+  let pullSecrets: string[] = $state([]);
 
   $effect(() => {
     data.providers.then((p) => {
       providers = p;
+    });
+  });
+
+  $effect(() => {
+    data.pullSecrets.then((s) => {
+      pullSecrets = s;
     });
   });
 
@@ -74,7 +81,7 @@
 <MultiStepForm
   {stages}
   onsubmit={submit}
-  data={{ ports, principals, providers, storageClasses }}
+  data={{ ports, principals, providers, pullSecrets, storageClasses }}
   cancelHref="/apps"
   class="w-180 {sameHeight}"
 />

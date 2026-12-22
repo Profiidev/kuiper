@@ -208,8 +208,6 @@ export const integrations = z.object({
   users: z.array(z.string()).default([])
 });
 
-const secretFile = z.object({ key: envKey, path: absolutePath });
-
 export const advanced = z.object({
   args: z.array(z.string()).default([]),
   command: z.array(z.string()).default([]),
@@ -223,8 +221,7 @@ export const advanced = z.object({
       requestsCpu: quantity,
       requestsMemory: quantity
     })
-    .default(noResources),
-  secretFiles: list(secretFile, 'path', 'Path')
+    .default(noResources)
 });
 
 const fullSpec = app
@@ -430,8 +427,7 @@ const formatAdvanced = (spec: AppSpec) => ({
     limitsMemory: quantityText(spec.resources?.limits?.memory),
     requestsCpu: quantityText(spec.resources?.requests?.cpu),
     requestsMemory: quantityText(spec.resources?.requests?.memory)
-  },
-  secretFiles: spec.secrets?.files ?? []
+  }
 });
 
 export const formatData = (spec: AppSpec): SettingsForm => ({
@@ -503,7 +499,6 @@ export const reformatData = (form: SettingsForm): AppSpec => {
         properties: nonEmpty(e.properties),
         provider: provider(one(e.provider, DEFAULT))
       })),
-      files: form.secretFiles,
       generate: form.generate.map((g) => ({
         key: g.key,
         length: g.length ?? undefined

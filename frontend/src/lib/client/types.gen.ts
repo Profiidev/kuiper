@@ -453,11 +453,6 @@ export const SsoType = { OIDC: 'Oidc', NONE: 'None' } as const;
 
 export type SsoType = (typeof SsoType)[keyof typeof SsoType];
 
-export type SecretFile = {
-  key: string;
-  path: string;
-};
-
 export type SecretKeys = {
   keys: Array<string>;
 };
@@ -467,10 +462,6 @@ export type Secrets = {
    * Secrets synced from a secret provider into the environment.
    */
   external?: Array<ExternalSecretRef>;
-  /**
-   * Keys of the inline or generated secrets mounted as files.
-   */
-  files?: Array<SecretFile>;
   /**
    * Random values created once and never changed, e.g. for `SECRET_KEY_BASE`.
    */
@@ -2116,6 +2107,31 @@ export type ListStorageClassesResponses = {
 
 export type ListStorageClassesResponse =
   ListStorageClassesResponses[keyof ListStorageClassesResponses];
+
+export type ListPullSecretsData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/pull-secrets';
+};
+
+export type ListPullSecretsErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListPullSecretsResponses = {
+  200: Array<string>;
+};
+
+export type ListPullSecretsResponse =
+  ListPullSecretsResponses[keyof ListPullSecretsResponses];
 
 export type DeleteAppData = {
   body?: never;

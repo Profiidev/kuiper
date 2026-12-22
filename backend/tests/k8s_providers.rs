@@ -130,6 +130,20 @@ async fn k8s_providers_render_and_switch() {
     "{classes}"
   );
 
+  // only registry logins are offered as image pull secrets
+  cluster.secret(NS, "plain", json!({ "a": "b" })).await;
+  cluster
+    .apply(json!({
+      "apiVersion": "v1",
+      "kind": "Secret",
+      "metadata": { "name": "registry", "namespace": NS },
+      "type": "kubernetes.io/dockerconfigjson",
+      "stringData": { ".dockerconfigjson": "{\"auths\":{}}" },
+    }))
+    .await;
+  let pull: Value = server.get("/apps/pull-secrets").await.json().await.unwrap();
+  assert_eq!(pull, json!(["registry"]));
+
   cluster
     .apply(app_object(
       NS,

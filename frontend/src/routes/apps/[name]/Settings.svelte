@@ -31,9 +31,11 @@
     providers: ProviderInfo[];
     principals?: Principals;
     storageClasses: StorageClassInfo[];
+    pullSecrets: string[];
   }
 
-  const { app, providers, principals, storageClasses }: Props = $props();
+  const { app, providers, principals, pullSecrets, storageClasses }: Props =
+    $props();
 
   const onsubmit = async (form: SettingsForm) => {
     const res = await updateApp({
@@ -81,7 +83,7 @@
       </section>
       <section class="flex flex-col gap-3">
         <h4>Advanced</h4>
-        <AdvancedFields {...props} />
+        <AdvancedFields {...props} {pullSecrets} />
       </section>
     </div>
   {/snippet}
