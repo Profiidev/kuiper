@@ -12,9 +12,11 @@
     stored?: string[];
     /** Height class of a box the rows scroll in. */
     scroll?: string;
+    /** Explanation behind an info icon next to the label. */
+    info?: string;
   }
 
-  const { label, stored = [], scroll, ...props }: Props = $props();
+  const { label, stored = [], scroll, info, ...props }: Props = $props();
 
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
@@ -27,6 +29,7 @@
   addLabel="Add secret"
   columns="1fr 1fr"
   {scroll}
+  {info}
   newRow={() => ({ key: '', value: '' })}
 >
   {#snippet row(i)}

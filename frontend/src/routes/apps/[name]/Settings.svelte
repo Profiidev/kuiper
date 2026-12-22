@@ -162,11 +162,13 @@
         {:else if section === 'config'}
           <ConfigFields {...props} />
         {:else if section === 'secrets'}
-          <p class="text-muted-foreground text-sm">
-            Values are write only. Leave a stored value empty to keep it, type a
-            new one to replace it, remove the row to delete the key.
-          </p>
-          <SecretRows {...props} label="Secret values" {stored} scroll="h-30" />
+          <SecretRows
+            {...props}
+            label="Secret values"
+            {stored}
+            scroll="h-30"
+            info="Values are write only. Leave a stored value empty to keep it, type a new one to replace it, remove the row to delete the key."
+          />
           <SecretFields {...props} {providers} />
         {:else if section === 'storage'}
           <StorageFields {...props} {storageClasses} />

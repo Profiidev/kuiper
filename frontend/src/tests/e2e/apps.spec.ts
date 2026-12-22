@@ -794,6 +794,10 @@ test.describe('app detail', () => {
     const values = panel.getByLabel('Value', { exact: true });
 
     await expect(names).toHaveValue('TOKEN');
+    // The explanation sits behind an info icon, not as text
+    await expect(page.getByText(/Values are write only/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'About Secret values' }).hover();
+    await expect(page.getByText(/Values are write only/).first()).toBeVisible();
     // The rows scroll in a box that grows like the other lists
     await expect(panel.locator('[data-slot="scroll-area"]')).toBeVisible();
     await expect(values).toHaveAttribute(
