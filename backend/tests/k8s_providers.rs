@@ -465,9 +465,13 @@ async fn access(server: &TestServer, cluster: &Cluster) {
     "{}",
     resp.text().await.unwrap()
   );
-  let apps: Value = server.get("/apps").await.json().await.unwrap();
-  assert_eq!(apps.as_array().unwrap().len(), 1);
-  assert_eq!(apps[0]["name"], "mine");
+  // the cache may lag behind the create, a single app falls back to the API
+  assert_eq!(server.get("/apps/mine").await.status(), StatusCode::OK);
+  eventually("the list shows the new app", 10, async || {
+    let apps: Value = server.get("/apps").await.json().await.unwrap();
+    apps.as_array().unwrap().len() == 1 && apps[0]["name"] == "mine"
+  })
+  .await;
 
   // names are unique in the apps namespace
   let resp = server

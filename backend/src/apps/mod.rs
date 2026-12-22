@@ -32,6 +32,7 @@ use k8s_openapi::api::{
 use kube::{
   Api, Client, ResourceExt,
   api::{DeleteParams, ListParams, LogParams, Patch, PatchParams, PostParams},
+  runtime::reflector::{ObjectRef, Store},
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -42,14 +43,12 @@ use uuid::Uuid;
 use crate::{
   config::Config,
   k8s::{
-    self, ProviderKind, REDEPLOY_ANNOTATION,
-    crd::{
-      App, AppSpec, AppStatus, CertProvider, DatabaseProvider, DnsProvider, IngressProvider,
-      NetworkPolicyProvider, OidcProvider, SecretProvider, StorageProvider,
-    },
+    self, ProviderKind, REDEPLOY_ANNOTATION, Stores,
+    crd::{App, AppSpec, AppStatus},
     render::{APP_LABEL, RESTART_ANNOTATION, values_secret, webhook_secret},
     secrets,
   },
+  utils::Updater,
 };
 use access::{AppCreate, Caller, ProviderView};
 
@@ -120,6 +119,8 @@ pub fn webhook_router() -> ApiRouter {
 pub struct Kube {
   pub client: Option<Client>,
   pub namespace: String,
+  /// Caches of the operator, `None` like the client.
+  pub stores: Option<Stores>,
 }
 
 impl Kube {
@@ -139,6 +140,25 @@ impl Kube {
         bail!(SERVICE_UNAVAILABLE, "Kubernetes is disabled");
       }
     }
+  }
+
+  pub fn stores(&self) -> Result<&Stores> {
+    match &self.stores {
+      Some(stores) => Ok(stores),
+      None => {
+        bail!(SERVICE_UNAVAILABLE, "Kubernetes is disabled");
+      }
+    }
+  }
+
+  /// The app from the cache, from the API if it was created a moment ago.
+  pub async fn app(&self, name: &str) -> Result<Option<App>> {
+    let store = &self.stores()?.apps;
+    k8s::ready(store).await?;
+    if let Some(app) = store.get(&ObjectRef::new(name).within(&self.namespace)) {
+      return Ok(Some((*app).clone()));
+    }
+    self.api::<App>()?.get_opt(name).await.map_err(kube_error)
   }
 }
 
@@ -207,8 +227,7 @@ impl From<App> for AppDetails {
 /// The app if the caller may access it.
 async fn load(kube: &Kube, db: &Connection, user: Uuid, path: &AppPath) -> Result<(App, Caller)> {
   let caller = Caller::load(db, user).await?;
-  let api: Api<App> = kube.api()?;
-  let Some(app) = api.get_opt(&path.name).await.map_err(kube_error)? else {
+  let Some(app) = kube.app(&path.name).await? else {
     bail!(NOT_FOUND, "app not found");
   };
   caller.check(&app)?;
@@ -217,13 +236,12 @@ async fn load(kube: &Kube, db: &Connection, user: Uuid, path: &AppPath) -> Resul
 
 async fn list_apps(auth: JwtAuth, db: Connection, kube: Kube) -> Result<Json<Vec<AppInfo>>> {
   let caller = Caller::load(&db, auth.user_id).await?;
-  let api: Api<App> = kube.api()?;
-  let apps = api.list(&ListParams::default()).await.map_err(kube_error)?;
+  let apps = k8s::cached(&kube.stores()?.apps).await?;
   Ok(Json(
     apps
       .iter()
       .filter(|app| caller.can_access(&app.spec.access))
-      .map(AppInfo::from)
+      .map(|app| AppInfo::from(&**app))
       .collect(),
   ))
 }
@@ -311,11 +329,13 @@ async fn update_app(
   Path(path): Path<AppPath>,
   Json(req): Json<UpdateApp>,
 ) -> Result<Json<AppDetails>> {
-  let (mut app, caller) = load(&kube, &db, auth.user_id, &path).await?;
+  let (_, caller) = load(&kube, &db, auth.user_id, &path).await?;
+  let api: Api<App> = kube.api()?;
+  // not the cache: its resource version may be behind
+  let mut app = api.get(&path.name).await.map_err(kube_error)?;
   let mut spec = req.spec;
   caller.keep_self(&mut spec.access);
   app.spec = spec;
-  let api: Api<App> = kube.api()?;
   // the resource version of the read makes concurrent edits fail instead of overwrite
   let app = api
     .replace(&path.name, &PostParams::default(), &app)
@@ -603,9 +623,11 @@ struct ProviderInfo {
   message: String,
 }
 
-async fn providers_of<P: ProviderKind>(client: &Client, out: &mut Vec<ProviderInfo>) -> Result<()> {
-  let api: Api<P> = Api::all(client.clone());
-  for p in api.list(&ListParams::default()).await.map_err(kube_error)? {
+async fn providers_of<P: ProviderKind>(
+  store: &Store<P>,
+  out: &mut Vec<ProviderInfo>,
+) -> Result<()> {
+  for p in k8s::cached(store).await? {
     let status = p.status().cloned().unwrap_or_default();
     let ready = status.conditions.iter().find(|c| c.type_ == "Ready");
     out.push(ProviderInfo {
@@ -627,16 +649,16 @@ async fn list_providers(
   _auth: JwtAuth<ProviderView>,
   kube: Kube,
 ) -> Result<Json<Vec<ProviderInfo>>> {
-  let client = kube.client()?;
+  let s = kube.stores()?;
   let mut out = Vec::new();
-  providers_of::<IngressProvider>(client, &mut out).await?;
-  providers_of::<CertProvider>(client, &mut out).await?;
-  providers_of::<DnsProvider>(client, &mut out).await?;
-  providers_of::<DatabaseProvider>(client, &mut out).await?;
-  providers_of::<StorageProvider>(client, &mut out).await?;
-  providers_of::<SecretProvider>(client, &mut out).await?;
-  providers_of::<OidcProvider>(client, &mut out).await?;
-  providers_of::<NetworkPolicyProvider>(client, &mut out).await?;
+  providers_of(&s.ingress, &mut out).await?;
+  providers_of(&s.cert, &mut out).await?;
+  providers_of(&s.dns, &mut out).await?;
+  providers_of(&s.database, &mut out).await?;
+  providers_of(&s.storage, &mut out).await?;
+  providers_of(&s.secret, &mut out).await?;
+  providers_of(&s.oidc, &mut out).await?;
+  providers_of(&s.network, &mut out).await?;
   Ok(Json(out))
 }
 
@@ -746,7 +768,7 @@ async fn logs(
   }))
 }
 
-pub async fn state(router: ApiRouter, config: &Config) -> ApiRouter {
+pub async fn state(router: ApiRouter, config: &Config, updater: Updater) -> ApiRouter {
   let client = if config.k8s_disabled() {
     None
   } else {
@@ -756,9 +778,18 @@ pub async fn state(router: ApiRouter, config: &Config) -> ApiRouter {
         .expect("Failed to create the Kubernetes client"),
     )
   };
+  let stores = client.clone().map(|client| {
+    k8s::spawn(
+      client,
+      updater,
+      config.insecure_registries(),
+      config.apps_namespace.clone(),
+    )
+  });
   router.layer(Extension(Kube {
     client,
     namespace: config.apps_namespace.clone(),
+    stores,
   }))
 }
 

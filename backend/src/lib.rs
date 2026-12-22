@@ -92,16 +92,8 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
   router = endpoints::user::state(router);
   router = auth::state(router, &config, &db).await;
   router = mail::state(router, &db, &config).await;
-  router = apps::state(router, &config).await;
-
   let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;
-  if !config.k8s_disabled() {
-    k8s::spawn(
-      updater.clone(),
-      config.insecure_registries(),
-      config.apps_namespace.clone(),
-    );
-  }
+  router = apps::state(router, &config, updater.clone()).await;
 
   router
     .layer(Extension(update_state))
