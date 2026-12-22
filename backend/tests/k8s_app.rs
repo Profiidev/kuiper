@@ -166,6 +166,20 @@ async fn k8s_app_lifecycle() {
     "generated values never change"
   );
 
+  // a generated key removed from the spec leaves the secret
+  let mut spec = details["spec"].clone();
+  spec["env"]["MODE"] = "two".into();
+  spec["secrets"]["generate"] = json!([]);
+  let resp = server.put("/apps/whoami", json!({ "spec": spec })).await;
+  assert_eq!(resp.status(), StatusCode::OK);
+  eventually("the removed generated key is gone", 60, async || {
+    cluster
+      .secret_value(NS, "whoami-generated", "GENERATED")
+      .await
+      .is_none()
+  })
+  .await;
+
   // deleting the app deletes everything it owns
   let resp = server.delete_empty("/apps/whoami").await;
   assert_eq!(resp.status(), StatusCode::OK);

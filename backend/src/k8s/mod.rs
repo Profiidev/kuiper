@@ -565,9 +565,7 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
     .iter()
     .map(|g| (g.key.clone(), g.length))
     .collect();
-  if !wanted.is_empty() {
-    secrets::ensure(client, app, &render::generated_secret(app), &wanted).await?;
-  }
+  secrets::ensure(client, app, &render::generated_secret(app), &wanted).await?;
   wanted = vec![(secrets::WEBHOOK_KEY.into(), 40)];
   secrets::ensure(client, app, &render::webhook_secret(app), &wanted).await?;
 

@@ -38,7 +38,20 @@ pub fn missing(
     .collect()
 }
 
-/// Creates the secret or adds the keys it misses. Other keys stay as they are.
+/// Keys of the secret that are no longer wanted.
+pub fn unwanted(
+  existing: &BTreeMap<String, ByteString>,
+  wanted: &[(String, usize)],
+) -> Vec<String> {
+  existing
+    .keys()
+    .filter(|key| !wanted.iter().any(|(w, _)| w == *key))
+    .cloned()
+    .collect()
+}
+
+/// Creates the secret, adds the keys it misses and removes keys no longer wanted. Existing
+/// values of wanted keys stay as they are.
 pub async fn ensure(
   client: &Client,
   app: &App,
@@ -48,17 +61,24 @@ pub async fn ensure(
   let api = api(client, app);
   match api.get_opt(name).await? {
     Some(secret) => {
-      let add = missing(&secret.data.unwrap_or_default(), wanted);
-      if !add.is_empty() {
+      let data = secret.data.unwrap_or_default();
+      let add = missing(&data, wanted);
+      // null removes the key in a merge patch
+      let remove: BTreeMap<String, ()> = unwanted(&data, wanted)
+        .into_iter()
+        .map(|key| (key, ()))
+        .collect();
+      if !add.is_empty() || !remove.is_empty() {
         api
           .patch(
             name,
             &PatchParams::default(),
-            &Patch::Merge(json!({ "stringData": add })),
+            &Patch::Merge(json!({ "stringData": add, "data": remove })),
           )
           .await?;
       }
     }
+    None if wanted.is_empty() => {}
     None => {
       let secret = Secret {
         metadata: metadata(app, name),
@@ -148,6 +168,16 @@ mod test {
     let add = missing(&existing, &[("A".into(), 32), ("B".into(), 16)]);
     assert_eq!(add.len(), 1);
     assert_eq!(add["B"].len(), 16);
+  }
+
+  #[test]
+  fn unwanted_lists_removed_keys() {
+    let existing = BTreeMap::from([
+      ("A".to_string(), ByteString(b"1".to_vec())),
+      ("B".to_string(), ByteString(b"2".to_vec())),
+    ]);
+    assert_eq!(unwanted(&existing, &[("A".into(), 8)]), vec!["B"]);
+    assert!(unwanted(&existing, &[("A".into(), 8), ("B".into(), 8)]).is_empty());
   }
 
   #[test]
