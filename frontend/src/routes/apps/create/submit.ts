@@ -20,7 +20,7 @@ export const submitCreate = async (
     spec = reformatData(form);
     secrets = parseEnv(form.secrets);
   } catch (error) {
-    // the field may be on an earlier step where its error is not shown, so name it
+    // The field may be on an earlier step where its error is not shown, so name it
     const field = error instanceof FieldError ? error.field : 'secrets';
     return { error: `${field}: ${(error as Error).message}` };
   }
