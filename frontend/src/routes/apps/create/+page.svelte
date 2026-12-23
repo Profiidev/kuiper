@@ -83,7 +83,7 @@
   ].join(' ');
 
   const submit = async (raw: object) => {
-    const result = await submitCreate(raw as CreateForm);
+    const result = await submitCreate(raw as CreateForm, registry.host);
     if ('error' in result) return result;
     toast.success('App created, it is being deployed.');
     setTimeout(() => goto(result.path));

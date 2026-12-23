@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   endOfDay,
+  foreignImageError,
   formatSize,
+  imageRepository,
   imageStatus,
   pushCommands,
   registryImage,
@@ -62,6 +64,26 @@ describe('status', () => {
   it('adds up the image sizes', () => {
     expect(totalSize([{ size: 1 }, { size: 2 }])).toBe(3);
     expect(totalSize([])).toBe(0);
+  });
+});
+
+describe('image ownership', () => {
+  it('reads the repository like the backend', () => {
+    expect(imageRepository('r.io/web:1', 'r.io')).toBe('web');
+    expect(imageRepository('r.io/web@sha256:abc', 'r.io')).toBe('web');
+    expect(imageRepository('r.io:5000/web', 'r.io:5000')).toBe('web');
+    expect(imageRepository('r.io/web/api:1', 'r.io')).toBe('web/api');
+    expect(imageRepository('nginx:1', 'r.io')).toBeUndefined();
+    expect(imageRepository('r.io.evil/web', 'r.io')).toBeUndefined();
+    expect(imageRepository('r.io/web', '')).toBeUndefined();
+  });
+
+  it('allows only the image of the app itself', () => {
+    expect(foreignImageError('r.io/web:1', 'r.io', 'web')).toBeUndefined();
+    expect(foreignImageError(' nginx:1 ', 'r.io', 'web')).toBeUndefined();
+    expect(foreignImageError('r.io/blog:1', 'r.io', 'web')).toBe(
+      'The app web can only use the registry image r.io/web.'
+    );
   });
 });
 

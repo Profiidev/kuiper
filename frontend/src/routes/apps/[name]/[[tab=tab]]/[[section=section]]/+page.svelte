@@ -38,6 +38,7 @@
   let pullSecrets: string[] = $state([]);
   let secrets: string[] | undefined = $state();
   let webhook: WebhookInfo | undefined = $state();
+  let registry = $state('');
   let deleteOpen = $state(false);
   let redeploying = $state(false);
 
@@ -73,6 +74,9 @@
   });
   $effect(() => {
     data.webhook.then((d) => (webhook = d));
+  });
+  $effect(() => {
+    data.registry.then((h) => (registry = h));
   });
 
   let tab = $derived(page.params.tab ?? 'overview');
@@ -166,6 +170,7 @@
             {providers}
             {principals}
             {pullSecrets}
+            {registry}
             {storageClasses}
           />
         {:else if tab === 'logs'}

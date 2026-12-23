@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { foreignImageError } from '#routes/registry/format.ts';
   import { goto, invalidate } from '$app/navigation';
   import { secretEdit } from '../spec';
   import * as Tabs from '@profidev/pleiades/components/ui/tabs';
@@ -67,10 +68,13 @@
     principals?: Principals;
     storageClasses: StorageClassInfo[];
     pullSecrets: string[];
+    /** Host of the built-in registry, empty if it is off. */
+    registry: string;
   }
 
   const {
     app,
+    registry,
     section,
     secrets,
     providers,
@@ -98,6 +102,10 @@
   const onsubmit = async (
     form: SettingsForm & { secrets?: { key: string; value: string }[] }
   ) => {
+    const foreign = foreignImageError(form.image, registry, app.name);
+    if (foreign) {
+      return { error: foreign };
+    }
     const res = await updateApp({
       body: { spec: reformatData(form) },
       path: { name: app.name }
@@ -106,7 +114,12 @@
       if (res.response?.status === 409) {
         return { error: 'The app changed meanwhile, reload and try again.' };
       }
-      return { error: `Failed to save: ${String(res.error)}` };
+      return {
+        error:
+          res.response?.status === 400
+            ? 'Invalid settings, check the image and the values.'
+            : 'Failed to save the settings.'
+      };
     }
     if (form.secrets) {
       const secretRes = await setAppSecrets({

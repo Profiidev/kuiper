@@ -139,10 +139,22 @@ describe('create submit', () => {
     expect(body.spec.image).toBe('nginx');
   });
 
+  it('refuses another image of the registry before sending', async () => {
+    createApp.mockClear();
+    const result = await submitCreate(
+      { ...form, image: 'r.io/blog:1' },
+      'r.io'
+    );
+    expect(result).toEqual({
+      error: 'The app web can only use the registry image r.io/web.'
+    });
+    expect(createApp).not.toHaveBeenCalled();
+  });
+
   it.each([
-    [409, 'already exists'],
+    [409, 'reserved by another user'],
     [403, 'not allowed to create apps'],
-    [400, 'Invalid app'],
+    [400, 'Invalid app, check the image'],
     [500, 'Error creating app']
   ])('maps API status %i', async (code, text) => {
     createApp.mockResolvedValue({ error: 'x', response: { status: code } });

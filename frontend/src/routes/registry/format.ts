@@ -64,3 +64,31 @@ export const repositoryStatus = (repo: {
   }
   return repo.images.some((i) => i.in_use) ? 'In use' : 'Not deployed';
 };
+
+/** The repository of `image` on `host`, like the backend reads it: `host/web:1` is `web`. */
+export const imageRepository = (
+  image: string,
+  host: string
+): string | undefined => {
+  if (!host || !image.startsWith(`${host}/`)) {
+    return undefined;
+  }
+  let [path] = image.slice(host.length + 1).split('@');
+  const colon = path.lastIndexOf(':');
+  if (colon !== -1 && !path.slice(colon).includes('/')) {
+    path = path.slice(0, colon);
+  }
+  return path || undefined;
+};
+
+/** Why app `name` may not use `image`: an image of the registry must be its own. */
+export const foreignImageError = (
+  image: string,
+  host: string,
+  name: string
+): string | undefined => {
+  const repo = imageRepository(image.trim(), host);
+  return repo !== undefined && repo !== name
+    ? `The app ${name} can only use the registry image ${host}/${name}.`
+    : undefined;
+};

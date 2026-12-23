@@ -1,4 +1,5 @@
 import { createApp } from '#lib/client/index.ts';
+import { foreignImageError } from '#routes/registry/format.ts';
 import { type SettingsForm, reformatData } from '../schema.svelte';
 
 export type CreateForm = SettingsForm & {
@@ -8,8 +9,14 @@ export type CreateForm = SettingsForm & {
 
 /** Creates the app; returns the error to show or the path of the new app. */
 export const submitCreate = async (
-  form: CreateForm
+  form: CreateForm,
+  // Host of the built-in registry, empty if it is off
+  host = ''
 ): Promise<{ error: string } | { path: string }> => {
+  const foreign = foreignImageError(form.image, host, form.name);
+  if (foreign) {
+    return { error: foreign };
+  }
   const res = await createApp({
     body: {
       name: form.name,
@@ -24,13 +31,15 @@ export const submitCreate = async (
   }
   switch (res.response?.status) {
     case 409: {
-      return { error: 'An app with this name already exists.' };
+      return {
+        error: 'The name is taken by an app or reserved by another user.'
+      };
     }
     case 403: {
       return { error: 'You are not allowed to create apps.' };
     }
     case 400: {
-      return { error: `Invalid app: ${String(res.error)}` };
+      return { error: 'Invalid app, check the image and the settings.' };
     }
     default: {
       return { error: 'Error creating app.' };
