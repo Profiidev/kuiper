@@ -101,33 +101,46 @@ pub async fn run(registry: &Registry, db: &Connection, kube: &Kube) -> Result<()
   let apps = k8s::cached(&kube.stores()?.apps).await?;
   let now = Utc::now();
   for repo in db.registry().repositories().await? {
-    let images = images(registry, &repo).await?;
-    // an app that is being deleted is gone for its images
-    let Some(app) = apps
-      .iter()
-      .find(|a| a.name_any() == app_of(&repo) && a.metadata.deletion_timestamp.is_none())
-    else {
-      for digest in images.keys() {
-        registry.zot().delete(registry, &repo, digest).await?;
+    // one broken repository does not keep the others from being cleaned up
+    if let Err(e) = clean(registry, db, &apps, &repo, now).await {
+      warn!("Cleanup of repository {repo} failed: {}", e.error);
+    }
+  }
+  Ok(())
+}
+
+async fn clean(
+  registry: &Registry,
+  db: &Connection,
+  apps: &[std::sync::Arc<App>],
+  repo: &str,
+  now: DateTime<Utc>,
+) -> Result<()> {
+  let images = images(registry, repo).await?;
+  // an app that is being deleted is gone for its images
+  let Some(app) = apps
+    .iter()
+    .find(|a| a.name_any() == app_of(repo) && a.metadata.deletion_timestamp.is_none())
+  else {
+    for digest in images.keys() {
+      registry.zot().delete(registry, repo, digest).await?;
+    }
+    db.registry().remove_repository(repo).await?;
+    info!("Removed repository {repo} of a deleted app");
+    return Ok(());
+  };
+  let digests: Vec<String> = images.keys().cloned().collect();
+  let seen = db.registry().seen(repo, &digests).await?;
+  let kept = kept(app, repo, registry.host(), &seen, now, registry.keep());
+  for (digest, tags) in &images {
+    if kept.contains(digest) {
+      if !tags.contains(&protect_tag(digest)) {
+        protect(registry, repo, digest).await?;
       }
-      db.registry().remove_repository(&repo).await?;
-      info!("Removed repository {repo} of a deleted app");
-      continue;
-    };
-    let digests: Vec<String> = images.keys().cloned().collect();
-    let seen = db.registry().seen(&repo, &digests).await?;
-    let kept = kept(app, &repo, registry.host(), &seen, now, registry.keep());
-    for (digest, tags) in &images {
-      if kept.contains(digest) {
-        let tag = protect_tag(digest);
-        if !tags.contains(&tag) {
-          protect(registry, &repo, digest).await?;
-        }
-      } else {
-        info!("Removing unused image {repo}@{digest}");
-        registry.zot().delete(registry, &repo, digest).await?;
-        db.registry().remove_image(&repo, digest).await?;
-      }
+    } else {
+      info!("Removing unused image {repo}@{digest}");
+      registry.zot().delete(registry, repo, digest).await?;
+      db.registry().remove_image(repo, digest).await?;
     }
   }
   Ok(())

@@ -48,6 +48,7 @@ use crate::{
     render::{APP_LABEL, RESTART_ANNOTATION, values_secret, webhook_secret},
     secrets,
   },
+  registry::RegistryState,
   utils::Updater,
 };
 use access::{AppCreate, Caller, ProviderView};
@@ -348,6 +349,7 @@ async fn delete_app(
   auth: JwtAuth,
   db: Connection,
   kube: Kube,
+  registry: RegistryState,
   Path(path): Path<AppPath>,
 ) -> Result<()> {
   load(&kube, &db, auth.user_id, &path).await?;
@@ -356,6 +358,10 @@ async fn delete_app(
     .delete(&path.name, &DeleteParams::default())
     .await
     .map_err(kube_error)?;
+  // the operator triggers it too, but only for apps it already put its finalizer on
+  if let Some(registry) = registry.0 {
+    registry.trigger_cleanup();
+  }
   Ok(())
 }
 
