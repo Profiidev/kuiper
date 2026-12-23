@@ -50,27 +50,53 @@ describe('app loads', () => {
 
   it('loads the storage classes for the volume selects', async () => {
     const classes = [{ default: true, name: 'local-path' }];
-    const create = await runLoad(createLoad, { fetch: jsonFetch(classes) });
+    const create = await runLoad(createLoad, {
+      fetch: jsonFetch(classes),
+      url: new URL('http://x/apps/create')
+    });
     await expect(create.storageClasses).resolves.toEqual(classes);
     const detail = await runLoad(detailLoad, {
       fetch: jsonFetch(classes),
       params: { name: 'web' }
     });
     await expect(detail.storageClasses).resolves.toEqual(classes);
-    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    const failed = await runLoad(createLoad, {
+      fetch: jsonFetch('x', 500),
+      url: new URL('http://x/apps/create')
+    });
     await expect(failed.storageClasses).resolves.toEqual([]);
+  });
+
+  it('reads the reserved name to prefill', async () => {
+    const create = await runLoad(createLoad, {
+      fetch: jsonFetch([]),
+      url: new URL('http://x/apps/create?reserved=mine')
+    });
+    expect(create.reserved).toBe('mine');
+    const failed = await runLoad(createLoad, {
+      fetch: jsonFetch('x', 404),
+      url: new URL('http://x/apps/create')
+    });
+    expect(failed.reserved).toBeNull();
+    await expect(failed.registry).resolves.toEqual(['', []]);
   });
 
   it('loads the pull secrets for the image pull secret select', async () => {
     const names = ['ghcr'];
-    const create = await runLoad(createLoad, { fetch: jsonFetch(names) });
+    const create = await runLoad(createLoad, {
+      fetch: jsonFetch(names),
+      url: new URL('http://x/apps/create')
+    });
     await expect(create.pullSecrets).resolves.toEqual(names);
     const detail = await runLoad(detailLoad, {
       fetch: jsonFetch(names),
       params: { name: 'web' }
     });
     await expect(detail.pullSecrets).resolves.toEqual(names);
-    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    const failed = await runLoad(createLoad, {
+      fetch: jsonFetch('x', 500),
+      url: new URL('http://x/apps/create')
+    });
     await expect(failed.pullSecrets).resolves.toEqual([]);
   });
 });

@@ -155,6 +155,9 @@ import type {
   RegenerateAppWebhookResponses,
   RegistryInfoData,
   RegistryInfoResponses,
+  ReleaseReservationData,
+  ReleaseReservationErrors,
+  ReleaseReservationResponses,
   ResetPasswordData,
   ResetPasswordErrors,
   ResetPasswordResponses,
@@ -1060,3 +1063,16 @@ export const listRegistryImages = <ThrowOnError extends boolean = false>(
     url: '/api/registry/images',
     ...options
   });
+
+export const releaseReservation = <ThrowOnError extends boolean = false>(
+  options: Options<ReleaseReservationData, ThrowOnError>
+): RequestResult<
+  ReleaseReservationResponses,
+  ReleaseReservationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    ReleaseReservationResponses,
+    ReleaseReservationErrors,
+    ThrowOnError
+  >({ url: '/api/registry/reservations', ...options });

@@ -28,16 +28,13 @@ export const endOfDay = (date: Date): Date => {
   return end;
 };
 
-/** The repositories grouped by their app, in the order the apps first appear. */
-export const byApp = <T extends { app: string }>(
-  repositories: T[]
-): { app: string; repositories: T[] }[] => {
-  const groups = new Map<string, T[]>();
-  for (const repository of repositories) {
-    groups.set(repository.app, [
-      ...(groups.get(repository.app) ?? []),
-      repository
-    ]);
-  }
-  return [...groups].map(([app, list]) => ({ app, repositories: list }));
-};
+/** The image of a pushed name, as an app uses it. */
+export const registryImage = (host: string, name: string): string =>
+  `${host}/${name}:latest`;
+
+/** The names reserved for `user`, admins also see the reservations of others. */
+export const reservedNames = (
+  repositories: { name: string; reservation?: { owner: string } | null }[],
+  user: string
+): string[] =>
+  repositories.filter((r) => r.reservation?.owner === user).map((r) => r.name);

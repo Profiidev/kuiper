@@ -11,4 +11,6 @@ export interface CreateData {
   pullSecrets: string[];
   /** Ports of the first step, for the port selects of later steps. */
   ports: () => Port[];
+  /** Host of the built-in registry and the names the user reserved there by pushing. */
+  registry: { host: string; names: string[] };
 }

@@ -118,6 +118,7 @@ export const handlers = [
   gen.handleRegistryInfo(() => j(data.registryInfo)),
   gen.handleListRegistryImages(() => j(data.registryImages)),
   gen.handleDeleteRegistryImage(() => new HttpResponse(null) as never),
+  gen.handleReleaseReservation(() => new HttpResponse(null) as never),
   gen.handleListAccessTokens(() => j(data.accessTokens)),
   gen.handleCreateAccessToken(() =>
     j({ info: data.accessTokens[0], token: 'kpr_newtoken' })

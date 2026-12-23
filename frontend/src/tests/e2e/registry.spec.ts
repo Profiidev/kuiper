@@ -1,7 +1,12 @@
-import { expect } from '@playwright/test';
+import { type Page, expect } from '@playwright/test';
 import { test } from '#test_helpers/e2e-fixture.ts';
 import { setupSession } from '#test_helpers/session.ts';
 import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
+
+const card = (page: Page, name: string) =>
+  page.locator('[data-slot="card"]', {
+    has: page.getByRole('button', { exact: true, name: `Toggle ${name}` })
+  });
 
 test.describe('registry', () => {
   test.beforeEach(async ({ context }) => setupSession(context));
@@ -16,31 +21,70 @@ test.describe('registry', () => {
     await expect(
       page.getByText('registry.example.com', { exact: true })
     ).toHaveCount(0);
-    const web = page.getByRole('button', { name: /^web In use/ });
+    const web = card(page, 'web');
     await expect(web).toContainText('2 images');
-    await web.click();
-    await expect(page.getByText('Removed soon')).toBeVisible();
-    await expect(page.getByRole('cell', { name: '5.0 MiB' })).toBeVisible();
+    await expect(web.getByText('Removed soon')).toBeVisible();
+    await expect(web.getByRole('cell', { name: '5.0 MiB' })).toBeVisible();
     await expectNoHorizontalOverflow(page);
   });
 
-  test('groups the repositories by app', async ({ page }) => {
+  test('shows one card per app and folds it', async ({ page }) => {
     await gotoReady(page, '/registry/images');
 
-    const web = page.locator('[data-slot="card"]', {
-      has: page.getByRole('link', { exact: true, name: 'web' })
-    });
-    await expect(web).toContainText('2 repositories · 3 images');
+    const web = card(page, 'web');
     await expect(
-      web.getByRole('button', { name: /^web In use/ })
+      web.getByRole('link', { exact: true, name: 'web' })
     ).toBeVisible();
-    await expect(web.getByRole('button', { name: /^web\/api/ })).toBeVisible();
     await expect(
-      page.getByRole('link', { exact: true, name: 'docs' })
+      card(page, 'docs').getByRole('cell', { name: 'No images' })
     ).toBeVisible();
+    await web.getByRole('button', { name: 'Toggle web' }).click();
+    await expect(web.getByRole('cell', { name: '5.0 MiB' })).toBeHidden();
+  });
 
-    await web.getByRole('button', { name: 'Toggle app web' }).click();
-    await expect(web.getByRole('button', { name: /^web\/api/ })).toBeHidden();
+  test('lists reserved names with their owner', async ({ page }) => {
+    await gotoReady(page, '/registry/images');
+
+    await expect(
+      page.getByRole('heading', { name: 'Reserved names' })
+    ).toBeVisible();
+    const mine = card(page, 'mine');
+    await expect(mine).toContainText('Reserved by Ada Admin');
+    await expect(card(page, 'theirs')).toContainText('Reserved by Bob User');
+    // Reserved names have no app to link to yet
+    await expect(
+      mine.getByRole('link', { exact: true, name: 'mine' })
+    ).toHaveCount(0);
+    await mine.getByRole('link', { name: 'Create app' }).click();
+    await expect(page).toHaveURL(/\/apps\/create\?reserved=mine$/);
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('mine');
+    await expect(page.getByLabel('Image')).toHaveValue(
+      'registry.example.com/mine:latest'
+    );
+  });
+
+  test('releases a reserved name', async ({ page }) => {
+    await gotoReady(page, '/registry/images');
+
+    await page.getByRole('button', { name: 'Release mine' }).click();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Release' })
+      .click();
+    await expect(page.getByText('Name mine released')).toBeVisible();
+  });
+
+  test('suggests own reserved names when creating an app', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+
+    // Only the reservations of the user, not the ones an admin sees of others
+    await page.getByRole('button', { name: 'Pushed images' }).click();
+    await expect(page.getByRole('menuitem', { name: 'theirs' })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'mine' }).click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('mine');
+    await expect(page.getByLabel('Image')).toHaveValue(
+      'registry.example.com/mine:latest'
+    );
   });
 
   test('redirects /registry to the images', async ({ page }) => {
@@ -66,7 +110,6 @@ test.describe('registry', () => {
 
   test('deletes an unused image', async ({ page }) => {
     await gotoReady(page, '/registry/images');
-    await page.getByRole('button', { name: /^web In use/ }).click();
 
     await expect(
       page.getByRole('button', { name: 'Delete aaaaaaaaaaaa' })

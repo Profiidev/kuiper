@@ -70,6 +70,7 @@ import type {
   RedeployAppResponses,
   RegenerateAppWebhookResponses,
   RegistryInfoResponses,
+  ReleaseReservationResponses,
   ResetPasswordData,
   ResetPasswordResponses,
   ResetUserAvatarData,
@@ -2519,6 +2520,42 @@ export function handleListRegistryImages(
   );
 }
 
+export type HandleReleaseReservationResponse = {
+  body: ReleaseReservationResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/registry/reservations` operation.
+ */
+export function handleReleaseReservation(
+  response?:
+    | HandleReleaseReservationResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.delete<never, never>(
+    `${options?.baseUrl ?? '*'}/api/registry/reservations`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type MswHandlerFactories = {
   /**
    * Handler for the `GET /api/setup` operation.
@@ -2776,6 +2813,10 @@ export type MswHandlerFactories = {
    * Handler for the `GET /api/registry/images` operation.
    */
   listRegistryImages: typeof handleListRegistryImages;
+  /**
+   * Handler for the `DELETE /api/registry/reservations` operation.
+   */
+  releaseReservation: typeof handleReleaseReservation;
 };
 
 export type CreateMswHandlersResult = {
@@ -2863,7 +2904,8 @@ export function createMswHandlers(
     createAccessToken: wrap(handleCreateAccessToken),
     deleteAccessToken: wrap(handleDeleteAccessToken),
     deleteRegistryImage: wrap(handleDeleteRegistryImage),
-    listRegistryImages: wrap(handleListRegistryImages)
+    listRegistryImages: wrap(handleListRegistryImages),
+    releaseReservation: wrap(handleReleaseReservation)
   };
   const all: CreateMswHandlersResult['all'] = (options = {}) => {
     type OverrideValue<R> = R | [response?: R, options?: RequestHandlerOptions];
@@ -2926,6 +2968,7 @@ export function createMswHandlers(
       invoke(pick.createAccessToken, overrides.createAccessToken),
       invoke(pick.deleteRegistryImage, overrides.deleteRegistryImage),
       invoke(pick.listRegistryImages, overrides.listRegistryImages),
+      invoke(pick.releaseReservation, overrides.releaseReservation),
       invoke(pick.groupInfo, overrides.groupInfo),
       invoke(pick.deleteApp, overrides.deleteApp),
       invoke(pick.getApp, overrides.getApp),

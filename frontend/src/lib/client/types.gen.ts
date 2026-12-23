@@ -493,8 +493,23 @@ export type RegistryInfo = {
 };
 
 export type RepositoryInfo = {
-  app: string;
   images: Array<ImageInfo>;
+  /**
+   * Name of the repository and of its app.
+   */
+  name: string;
+  /**
+   * No app has this name yet, the repository is reserved for the user who pushed it.
+   */
+  reservation?: ReservationInfo | null;
+};
+
+export type ReservationInfo = {
+  owner: string;
+  owner_name: string;
+};
+
+export type ReservationQuery = {
   name: string;
 };
 
@@ -2685,3 +2700,30 @@ export type ListRegistryImagesResponses = {
 
 export type ListRegistryImagesResponse =
   ListRegistryImagesResponses[keyof ListRegistryImagesResponses];
+
+export type ReleaseReservationData = {
+  body?: never;
+  path?: never;
+  query: {
+    name: string;
+  };
+  url: '/api/registry/reservations';
+};
+
+export type ReleaseReservationErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ReleaseReservationResponses = {
+  /**
+   * no content
+   */
+  200: unknown;
+};

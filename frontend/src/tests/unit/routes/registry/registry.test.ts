@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  byApp,
   endOfDay,
   formatSize,
   pushCommands,
+  registryImage,
+  reservedNames,
   shortDigest
 } from '#routes/registry/format.ts';
 import { createTokenSchema } from '#routes/registry/tokens/schema.svelte.ts';
@@ -39,27 +40,20 @@ describe('registry format helpers', () => {
   });
 });
 
-describe('byApp', () => {
-  it('groups repositories by app in first-seen order', () => {
-    const groups = byApp([
-      { app: 'web', name: 'web' },
-      { app: 'docs', name: 'docs' },
-      { app: 'web', name: 'web/api' }
-    ]);
-    expect(groups).toEqual([
-      {
-        app: 'web',
-        repositories: [
-          { app: 'web', name: 'web' },
-          { app: 'web', name: 'web/api' }
-        ]
-      },
-      { app: 'docs', repositories: [{ app: 'docs', name: 'docs' }] }
-    ]);
+describe('reservations', () => {
+  it('builds the image of a pushed name', () => {
+    expect(registryImage('r.io', 'web')).toBe('r.io/web:latest');
   });
 
-  it('returns no groups without repositories', () => {
-    expect(byApp([])).toEqual([]);
+  it('lists only the names reserved for the user', () => {
+    const repos = [
+      { name: 'web', reservation: null },
+      { name: 'mine', reservation: { owner: 'me' } },
+      { name: 'theirs', reservation: { owner: 'other' } },
+      { name: 'old' }
+    ];
+    expect(reservedNames(repos, 'me')).toEqual(['mine']);
+    expect(reservedNames([], 'me')).toEqual([]);
   });
 });
 

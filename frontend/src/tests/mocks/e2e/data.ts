@@ -314,7 +314,6 @@ export const registryInfo = { host: 'registry.example.com' };
 
 export const registryImages = [
   {
-    app: 'web',
     images: [
       {
         digest: `sha256:${'a'.repeat(64)}`,
@@ -333,10 +332,15 @@ export const registryImages = [
         tags: []
       }
     ],
-    name: 'web'
+    name: 'web',
+    reservation: null
   },
   {
-    app: 'web',
+    images: [],
+    name: 'docs',
+    reservation: null
+  },
+  {
     images: [
       {
         digest: `sha256:${'c'.repeat(64)}`,
@@ -344,15 +348,16 @@ export const registryImages = [
         in_use: false,
         kept: true,
         size: 2048,
-        tags: ['2']
+        tags: ['latest']
       }
     ],
-    name: 'web/api'
+    name: 'mine',
+    reservation: { owner: 'user-admin', owner_name: 'Ada Admin' }
   },
   {
-    app: 'docs',
     images: [],
-    name: 'docs'
+    name: 'theirs',
+    reservation: { owner: 'user-1', owner_name: 'Bob User' }
   }
 ];
 
