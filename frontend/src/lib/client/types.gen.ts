@@ -376,6 +376,10 @@ export type OidcClaim = {
    * Callback path of the app's own OIDC login, e.g. `/auth/callback`.
    */
   redirectPath?: string | null;
+  /**
+   * Emails of users that may log in, in addition to the groups.
+   */
+  users?: Array<string>;
 };
 
 export type OidcSetupResponse = {

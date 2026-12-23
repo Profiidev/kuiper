@@ -209,6 +209,7 @@ export const login = z.object({
   network: select(OFF),
   oidc: select(OFF),
   oidcGroups: z.array(z.string()).default([]),
+  oidcUsers: z.array(z.string()).default([]),
   redirectPath: z.string().trim().default('')
 });
 
@@ -297,11 +298,11 @@ const checkLogin = (form: z.infer<typeof login>, ctx: z.RefinementCtx) => {
   if (form.appLogin) {
     checkAt(absolutePath, form.redirectPath, ['redirectPath'], ctx);
   }
-  // Only members of these groups can log in
-  if (form.oidcGroups.length === 0) {
+  // Only these users and members of these groups can log in
+  if (form.oidcGroups.length === 0 && form.oidcUsers.length === 0) {
     ctx.addIssue({
       code: 'custom',
-      message: 'Add at least one group',
+      message: 'Add at least one user or group',
       path: ['oidcGroups']
     });
   }
@@ -435,19 +436,24 @@ const setValues = (values: Record<string, string>) => {
 const quantityText = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
+const formatOidc = (oidc: AppSpec['oidc']) => ({
+  appLogin: Boolean(oidc?.redirectPath),
+  clientIdKey: oidc?.clientIdKey ?? '',
+  clientSecretKey: oidc?.clientSecretKey ?? '',
+  forwardAuth: oidc ? (oidc.forwardAuth ?? false) : true,
+  oidc: [claimValue(oidc)],
+  oidcGroups: oidc?.groups ?? [],
+  oidcUsers: oidc?.users ?? [],
+  redirectPath: oidc?.redirectPath ?? ''
+});
+
 const formatIntegrations = (spec: AppSpec) => ({
-  appLogin: Boolean(spec.oidc?.redirectPath),
-  clientIdKey: spec.oidc?.clientIdKey ?? '',
-  clientSecretKey: spec.oidc?.clientSecretKey ?? '',
+  ...formatOidc(spec.oidc),
   database: [claimValue(spec.database)],
   databaseEnv: rows(spec.database?.env),
   egressPorts: (spec.network?.egressPorts ?? []).map(String),
-  forwardAuth: spec.oidc ? (spec.oidc.forwardAuth ?? false) : true,
   groups: spec.access?.groups ?? [],
   network: [claimValue(spec.network)],
-  oidc: [claimValue(spec.oidc)],
-  oidcGroups: spec.oidc?.groups ?? [],
-  redirectPath: spec.oidc?.redirectPath ?? '',
   storage: [claimValue(spec.storage)],
   storageKeys: Object.fromEntries(
     STORAGE_KEYS.map((k) => [k.field, spec.storage?.keys?.[k.field] ?? ''])
@@ -558,7 +564,8 @@ export const reformatData = (form: SettingsForm): AppSpec => {
       clientSecretKey: form.appLogin ? unset(form.clientSecretKey) : undefined,
       forwardAuth: form.forwardAuth,
       groups: form.oidcGroups,
-      redirectPath: form.appLogin ? unset(form.redirectPath) : undefined
+      redirectPath: form.appLogin ? unset(form.redirectPath) : undefined,
+      users: form.oidcUsers
     }),
     ports: form.ports,
     probes: {

@@ -29,9 +29,9 @@ impl Integration for OidcProviderSpec {
       return Ok(out);
     };
     // without an access no one could log in
-    if claim.groups.is_empty() {
+    if claim.groups.is_empty() && claim.users.is_empty() {
       return Err(PlanError::Invalid(
-        "OIDC needs at least one group allowed to log in".into(),
+        "OIDC needs at least one user or group allowed to log in".into(),
       ));
     }
 
@@ -107,6 +107,21 @@ impl Integration for OidcProviderSpec {
           .push(Check::on(CONDITION, &object, ReadyWhen::Condition("Ready")));
         out.objects.push(object);
       }
+    }
+
+    for user in &claim.users {
+      // users are not created here, an unknown email shows up as a failed access
+      let access = owned(
+        app,
+        POSITRON,
+        "OAuthClientAccess",
+        &format!("{name}-user-{}", slug(user)),
+        json!({ "spec": { "client": client, "user": user } }),
+      );
+      out
+        .checks
+        .push(Check::on(CONDITION, &access, ReadyWhen::Condition("Ready")));
+      out.objects.push(access);
     }
 
     if claim.forward_auth {
@@ -245,12 +260,33 @@ mod test {
   }
 
   #[test]
-  fn needs_a_group() {
+  fn users_get_access_without_groups() {
+    let claim = OidcClaim {
+      forward_auth: true,
+      users: vec!["a.b@example.com".into()],
+      ..Default::default()
+    };
+    let out = spec().contribute(&app(hosts()), &claim).unwrap();
+    let access = find(
+      &out.objects,
+      "OAuthClientAccess",
+      "web-user-a-b-example-com",
+    );
+    assert_eq!(access.data["spec"]["user"], "a.b@example.com");
+    assert_eq!(access.data["spec"]["client"], "kuiper-apps-web");
+    assert!(access.data["spec"].get("group").is_none());
+    // users are only referenced, never created
+    let checked: Vec<&str> = out.checks.iter().map(|c| c.kind.as_str()).collect();
+    assert_eq!(checked, ["OAuthClient", "OAuthClientAccess"]);
+  }
+
+  #[test]
+  fn needs_a_user_or_group() {
     let claim = OidcClaim {
       forward_auth: true,
       ..Default::default()
     };
     let err = spec().contribute(&app(hosts()), &claim).unwrap_err();
-    assert!(matches!(err, PlanError::Invalid(m) if m.contains("group")));
+    assert!(matches!(err, PlanError::Invalid(m) if m.contains("user or group")));
   }
 }

@@ -525,10 +525,18 @@ test.describe('app create', () => {
       (box?.y ?? 0) + (box?.height ?? 0) - 1
     );
 
-    await expect(page.getByText('Add at least one group')).toBeVisible();
+    await expect(
+      page.getByText('Add at least one user or group')
+    ).toBeVisible();
     const groups = page.getByPlaceholder('Group name');
     await groups.fill('Web');
     await groups.press('Enter');
+    // Not an email, so not added
+    const users = page.getByPlaceholder('Email');
+    await users.fill('nope');
+    await users.press('Enter');
+    await users.fill('a@example.com');
+    await users.press('Enter');
     await page.getByText('Login in front of the app').click();
     await expect(page.getByLabel('Redirect path')).toHaveCount(0);
     await page.getByText('The app logs in itself').click();
@@ -545,6 +553,7 @@ test.describe('app create', () => {
     const body = (await request).postDataJSON();
     expect(body.spec.oidc.forwardAuth).toBe(true);
     expect(body.spec.oidc.groups).toEqual(['Web']);
+    expect(body.spec.oidc.users).toEqual(['a@example.com']);
     expect(body.spec.oidc.redirectPath).toBeUndefined();
   });
 

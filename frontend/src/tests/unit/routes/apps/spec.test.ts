@@ -51,7 +51,8 @@ const full: AppSpec = {
     clientIdKey: 'ID',
     forwardAuth: true,
     groups: ['Admins'],
-    redirectPath: '/cb'
+    redirectPath: '/cb',
+    users: ['b@example.com']
   },
   ports: [
     { name: 'http', port: 80 },
@@ -272,15 +273,19 @@ describe('hidden fields', () => {
     expect(errors({ ...form, redirectPath: 'cb' })).toContain(
       'redirectPath: Must start with /'
     );
-    expect(errors({ ...form, oidcGroups: [] })).toContain(
-      'oidcGroups: Add at least one group'
+    // Users alone are enough
+    const users = { ...form, oidcGroups: [] };
+    expect(errors(users)).toEqual([]);
+    expect(errors({ ...users, oidcUsers: [] })).toContain(
+      'oidcGroups: Add at least one user or group'
     );
     // Forward auth alone ignores and drops the own login settings
     const forward = { ...form, appLogin: false, redirectPath: 'cb' };
     expect(errors(forward)).toEqual([]);
     expect(reformatData(forward).oidc).toEqual({
       forwardAuth: true,
-      groups: ['Admins']
+      groups: ['Admins'],
+      users: ['b@example.com']
     });
     expect(errors({ ...form, appLogin: false, oidc: [OFF] })).toEqual([]);
     // Turning OIDC on later starts with forward auth

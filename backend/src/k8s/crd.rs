@@ -252,6 +252,9 @@ pub struct OidcClaim {
   /// Groups that may log in.
   #[serde(default)]
   pub groups: Vec<String>,
+  /// Emails of users that may log in, in addition to the groups.
+  #[serde(default)]
+  pub users: Vec<String>,
   /// Callback path of the app's own OIDC login, e.g. `/auth/callback`.
   #[serde(default, skip_serializing_if = "Option::is_none")]
   pub redirect_path: Option<String>,
@@ -277,6 +280,7 @@ impl Default for OidcClaim {
     Self {
       provider: None,
       groups: Vec::new(),
+      users: Vec::new(),
       redirect_path: None,
       forward_auth: false,
       client_id_key: client_id_key(),

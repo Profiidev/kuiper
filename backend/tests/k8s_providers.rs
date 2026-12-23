@@ -165,7 +165,7 @@ async fn k8s_providers_render_and_switch() {
         "hosts": [{ "host": "web.example.com" }],
         "database": {},
         "storage": {},
-        "oidc": { "groups": ["Web"], "forwardAuth": true },
+        "oidc": { "groups": ["Web"], "users": ["a@example.com"], "forwardAuth": true },
         "network": { "egressPorts": [587] },
         "secrets": { "external": [{ "key": "apps/web" }] },
         "access": { "users": [admin] },
@@ -225,6 +225,15 @@ async fn k8s_providers_render_and_switch() {
       "web-web",
     )
     .await;
+  let user = cluster
+    .wait_for(
+      "positron.profidev.io/v1alpha1",
+      "OAuthClientAccess",
+      Some(NS),
+      "web-user-a-example-com",
+    )
+    .await;
+  assert_eq!(user.data["spec"]["user"], "a@example.com");
   let group = cluster
     .wait_for(
       "positron.profidev.io/v1alpha1",
@@ -326,6 +335,15 @@ async fn k8s_providers_render_and_switch() {
     .await;
   cluster
     .set_status(positron, "OAuthClientAccess", Some(NS), "web-web", ready())
+    .await;
+  cluster
+    .set_status(
+      positron,
+      "OAuthClientAccess",
+      Some(NS),
+      "web-user-a-example-com",
+      ready(),
+    )
     .await;
   // the error Positron reports on the group shows on the app
   let rejected = json!({ "conditions": [{
