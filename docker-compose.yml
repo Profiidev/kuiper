@@ -29,7 +29,7 @@ services:
       APPS_NAMESPACE: kuiper-apps
       REGISTRY_HOST: registry.localhost:5000
       REGISTRY_URL: http://zot:5000
-      # zot reads it through its mount of the backend folder
+      # zot reads it through its mount of the backend folder, cargo watch ignores it
       REGISTRY_KEY_FILE: /app/.registry-key.pem
     networks:
       - nginx
@@ -43,7 +43,7 @@ services:
       - -c
       - >-
         sed 's/127.0.0.1/k3s/' /k8s/kubeconfig > /tmp/kubeconfig &&
-        exec cargo watch -x 'run crds --apply' -x 'run serve'
+        exec cargo watch -i .registry-key.pem -x 'run crds --apply' -x 'run serve'
     depends_on:
       postgres:
         condition: service_healthy
