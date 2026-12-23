@@ -14,3 +14,4 @@ devenv.local.nix
 # direnv
 .direnv
 /dev/k8s/
+/backend/.registry-key.pem

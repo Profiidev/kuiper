@@ -151,6 +151,35 @@ curl -X POST -H "Authorization: Bearer $TOKEN" https://kuiper.example.com/api/we
 The token is in the Secret `<app>-webhook` and on the Webhook tab of the app, where it can be
 regenerated. Private registries use the `imagePullSecrets` of the app.
 
+## Built-in registry
+
+Kuiper can run its own image registry, so images need no push to ghcr or Docker Hub. Zot stores
+the images (in S3 with the Helm chart), Kuiper hands out the tokens Zot checks:
+
+- Users log in with a personal access token from the Registry page, never with their password:
+  `docker login registry.example.com -u token` with the token as the password. A token can pull,
+  push and delete the images of every app its user can access.
+- App `web` owns the repositories `web` and `web/*`. Apps with an image of the registry get the
+  pull secret `<app>-registry` by themselves, it can only pull their own images.
+- Every hour images no app needs are removed: an image stays while it runs, while it is one of
+  the last `REGISTRY_KEEP_DEPLOYS` (3) deploys of its repository, and while it was deployed or
+  pushed within `REGISTRY_KEEP_DAYS` (3) days. Deleting an app deletes its repositories.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `REGISTRY_HOST` | empty, off | host of image names, e.g. `registry.example.com` |
+| `REGISTRY_URL` | | how Kuiper reaches Zot, e.g. `http://kuiper-registry.kuiper.svc:5000` |
+| `REGISTRY_SERVICE` | `kuiper-registry` | `service` of the Zot bearer config |
+| `POD_NAMESPACE` | | Kuiper writes the public token key to the ConfigMap `kuiper-registry-key` there |
+| `REGISTRY_KEY_FILE` | | writes the public key to this file instead, for setups without a cluster |
+
+Zot needs `http.compat: ["docker2s2"]` for images pushed by docker. Large layers are uploaded in
+one request: a proxy in front of the registry must allow big bodies and long requests, Cloudflare
+proxying limits uploads to 100 MB, so use a DNS-only host for the registry there.
+
+In the dev stack Zot stores images on a volume. Push to `registry.localhost:5000` and use images
+like `registry.localhost:5000/<app>:latest` in apps; the host and k3s both reach it.
+
 ## Providers
 
 Every provider resource has `default: true|false` and exactly one variant. Its status says

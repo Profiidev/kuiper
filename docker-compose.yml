@@ -27,6 +27,10 @@ services:
     environment:
       KUBECONFIG: /tmp/kubeconfig
       APPS_NAMESPACE: kuiper-apps
+      REGISTRY_HOST: registry.localhost:5000
+      REGISTRY_URL: http://zot:5000
+      # zot reads it through its mount of the backend folder
+      REGISTRY_KEY_FILE: /app/.registry-key.pem
     networks:
       - nginx
     tty: true
@@ -62,6 +66,8 @@ services:
       # k3s applies the manifests of this folder on start
       - source: apps-namespace
         target: /var/lib/rancher/k3s/server/manifests/kuiper-apps.yaml
+      - source: k3s-registries
+        target: /etc/rancher/k3s/registries.yaml
     tmpfs:
       - /run
       - /var/run
@@ -77,6 +83,36 @@ services:
       retries: 5
       start_period: 60s
       start_interval: 1s
+
+  # The built-in registry, images are stored on a volume instead of S3
+  zot:
+    image: ghcr.io/project-zot/zot-minimal:v2.1.24@sha256:a28ce4b659c680e367de58595122805028b6d73b5487fb48c7219b46f6a82430
+    # waits for the key the backend writes on its first start
+    restart: unless-stopped
+    volumes:
+      - zot:/var/lib/registry
+      # a file mount would be created as a folder before the backend writes the key
+      - ./backend:/etc/zot/kuiper:ro
+    configs:
+      - source: zot
+        target: /etc/zot/config.json
+    networks:
+      - nginx
+    # the host resolves registry.localhost to ::1 or 127.0.0.1
+    ports:
+      - '127.0.0.1:5000:5000'
+      - '[::1]:5000:5000'
+
+  # Token endpoint under a name the host and k3s both resolve: on the host
+  # kuiper.localhost is the published backend port, in the network this relay
+  realm:
+    image: alpine/socat:1.8.0.3@sha256:beb4a68d9e4fe6b0f21ea774a0fde6c31f580dde6368939ed70100c5385b015e
+    restart: unless-stopped
+    command: tcp-listen:5173,fork,reuseaddr tcp-connect:backend:8000
+    networks:
+      nginx:
+        aliases:
+          - kuiper.localhost
 
   postgres:
     image: postgres:18@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
@@ -104,8 +140,36 @@ networks:
 
 volumes:
   k3s:
+  zot:
 
 configs:
+  # docker pushes and k3s pulls go through the token endpoint of the backend
+  zot:
+    content: |
+      {
+        "distSpecVersion": "1.1.1",
+        "storage": { "rootDirectory": "/var/lib/registry", "dedupe": false, "gc": true },
+        "http": {
+          "address": "0.0.0.0",
+          "port": "5000",
+          "compat": ["docker2s2"],
+          "auth": {
+            "bearer": {
+              "realm": "http://kuiper.localhost:5173/api/registry/token",
+              "service": "kuiper-registry",
+              "cert": "/etc/zot/kuiper/.registry-key.pem",
+              "issuer": "kuiper"
+            }
+          }
+        },
+        "log": { "level": "info" }
+      }
+  k3s-registries:
+    content: |
+      mirrors:
+        "registry.localhost:5000":
+          endpoint:
+            - "http://zot:5000"
   apps-namespace:
     content: |
       apiVersion: v1
