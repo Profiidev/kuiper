@@ -19,6 +19,8 @@ pub struct Model {
   pub oidc_subject: Option<String>,
   #[sea_orm(has_many)]
   pub access_tokens: HasMany<super::access_token::Entity>,
+  #[sea_orm(has_many)]
+  pub registry_repositories: HasMany<super::registry_repository::Entity>,
   #[sea_orm(has_one)]
   pub user_avatar: HasOne<super::user_avatar::Entity>,
   #[sea_orm(has_many, via = "group_user")]

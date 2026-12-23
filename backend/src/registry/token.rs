@@ -14,16 +14,24 @@ use axum_extra::{
   headers::{Authorization, authorization::Basic},
 };
 use base64::{Engine, prelude::BASE64_STANDARD};
-use centaurus::{db::init::Connection, error::Result};
+use centaurus::{
+  backend::auth::permission::Permission,
+  db::{init::Connection, tables::ConnectionExt},
+  error::Result,
+};
 use chrono::Utc;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use tracing::debug;
+use uuid::Uuid;
 
-use super::{RegistryState, TOKEN_LIFETIME, app_of, valid_repository, zot::Access};
+use super::{RegistryState, TOKEN_LIFETIME, valid_repository, zot::Access};
 use crate::{
-  apps::{Kube, access::Caller},
+  apps::{
+    Kube,
+    access::{AppCreate, Caller},
+  },
   db::DBTrait,
   k8s::{crd::App, render::registry_secret, secrets},
 };
@@ -71,6 +79,19 @@ impl Principal {
       .filter(|a| may.contains(&a.as_str()))
       .cloned()
       .collect()
+  }
+
+  /// The actions of `wanted` on the repository of an app that does not exist yet, reserved for
+  /// `owner`: its owner may do everything, nobody else anything.
+  pub fn allowed_reserved(&self, owner: Option<Uuid>, wanted: &[String]) -> Vec<String> {
+    match self {
+      Principal::User(caller) if owner == Some(caller.user) => wanted
+        .iter()
+        .filter(|a| matches!(a.as_str(), "pull" | "push" | "delete"))
+        .cloned()
+        .collect(),
+      _ => vec![],
+    }
   }
 }
 
@@ -156,15 +177,21 @@ async fn token(
     .into_iter()
     .filter(|s| s.kind == "repository" && valid_repository(&s.name))
   {
-    let Some(app) = kube.app(app_of(&scope.name)).await? else {
-      continue;
+    let actions = match kube.app(&scope.name).await? {
+      Some(app) => {
+        let actions = principal.allowed(&app, &scope.actions);
+        if actions.iter().any(|a| a == "push") {
+          db.registry().add_repository(&scope.name).await?;
+        }
+        actions
+      }
+      None => {
+        let owner = reservation(&db, &principal, &scope).await?;
+        principal.allowed_reserved(owner, &scope.actions)
+      }
     };
-    let actions = principal.allowed(&app, &scope.actions);
     if actions.is_empty() {
       continue;
-    }
-    if actions.iter().any(|a| a == "push") {
-      db.registry().add_repository(&scope.name).await?;
     }
     access.push(Access {
       kind: scope.kind,
@@ -182,6 +209,34 @@ async fn token(
       issued_at: Utc::now().to_rfc3339(),
     })
     .into_response(),
+  )
+}
+
+/// Who holds the repository of an app that does not exist yet. A push of a user who may create
+/// apps reserves a free name.
+async fn reservation(
+  db: &Connection,
+  principal: &Principal,
+  scope: &Scope,
+) -> Result<Option<Uuid>> {
+  let Principal::User(caller) = principal else {
+    return Ok(None);
+  };
+  if scope.actions.iter().any(|a| a == "push")
+    && (caller.admin
+      || db
+        .group()
+        .user_hash_permissions(caller.user, AppCreate::name())
+        .await?)
+    && db.registry().reserve(&scope.name, caller.user).await?
+  {
+    return Ok(Some(caller.user));
+  }
+  Ok(
+    db.registry()
+      .repository(&scope.name)
+      .await?
+      .and_then(|r| r.owner),
   )
 }
 
@@ -230,7 +285,6 @@ pub fn pull_password(config: &str, host: &str) -> Option<String> {
 #[cfg(test)]
 mod test {
   use serde_json::json;
-  use uuid::Uuid;
 
   use super::*;
   use crate::k8s::crd::Access as AppAccess;
@@ -265,10 +319,10 @@ mod test {
   #[test]
   fn scopes_parse() {
     assert_eq!(
-      parse_scope("repository:web/api:pull,push"),
+      parse_scope("repository:web:pull,push"),
       Some(Scope {
         kind: "repository".into(),
-        name: "web/api".into(),
+        name: "web".into(),
         actions: vec!["pull".into(), "push".into()],
       })
     );
@@ -294,6 +348,24 @@ mod test {
     assert!(
       Principal::App("other".into())
         .allowed(&web, &all())
+        .is_empty()
+    );
+  }
+
+  #[test]
+  fn only_the_owner_may_use_a_reservation() {
+    let owner = Some(Uuid::from_u128(1));
+    assert_eq!(
+      caller(1, false).allowed_reserved(owner, &all()),
+      ["pull", "push", "delete"]
+    );
+    assert!(caller(2, false).allowed_reserved(owner, &all()).is_empty());
+    // admins take a name over when they create the app, not by pushing into it
+    assert!(caller(2, true).allowed_reserved(owner, &all()).is_empty());
+    assert!(caller(1, false).allowed_reserved(None, &all()).is_empty());
+    assert!(
+      Principal::App("web".into())
+        .allowed_reserved(owner, &all())
         .is_empty()
     );
   }

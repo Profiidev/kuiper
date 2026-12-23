@@ -42,13 +42,14 @@ use uuid::Uuid;
 
 use crate::{
   config::Config,
+  db::DBTrait,
   k8s::{
     self, ProviderKind, REDEPLOY_ANNOTATION, Stores,
     crd::{App, AppSpec, AppStatus},
     render::{APP_LABEL, RESTART_ANNOTATION, values_secret, webhook_secret},
     secrets,
   },
-  registry::RegistryState,
+  registry::{RegistryState, foreign_image},
   utils::Updater,
 };
 use access::{AppCreate, Caller, ProviderView};
@@ -286,10 +287,27 @@ struct Created {
   name: String,
 }
 
+/// An app may only use the registry image of its own name, its pull login covers no other.
+fn check_image(registry: &RegistryState, name: &str, image: &str) -> Result<()> {
+  if let Some(registry) = &registry.0
+    && foreign_image(image, registry.host(), name)
+  {
+    bail!(
+      BAD_REQUEST,
+      format!(
+        "the app {name} can only use the registry image {}/{name}",
+        registry.host()
+      )
+    );
+  }
+  Ok(())
+}
+
 async fn create_app(
   auth: JwtAuth<AppCreate>,
   db: Connection,
   kube: Kube,
+  registry: RegistryState,
   Json(req): Json<CreateApp>,
 ) -> Result<Json<Created>> {
   if !valid_name(&req.name) {
@@ -298,8 +316,21 @@ async fn create_app(
       "the name must be a lowercase DNS label and not principals, providers, pull-secrets or storage-classes"
     );
   }
+  check_image(&registry, &req.name, &req.spec.image)?;
   let client = kube.client()?;
   let caller = Caller::load(&db, auth.user_id).await?;
+  // a name pushed before its app exists belongs to the pusher, admins may take it over
+  let reserved = match &registry.0 {
+    Some(_) => db
+      .registry()
+      .repository(&req.name)
+      .await?
+      .and_then(|r| r.owner),
+    None => None,
+  };
+  if reserved.is_some_and(|owner| owner != caller.user && !caller.admin) {
+    bail!(CONFLICT, "the name is reserved by another user");
+  }
 
   let mut spec = req.spec;
   if !spec.access.users.contains(&caller.user) {
@@ -315,6 +346,9 @@ async fn create_app(
   if !req.secrets.is_empty() {
     secrets::write(client, &app, &values_secret(&app), req.secrets).await?;
   }
+  if reserved.is_some() {
+    db.registry().clear_owner(&req.name).await?;
+  }
   Ok(Json(Created { name: req.name }))
 }
 
@@ -327,10 +361,12 @@ async fn update_app(
   auth: JwtAuth,
   db: Connection,
   kube: Kube,
+  registry: RegistryState,
   Path(path): Path<AppPath>,
   Json(req): Json<UpdateApp>,
 ) -> Result<Json<AppDetails>> {
   let (_, caller) = load(&kube, &db, auth.user_id, &path).await?;
+  check_image(&registry, &path.name, &req.spec.image)?;
   let api: Api<App> = kube.api()?;
   // not the cache: its resource version may be behind
   let mut app = api.get(&path.name).await.map_err(kube_error)?;

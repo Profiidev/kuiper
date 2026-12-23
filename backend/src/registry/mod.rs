@@ -35,6 +35,7 @@ pub fn router() -> ApiRouter {
     .api_route("/info", get_with(info, |op| op.id("registryInfo")))
     .nest("/tokens", tokens::router())
     .nest("/images", images::router())
+    .nest("/reservations", images::reservations_router())
 }
 
 /// The registry settings and signing key, `None` if the registry is off.
@@ -129,24 +130,14 @@ pub fn repository(image: &str, host: &str) -> Option<String> {
   (!path.is_empty()).then(|| path.to_string())
 }
 
-/// A repository name of the distribution spec: lowercase path components separated by `/`,
-/// each made of alphanumerics joined by `.`, `_`, `__` or dashes.
-pub fn valid_repository(name: &str) -> bool {
-  name.len() <= 255 && name.split('/').all(valid_component)
+/// An image of this registry that is not the app's own: app `web` may only use `host/web`.
+pub fn foreign_image(image: &str, host: &str, app: &str) -> bool {
+  repository(image, host).is_some_and(|repo| repo != app)
 }
 
-fn valid_component(part: &str) -> bool {
-  let alnum = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit();
-  let starts_ends = part.starts_with(alnum) && part.ends_with(alnum);
-  // the runs between alphanumerics are the separators
-  starts_ends
-    && part
-      .split(alnum)
-      .filter(|sep| !sep.is_empty())
-      .all(|sep| matches!(sep, "." | "_" | "__") || sep.chars().all(|c| c == '-'))
-    && part
-      .chars()
-      .all(|c| alnum(c) || matches!(c, '.' | '_' | '-'))
+/// A repository Kuiper hands out: the name of an app, which owns only this one repository.
+pub fn valid_repository(name: &str) -> bool {
+  crate::apps::valid_name(name)
 }
 
 /// A sha256 digest, the only kind Kuiper deletes.
@@ -154,11 +145,6 @@ pub fn valid_digest(digest: &str) -> bool {
   digest
     .strip_prefix("sha256:")
     .is_some_and(|hex| hex.len() == 64 && hex.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')))
-}
-
-/// The app a repository belongs to: `web` and `web/*` belong to app `web`.
-pub fn app_of(repository: &str) -> &str {
-  repository.split('/').next().unwrap_or(repository)
 }
 
 pub async fn state(config: &Config, db: &Connection) -> Option<Registry> {
@@ -241,14 +227,34 @@ mod test {
 
   #[test]
   fn repository_names() {
-    for ok in ["web", "web/api", "a.b", "a_b", "a__b", "a--b", "web2/x-y.z"] {
+    for ok in ["web", "a--b", "web2"] {
       assert!(valid_repository(ok), "{ok}");
     }
+    // an app owns only the repository of its name, no nested ones
     for bad in [
-      "", "Web", "web/", "/web", "a..b", "a___b", "-a", "a-", "a/../b", "a b", "a:b",
+      "",
+      "Web",
+      "web/api",
+      "web/",
+      "a.b",
+      "a_b",
+      "-a",
+      "a-",
+      "a b",
+      "a:b",
+      "providers",
     ] {
       assert!(!valid_repository(bad), "{bad}");
     }
+  }
+
+  #[test]
+  fn apps_may_only_use_their_own_image() {
+    let host = "r.io";
+    assert!(!foreign_image("r.io/web:1", host, "web"));
+    assert!(!foreign_image("ghcr.io/api:1", host, "web"));
+    assert!(foreign_image("r.io/api:1", host, "web"));
+    assert!(foreign_image("r.io/web/api:1", host, "web"));
   }
 
   #[test]
@@ -257,11 +263,5 @@ mod test {
     assert!(!valid_digest("sha256:abc"));
     assert!(!valid_digest(&format!("sha512:{}", "a".repeat(64))));
     assert!(!valid_digest(&format!("sha256:{}/x", "a".repeat(62))));
-  }
-
-  #[test]
-  fn app_of_repository() {
-    assert_eq!(app_of("web"), "web");
-    assert_eq!(app_of("web/api"), "web");
   }
 }

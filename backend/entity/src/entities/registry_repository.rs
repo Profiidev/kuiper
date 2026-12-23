@@ -10,8 +10,17 @@ pub struct Model {
   #[sea_orm(primary_key, auto_increment = false)]
   pub name: String,
   pub created_at: DateTimeWithTimeZone,
+  pub owner: Option<Uuid>,
   #[sea_orm(has_many)]
   pub registry_images: HasMany<super::registry_image::Entity>,
+  #[sea_orm(
+    belongs_to,
+    from = "owner",
+    to = "id",
+    on_update = "Cascade",
+    on_delete = "SetNull"
+  )]
+  pub user: BelongsTo<Option<super::user::Entity>>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

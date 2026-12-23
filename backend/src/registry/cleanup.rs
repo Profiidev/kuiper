@@ -1,7 +1,8 @@
 //! Removes images no app needs. An image stays while it runs, while it is one of the last deploys
 //! of its app, while it was deployed or first seen recently, and the tags Kuiper puts on the kept
-//! ones save them from Zot's garbage collection of untagged images. Repositories of deleted apps
-//! go entirely.
+//! ones save them from Zot's garbage collection of untagged images. A repository pushed before
+//! its app exists is reserved for the pusher while it has fresh images. Repositories of deleted
+//! apps, orphans and nested repositories of older versions go entirely.
 use std::{
   collections::{BTreeMap, HashMap, HashSet},
   time::Duration,
@@ -12,7 +13,9 @@ use chrono::{DateTime, FixedOffset, TimeDelta, Utc};
 use kube::ResourceExt;
 use tracing::{info, warn};
 
-use super::{PROTECT_PREFIX, Registry, app_of, repository};
+use entity::registry_repository;
+
+use super::{PROTECT_PREFIX, Registry, repository, valid_repository};
 use crate::{
   apps::Kube,
   db::DBTrait,
@@ -63,12 +66,33 @@ pub fn kept(
       kept.insert(digest);
     }
   }
-  for (digest, seen) in first_seen {
-    if *seen >= since {
-      kept.insert(digest.clone());
-    }
-  }
+  kept.extend(fresh(first_seen, now, keep));
   kept
+}
+
+/// Digests first seen within the kept days, the grace time of fresh pushes.
+pub fn fresh(
+  first_seen: &HashMap<String, DateTime<FixedOffset>>,
+  now: DateTime<Utc>,
+  keep: Keep,
+) -> HashSet<String> {
+  let since = now - TimeDelta::days(keep.days);
+  first_seen
+    .iter()
+    .filter(|(_, seen)| **seen >= since)
+    .map(|(digest, _)| digest.clone())
+    .collect()
+}
+
+/// A reservation ends with its last image, or after the kept days if nothing was pushed.
+pub fn reservation_ends(
+  created_at: DateTime<FixedOffset>,
+  had_images: bool,
+  kept_any: bool,
+  now: DateTime<Utc>,
+  keep: Keep,
+) -> bool {
+  !kept_any && (had_images || created_at < now - TimeDelta::days(keep.days))
 }
 
 /// Runs the cleanup every hour and when triggered.
@@ -103,7 +127,7 @@ pub async fn run(registry: &Registry, db: &Connection, kube: &Kube) -> Result<()
   for repo in db.registry().repositories().await? {
     // one broken repository does not keep the others from being cleaned up
     if let Err(e) = clean(registry, db, &apps, &repo, now).await {
-      warn!("Cleanup of repository {repo} failed: {}", e.error);
+      warn!("Cleanup of repository {} failed: {}", repo.name, e.error);
     }
   }
   Ok(())
@@ -113,25 +137,30 @@ async fn clean(
   registry: &Registry,
   db: &Connection,
   apps: &[std::sync::Arc<App>],
-  repo: &str,
+  repository: &registry_repository::Model,
   now: DateTime<Utc>,
 ) -> Result<()> {
+  let repo = repository.name.as_str();
   let images = images(registry, repo).await?;
   // an app that is being deleted is gone for its images
-  let Some(app) = apps
+  let app = apps
     .iter()
-    .find(|a| a.name_any() == app_of(repo) && a.metadata.deletion_timestamp.is_none())
-  else {
+    .find(|a| a.name_any() == repo && a.metadata.deletion_timestamp.is_none());
+  let reserved = app.is_none() && repository.owner.is_some() && valid_repository(repo);
+  if app.is_none() && !reserved {
     for digest in images.keys() {
       registry.zot().delete(registry, repo, digest).await?;
     }
     db.registry().remove_repository(repo).await?;
-    info!("Removed repository {repo} of a deleted app");
+    info!("Removed repository {repo} without app");
     return Ok(());
-  };
+  }
   let digests: Vec<String> = images.keys().cloned().collect();
   let seen = db.registry().seen(repo, &digests).await?;
-  let kept = kept(app, repo, registry.host(), &seen, now, registry.keep());
+  let kept = match app {
+    Some(app) => kept(app, repo, registry.host(), &seen, now, registry.keep()),
+    None => fresh(&seen, now, registry.keep()),
+  };
   for (digest, tags) in &images {
     if kept.contains(digest) {
       if !tags.contains(&protect_tag(digest)) {
@@ -142,6 +171,18 @@ async fn clean(
       registry.zot().delete(registry, repo, digest).await?;
       db.registry().remove_image(repo, digest).await?;
     }
+  }
+  if reserved
+    && reservation_ends(
+      repository.created_at,
+      !images.is_empty(),
+      !kept.is_empty(),
+      now,
+      registry.keep(),
+    )
+  {
+    db.registry().remove_repository(repo).await?;
+    info!("Reservation of {repo} ended");
   }
   Ok(())
 }
@@ -212,19 +253,19 @@ mod test {
   }
 
   #[test]
-  fn deploys_count_per_repository() {
+  fn deploys_count_only_images_of_the_registry() {
     let app = app(
-      "r.io/web:1",
-      Some("d1"),
+      "r.io/web:2",
+      Some("b1"),
       vec![
-        ("r.io/web:1", "d1", "2026-12-01T00:00:00Z"),
-        ("r.io/web/api:1", "a1", "2026-11-01T00:00:00Z"),
-        ("r.io/web/api:1", "a2", "2026-10-01T00:00:00Z"),
-        ("r.io/web/api:1", "a3", "2026-09-01T00:00:00Z"),
+        ("r.io/web:2", "b1", "2026-12-01T00:00:00Z"),
+        ("ghcr.io/web:1", "g1", "2026-11-01T00:00:00Z"),
+        ("r.io/web:1", "b2", "2026-10-01T00:00:00Z"),
+        ("r.io/web:1", "b3", "2026-09-01T00:00:00Z"),
       ],
     );
-    let kept = kept(&app, "web/api", HOST, &HashMap::new(), now(), keep());
-    assert_eq!(kept, HashSet::from(["a1".into(), "a2".into()]));
+    let kept = kept(&app, "web", HOST, &HashMap::new(), now(), keep());
+    assert_eq!(kept, HashSet::from(["b1".into(), "b2".into()]));
   }
 
   #[test]
@@ -264,6 +305,29 @@ mod test {
       vec![("ghcr.io/web:1", "d1", "2026-12-23T00:00:00Z")],
     );
     assert!(kept(&app, "web", HOST, &HashMap::new(), now(), keep()).is_empty());
+  }
+
+  #[test]
+  fn reservations_keep_only_fresh_pushes() {
+    let seen = HashMap::from([
+      ("new".to_string(), now().fixed_offset() - TimeDelta::days(1)),
+      ("old".to_string(), now().fixed_offset() - TimeDelta::days(4)),
+    ]);
+    assert_eq!(fresh(&seen, now(), keep()), HashSet::from(["new".into()]));
+  }
+
+  #[test]
+  fn reservations_end_with_their_last_image() {
+    let fresh_row = now().fixed_offset() - TimeDelta::days(1);
+    let old_row = now().fixed_offset() - TimeDelta::days(4);
+    // images left: the name stays reserved
+    assert!(!reservation_ends(old_row, true, true, now(), keep()));
+    // the last image was removed
+    assert!(reservation_ends(fresh_row, true, false, now(), keep()));
+    // nothing pushed yet, the push may still run
+    assert!(!reservation_ends(fresh_row, false, false, now(), keep()));
+    // nothing pushed for the kept days
+    assert!(reservation_ends(old_row, false, false, now(), keep()));
   }
 
   #[test]

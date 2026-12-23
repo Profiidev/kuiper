@@ -637,6 +637,18 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
     .registry
     .as_ref()
     .and_then(|r| r.repository(&app.spec.image).map(|repo| (r, repo)));
+  // the app's pull login only covers the image of its own name
+  let foreign = own
+    .as_ref()
+    .filter(|(_, repo)| *repo != app.name_any())
+    .map(|(r, _)| {
+      format!(
+        "the app can only use the registry image {}/{}",
+        r.host(),
+        app.name_any()
+      )
+    });
+  let own = own.filter(|_| foreign.is_none());
   let mut planned = app.clone();
   if let Some((registry, _)) = own {
     let name = render::registry_secret(app);
@@ -644,7 +656,9 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
     planned.spec.image_pull_secrets.push(name);
   }
 
-  let resolved = if needs_resolve(app) {
+  let resolved = if let Some(message) = foreign {
+    Some(Err(message))
+  } else if needs_resolve(app) {
     let result = match own {
       Some((registry, ref repo)) => registry.resolve(repo, &app.spec.image).await,
       None => {

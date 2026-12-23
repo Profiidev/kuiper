@@ -1,5 +1,6 @@
 //! Tables of the built-in registry: personal access tokens, the repositories pushed to it and the
-//! time Kuiper first saw each image, which protects fresh pushes from the cleanup.
+//! time Kuiper first saw each image, which protects fresh pushes from the cleanup. A repository
+//! without app is reserved for the user who pushed it.
 use centaurus::db::migrations::m3_user::User;
 use sea_orm_migration::{prelude::*, schema::*};
 
@@ -39,6 +40,15 @@ impl MigrationTrait for Migration {
           .if_not_exists()
           .col(string(RegistryRepository::Name).primary_key())
           .col(timestamp_with_time_zone(RegistryRepository::CreatedAt))
+          .col(uuid_null(RegistryRepository::Owner))
+          // without its owner the repository is an orphan, the cleanup deletes its images
+          .foreign_key(
+            ForeignKey::create()
+              .from(RegistryRepository::Table, RegistryRepository::Owner)
+              .to(User::Table, User::Id)
+              .on_delete(ForeignKeyAction::SetNull)
+              .on_update(ForeignKeyAction::Cascade),
+          )
           .to_owned(),
       )
       .await?;
@@ -98,6 +108,7 @@ enum RegistryRepository {
   Table,
   Name,
   CreatedAt,
+  Owner,
 }
 
 #[derive(DeriveIden)]
