@@ -142,6 +142,60 @@ impl Config {
       config.db.validate_sqlite();
     }
 
+    if let Err(e) = config.validate_namespaces() {
+      panic!("{e}");
+    }
+
     config
+  }
+
+  /// Apps must get a namespace of their own: Kuiper force-applies and prunes everything there,
+  /// so sharing it with Kuiper itself or the cluster would hand those workloads to the apps.
+  pub fn validate_namespaces(&self) -> Result<(), String> {
+    const RESERVED: [&str; 4] = ["default", "kube-system", "kube-public", "kube-node-lease"];
+    let apps = self.apps_namespace.trim();
+    if apps.is_empty() {
+      return Err("APPS_NAMESPACE must not be empty".into());
+    }
+    if apps == self.pod_namespace.trim() {
+      return Err(format!(
+        "APPS_NAMESPACE must differ from the namespace of Kuiper itself ({apps})"
+      ));
+    }
+    if RESERVED.contains(&apps) {
+      return Err(format!(
+        "APPS_NAMESPACE must not be the system namespace {apps}"
+      ));
+    }
+    Ok(())
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::*;
+
+  fn config(apps: &str, pod: &str) -> Config {
+    Config {
+      apps_namespace: apps.into(),
+      pod_namespace: pod.into(),
+      ..Default::default()
+    }
+  }
+
+  #[test]
+  fn apps_namespace_must_be_its_own() {
+    assert!(
+      config("kuiper-apps", "kuiper")
+        .validate_namespaces()
+        .is_ok()
+    );
+    assert!(config("kuiper-apps", "").validate_namespaces().is_ok());
+    assert!(config("", "kuiper").validate_namespaces().is_err());
+    assert!(config("  ", "kuiper").validate_namespaces().is_err());
+    assert!(config("kuiper", "kuiper").validate_namespaces().is_err());
+    for reserved in ["default", "kube-system", "kube-public", "kube-node-lease"] {
+      assert!(config(reserved, "kuiper").validate_namespaces().is_err());
+    }
   }
 }
