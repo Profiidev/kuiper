@@ -116,7 +116,8 @@ spec:
   database: {} # default provider; `provider: name` to pick one
   storage: {}
   oidc:
-    groups: [Web Users]
+    groups: [Web Users] # users or groups, at least one
+    users: [jane@example.com] # emails of Positron users
     redirectPath: /auth/callback
     forwardAuth: false # true: login in front of the app via Traefik middleware
   network:

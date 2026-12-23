@@ -209,6 +209,7 @@ export const login = z.object({
   network: select(OFF),
   oidc: select(OFF),
   oidcGroups: z.array(z.string()).default([]),
+  oidcUsers: z.array(z.string()).default([]),
   redirectPath: z.string().trim().default('')
 });
 
@@ -297,11 +298,11 @@ const checkLogin = (form: z.infer<typeof login>, ctx: z.RefinementCtx) => {
   if (form.appLogin) {
     checkAt(absolutePath, form.redirectPath, ['redirectPath'], ctx);
   }
-  // Only members of these groups can log in
-  if (form.oidcGroups.length === 0) {
+  // Only these users and members of these groups can log in
+  if (form.oidcGroups.length === 0 && form.oidcUsers.length === 0) {
     ctx.addIssue({
       code: 'custom',
-      message: 'Add at least one group',
+      message: 'Add at least one user or group',
       path: ['oidcGroups']
     });
   }
@@ -447,6 +448,7 @@ const formatIntegrations = (spec: AppSpec) => ({
   network: [claimValue(spec.network)],
   oidc: [claimValue(spec.oidc)],
   oidcGroups: spec.oidc?.groups ?? [],
+  oidcUsers: spec.oidc?.users ?? [],
   redirectPath: spec.oidc?.redirectPath ?? '',
   storage: [claimValue(spec.storage)],
   storageKeys: Object.fromEntries(
@@ -558,7 +560,8 @@ export const reformatData = (form: SettingsForm): AppSpec => {
       clientSecretKey: form.appLogin ? unset(form.clientSecretKey) : undefined,
       forwardAuth: form.forwardAuth,
       groups: form.oidcGroups,
-      redirectPath: form.appLogin ? unset(form.redirectPath) : undefined
+      redirectPath: form.appLogin ? unset(form.redirectPath) : undefined,
+      users: form.oidcUsers
     }),
     ports: form.ports,
     probes: {

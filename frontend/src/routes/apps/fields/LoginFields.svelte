@@ -4,6 +4,7 @@
   import FormSwitch from '@profidev/pleiades/components/form/form-switch.svelte';
   import FormTags from '@profidev/pleiades/components/form/form-tags.svelte';
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
+  import z from 'zod';
   import type { ProviderInfo } from '#lib/client/index.ts';
   import { OFF, OIDC_DEFAULT_KEYS, providerOptions } from '../spec';
 
@@ -19,6 +20,8 @@
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
   const enabled = (claim: string) => ($form[claim]?.[0] ?? OFF) !== OFF;
+
+  const email = (value: string) => z.email().safeParse(value.trim()).data;
 
   const port = (value: string) =>
     /^\d+$/.test(value) && Number(value) > 0 && Number(value) < 65_536
@@ -39,6 +42,13 @@
     key="oidcGroups"
     label="Groups allowed to log in"
     placeholder="Group name"
+  />
+  <FormTags
+    {...props}
+    key="oidcUsers"
+    label="Users allowed to log in"
+    placeholder="Email"
+    validate={email}
   />
   <FormSwitch
     {...props}
