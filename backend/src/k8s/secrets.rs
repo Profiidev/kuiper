@@ -11,6 +11,8 @@ use kube::{
 };
 use rand::{RngExt, distr::Alphanumeric};
 use serde_json::json;
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 use super::{apply::MANAGER, crd::App, render::APP_LABEL};
 
@@ -173,10 +175,11 @@ pub async fn ensure_pull(client: &Client, app: &App, name: &str, host: &str) -> 
   Ok(())
 }
 
-/// Compares in constant time, so the token can not be guessed byte by byte.
+/// Compares in constant time, so the token can not be guessed byte by byte. The digests have a
+/// fixed length, so not even the length of the token leaks.
 pub fn token_matches(expected: &str, given: &str) -> bool {
-  let (a, b) = (expected.as_bytes(), given.as_bytes());
-  a.len() == b.len() && a.iter().zip(b).fold(0, |acc, (x, y)| acc | (x ^ y)) == 0
+  let (a, b) = (Sha256::digest(expected), Sha256::digest(given));
+  a.as_slice().ct_eq(b.as_slice()).into()
 }
 
 #[cfg(test)]
@@ -214,5 +217,8 @@ mod test {
     assert!(!token_matches("abc", "abd"));
     assert!(!token_matches("abc", "ab"));
     assert!(!token_matches("abc", ""));
+    // tokens of different length compare in the same time, through fixed-size digests
+    assert!(!token_matches(&"a".repeat(40), &"a".repeat(39)));
+    assert!(token_matches(&"x".repeat(64), &"x".repeat(64)));
   }
 }

@@ -15,6 +15,7 @@ import {
 import {
   type SettingsForm,
   advancedStep,
+  config,
   dataStep,
   formatData,
   loginStep,
@@ -448,5 +449,22 @@ describe('ago', () => {
     expect(ago('2026-01-02T10:00:00Z', now)).toBe('2 hours ago');
     expect(ago('2026-01-01T12:00:00Z', now)).toBe('yesterday');
     expect(ago('2025-12-29T12:00:00Z', now)).toBe('4 days ago');
+  });
+});
+
+describe('generated secrets', () => {
+  const parse = (length: number) =>
+    config.safeParse({
+      env: [],
+      external: [],
+      files: [],
+      generate: [{ key: 'SECRET', length }]
+    }).success;
+
+  it('needs at least 16 characters', () => {
+    expect(parse(15)).toBe(false);
+    expect(parse(16)).toBe(true);
+    expect(parse(256)).toBe(true);
+    expect(parse(257)).toBe(false);
   });
 });

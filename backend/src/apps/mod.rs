@@ -16,7 +16,7 @@ use axum::{
   routing::get,
 };
 use centaurus::{
-  backend::auth::jwt_auth::JwtAuth,
+  backend::{auth::jwt_auth::JwtAuth, middleware::rate_limiter::RateLimiter},
   bail,
   db::{init::Connection, tables::ConnectionExt},
   error::{ErrorReport, Result},
@@ -111,8 +111,8 @@ pub fn router() -> ApiRouter {
     .route("/{name}/logs", get(logs))
 }
 
-pub fn webhook_router() -> ApiRouter {
-  webhook::router()
+pub fn webhook_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
+  webhook::router(rate_limiter)
 }
 
 /// The Kubernetes client, `None` if Kubernetes is disabled, and the namespace of the apps.
