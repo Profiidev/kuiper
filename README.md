@@ -165,13 +165,13 @@ the images (in S3 with the Helm chart), Kuiper hands out the tokens Zot checks:
   the last `REGISTRY_KEEP_DEPLOYS` (3) deploys of its repository, and while it was deployed or
   pushed within `REGISTRY_KEEP_DAYS` (3) days. Deleting an app deletes its repositories.
 
-| Variable | Default | |
-| --- | --- | --- |
-| `REGISTRY_HOST` | empty, off | host of image names, e.g. `registry.example.com` |
-| `REGISTRY_URL` | | how Kuiper reaches Zot, e.g. `http://kuiper-registry.kuiper.svc:5000` |
-| `REGISTRY_SERVICE` | `kuiper-registry` | `service` of the Zot bearer config |
-| `POD_NAMESPACE` | | Kuiper writes the public token key to the ConfigMap `kuiper-registry-key` there |
-| `REGISTRY_KEY_FILE` | | writes the public key to this file instead, for setups without a cluster |
+| Variable            | Default           |                                                                                 |
+| ------------------- | ----------------- | ------------------------------------------------------------------------------- |
+| `REGISTRY_HOST`     | empty, off        | host of image names, e.g. `registry.example.com`                                |
+| `REGISTRY_URL`      |                   | how Kuiper reaches Zot, e.g. `http://kuiper-registry.kuiper.svc:5000`           |
+| `REGISTRY_SERVICE`  | `kuiper-registry` | `service` of the Zot bearer config                                              |
+| `POD_NAMESPACE`     |                   | Kuiper writes the public token key to the ConfigMap `kuiper-registry-key` there |
+| `REGISTRY_KEY_FILE` |                   | writes the public key to this file instead, for setups without a cluster        |
 
 Zot needs `http.compat: ["docker2s2"]` for images pushed by docker. Large layers are uploaded in
 one request: a proxy in front of the registry must allow big bodies and long requests, Cloudflare
