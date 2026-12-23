@@ -5,6 +5,7 @@ import Users from '@lucide/svelte/icons/users';
 import User from '@lucide/svelte/icons/user';
 import Boxes from '@lucide/svelte/icons/boxes';
 import Plug from '@lucide/svelte/icons/plug';
+import Container from '@lucide/svelte/icons/container';
 import type { NavGroup } from '@profidev/pleiades/components/nav/sidebar/types';
 
 export const items: NavGroup[] = [
@@ -15,6 +16,7 @@ export const items: NavGroup[] = [
   {
     items: [
       { href: '/apps', icon: Boxes, label: 'Apps' },
+      { href: '/registry', icon: Container, label: 'Registry' },
       {
         href: '/providers',
         icon: Plug,

@@ -309,3 +309,40 @@ export const webhook = {
   token: 'hook-token',
   url: 'https://kuiper.example/api/webhook/web'
 };
+
+export const registryInfo = { host: 'registry.example.com' };
+
+export const registryImages = [
+  {
+    app: 'web',
+    images: [
+      {
+        digest: `sha256:${'a'.repeat(64)}`,
+        first_seen: '2026-01-02T00:00:00Z',
+        in_use: true,
+        kept: true,
+        size: 5 * 1024 * 1024,
+        tags: ['1']
+      },
+      {
+        digest: `sha256:${'b'.repeat(64)}`,
+        first_seen: '2026-01-01T00:00:00Z',
+        in_use: false,
+        kept: false,
+        size: 1024,
+        tags: []
+      }
+    ],
+    name: 'web'
+  }
+];
+
+export const accessTokens = [
+  {
+    created_at: '2026-01-01T00:00:00Z',
+    expires_at: undefined,
+    id: '00000000-0000-0000-0000-0000000000aa',
+    last_used_at: undefined,
+    name: 'laptop'
+  }
+];

@@ -21,15 +21,19 @@ import type {
   ConfirmEmailChangeResponses,
   ConvertOidcUserData,
   ConvertOidcUserResponses,
+  CreateAccessTokenData,
+  CreateAccessTokenResponses,
   CreateAppData,
   CreateAppResponses,
   CreateGroupData,
   CreateGroupResponses,
   CreateUserData,
   CreateUserResponses,
+  DeleteAccessTokenResponses,
   DeleteAppResponses,
   DeleteGroupData,
   DeleteGroupResponses,
+  DeleteRegistryImageResponses,
   DeleteUserData,
   DeleteUserResponses,
   EditGroupData,
@@ -49,6 +53,7 @@ import type {
   InitOidcResponses,
   IsSetupResponses,
   KeyResponses,
+  ListAccessTokensResponses,
   ListAppEventsResponses,
   ListAppPodsResponses,
   ListAppsResponses,
@@ -57,12 +62,14 @@ import type {
   ListPrincipalsResponses,
   ListProvidersResponses,
   ListPullSecretsResponses,
+  ListRegistryImagesResponses,
   ListStorageClassesResponses,
   ListUsersResponses,
   ListUsersSimpleResponses,
   MailActiveResponses,
   RedeployAppResponses,
   RegenerateAppWebhookResponses,
+  RegistryInfoResponses,
   ResetPasswordData,
   ResetPasswordResponses,
   ResetUserAvatarData,
@@ -2288,6 +2295,230 @@ export function handleTriggerWebhook(
   );
 }
 
+export type HandleRegistryInfoResponse = {
+  body: RegistryInfoResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/registry/info` operation.
+ */
+export function handleRegistryInfo(
+  response?: HandleRegistryInfoResponse | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/registry/info`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleListAccessTokensResponse = {
+  body: ListAccessTokensResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/registry/tokens` operation.
+ */
+export function handleListAccessTokens(
+  response?:
+    | HandleListAccessTokensResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleCreateAccessTokenResponse = {
+  body: CreateAccessTokenResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/registry/tokens` operation.
+ */
+export function handleCreateAccessToken(
+  response?:
+    | HandleCreateAccessTokenResponse
+    | HttpResponseResolver<never, CreateAccessTokenData['body']>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<never, CreateAccessTokenData['body']>(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleDeleteAccessTokenResponse = {
+  body: DeleteAccessTokenResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/registry/tokens/{id}` operation.
+ */
+export function handleDeleteAccessToken(
+  response?:
+    | HandleDeleteAccessTokenResponse
+    | HttpResponseResolver<
+        {
+          id: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.delete<
+    {
+      id: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens/:id`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleDeleteRegistryImageResponse = {
+  body: DeleteRegistryImageResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/registry/images` operation.
+ */
+export function handleDeleteRegistryImage(
+  response?:
+    | HandleDeleteRegistryImageResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.delete<never, never>(
+    `${options?.baseUrl ?? '*'}/api/registry/images`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleListRegistryImagesResponse = {
+  body: ListRegistryImagesResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/registry/images` operation.
+ */
+export function handleListRegistryImages(
+  response?:
+    | HandleListRegistryImagesResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/registry/images`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type MswHandlerFactories = {
   /**
    * Handler for the `GET /api/setup` operation.
@@ -2521,6 +2752,30 @@ export type MswHandlerFactories = {
    * Handler for the `POST /api/webhook/{name}` operation.
    */
   triggerWebhook: typeof handleTriggerWebhook;
+  /**
+   * Handler for the `GET /api/registry/info` operation.
+   */
+  registryInfo: typeof handleRegistryInfo;
+  /**
+   * Handler for the `GET /api/registry/tokens` operation.
+   */
+  listAccessTokens: typeof handleListAccessTokens;
+  /**
+   * Handler for the `POST /api/registry/tokens` operation.
+   */
+  createAccessToken: typeof handleCreateAccessToken;
+  /**
+   * Handler for the `DELETE /api/registry/tokens/{id}` operation.
+   */
+  deleteAccessToken: typeof handleDeleteAccessToken;
+  /**
+   * Handler for the `DELETE /api/registry/images` operation.
+   */
+  deleteRegistryImage: typeof handleDeleteRegistryImage;
+  /**
+   * Handler for the `GET /api/registry/images` operation.
+   */
+  listRegistryImages: typeof handleListRegistryImages;
 };
 
 export type CreateMswHandlersResult = {
@@ -2602,7 +2857,13 @@ export function createMswHandlers(
     redeployApp: wrap(handleRedeployApp),
     getAppWebhook: wrap(handleGetAppWebhook),
     regenerateAppWebhook: wrap(handleRegenerateAppWebhook),
-    triggerWebhook: wrap(handleTriggerWebhook)
+    triggerWebhook: wrap(handleTriggerWebhook),
+    registryInfo: wrap(handleRegistryInfo),
+    listAccessTokens: wrap(handleListAccessTokens),
+    createAccessToken: wrap(handleCreateAccessToken),
+    deleteAccessToken: wrap(handleDeleteAccessToken),
+    deleteRegistryImage: wrap(handleDeleteRegistryImage),
+    listRegistryImages: wrap(handleListRegistryImages)
   };
   const all: CreateMswHandlersResult['all'] = (options = {}) => {
     type OverrideValue<R> = R | [response?: R, options?: RequestHandlerOptions];
@@ -2629,6 +2890,7 @@ export function createMswHandlers(
       invoke(pick.sendResetLink, overrides.sendResetLink),
       invoke(pick.resetPassword, overrides.resetPassword),
       invoke(pick.userInfo, overrides.userInfo),
+      invoke(pick.deleteAccessToken, overrides.deleteAccessToken),
       invoke(pick.getAppSecrets, overrides.getAppSecrets),
       invoke(pick.setAppSecrets, overrides.setAppSecrets),
       invoke(pick.listAppPods, overrides.listAppPods),
@@ -2659,6 +2921,11 @@ export function createMswHandlers(
       invoke(pick.listProviders, overrides.listProviders),
       invoke(pick.listStorageClasses, overrides.listStorageClasses),
       invoke(pick.listPullSecrets, overrides.listPullSecrets),
+      invoke(pick.registryInfo, overrides.registryInfo),
+      invoke(pick.listAccessTokens, overrides.listAccessTokens),
+      invoke(pick.createAccessToken, overrides.createAccessToken),
+      invoke(pick.deleteRegistryImage, overrides.deleteRegistryImage),
+      invoke(pick.listRegistryImages, overrides.listRegistryImages),
       invoke(pick.groupInfo, overrides.groupInfo),
       invoke(pick.deleteApp, overrides.deleteApp),
       invoke(pick.getApp, overrides.getApp),

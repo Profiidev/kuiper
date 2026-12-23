@@ -84,6 +84,9 @@ export type AppSpec = {
 
 export type AppStatus = {
   conditions?: Array<IoK8sApimachineryPkgApisMetaV1Condition>;
+  /**
+   * Written as null when unset: the status is merge patched, an omitted digest would stay.
+   */
   digest?: string | null;
   /**
    * Latest deploys first.
@@ -136,6 +139,22 @@ export type CreateApp = {
 
 export type CreateGroupRequest = {
   name: string;
+};
+
+export type CreateTokenReq = {
+  /**
+   * The token stops working at this time, never if empty.
+   */
+  expires_at?: Date | null;
+  name: string;
+};
+
+export type CreateTokenRes = {
+  info: TokenInfo;
+  /**
+   * The token itself, only shown now.
+   */
+  token: string;
 };
 
 export type CreateUser = {
@@ -307,6 +326,29 @@ export type HttpProbe = {
   port?: string | null;
 };
 
+export type ImageInfo = {
+  digest: string;
+  first_seen?: Date | null;
+  /**
+   * The app runs this image.
+   */
+  in_use: boolean;
+  /**
+   * The cleanup keeps this image.
+   */
+  kept: boolean;
+  size: number;
+  /**
+   * Tags pushed by users, without the ones Kuiper sets.
+   */
+  tags: Array<string>;
+};
+
+export type ImageQuery = {
+  digest: string;
+  repository: string;
+};
+
 export type IsSetupResponse = {
   db_backend: string;
   is_setup: boolean;
@@ -431,16 +473,29 @@ export type ProviderInfo = {
   message: string;
   name: string;
   /**
-   * Apps may choose per host whether traffic is proxied.
-   */
-  proxy: boolean;
-  /**
    * The proxy setting of hosts that choose none, if apps may choose one.
    */
   proxied?: boolean | null;
+  /**
+   * Apps may choose per host whether traffic is proxied.
+   */
+  proxy: boolean;
   ready: boolean;
   reason: string;
   variant: string;
+};
+
+export type RegistryInfo = {
+  /**
+   * Host of the registry for image names, `None` if it is disabled.
+   */
+  host?: string | null;
+};
+
+export type RepositoryInfo = {
+  app: string;
+  images: Array<ImageInfo>;
+  name: string;
 };
 
 export type ResetPasswordPayload = {
@@ -517,6 +572,18 @@ export type StorageClassInfo = {
    */
   default: boolean;
   name: string;
+};
+
+export type TokenInfo = {
+  created_at: Date;
+  expires_at?: Date | null;
+  id: string;
+  last_used_at?: Date | null;
+  name: string;
+};
+
+export type TokenPath = {
+  id: string;
 };
 
 export type UpdateApp = {
@@ -2459,3 +2526,162 @@ export type TriggerWebhookErrors = {
    */
   '5XX': unknown;
 };
+
+export type RegistryInfoData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/registry/info';
+};
+
+export type RegistryInfoResponses = {
+  200: RegistryInfo;
+};
+
+export type RegistryInfoResponse =
+  RegistryInfoResponses[keyof RegistryInfoResponses];
+
+export type ListAccessTokensData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/registry/tokens';
+};
+
+export type ListAccessTokensErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListAccessTokensResponses = {
+  200: Array<TokenInfo>;
+};
+
+export type ListAccessTokensResponse =
+  ListAccessTokensResponses[keyof ListAccessTokensResponses];
+
+export type CreateAccessTokenData = {
+  body: CreateTokenReq;
+  path?: never;
+  query?: never;
+  url: '/api/registry/tokens';
+};
+
+export type CreateAccessTokenErrors = {
+  /**
+   * Failed to parse the request body as JSON
+   */
+  400: string;
+  /**
+   * Expected request with `Content-Type: application/json`
+   */
+  415: string;
+  /**
+   * Failed to deserialize the JSON body into the target type
+   */
+  422: string;
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type CreateAccessTokenError =
+  CreateAccessTokenErrors[keyof CreateAccessTokenErrors];
+
+export type CreateAccessTokenResponses = {
+  200: CreateTokenRes;
+};
+
+export type CreateAccessTokenResponse =
+  CreateAccessTokenResponses[keyof CreateAccessTokenResponses];
+
+export type DeleteAccessTokenData = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/api/registry/tokens/{id}';
+};
+
+export type DeleteAccessTokenErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type DeleteAccessTokenResponses = {
+  /**
+   * no content
+   */
+  200: unknown;
+};
+
+export type DeleteRegistryImageData = {
+  body?: never;
+  path?: never;
+  query: {
+    digest: string;
+    repository: string;
+  };
+  url: '/api/registry/images';
+};
+
+export type DeleteRegistryImageErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type DeleteRegistryImageResponses = {
+  /**
+   * no content
+   */
+  200: unknown;
+};
+
+export type ListRegistryImagesData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/registry/images';
+};
+
+export type ListRegistryImagesErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListRegistryImagesResponses = {
+  200: Array<RepositoryInfo>;
+};
+
+export type ListRegistryImagesResponse =
+  ListRegistryImagesResponses[keyof ListRegistryImagesResponses];

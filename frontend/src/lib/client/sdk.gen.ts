@@ -28,6 +28,9 @@ import type {
   ConvertOidcUserData,
   ConvertOidcUserErrors,
   ConvertOidcUserResponses,
+  CreateAccessTokenData,
+  CreateAccessTokenErrors,
+  CreateAccessTokenResponses,
   CreateAppData,
   CreateAppErrors,
   CreateAppResponses,
@@ -37,12 +40,18 @@ import type {
   CreateUserData,
   CreateUserErrors,
   CreateUserResponses,
+  DeleteAccessTokenData,
+  DeleteAccessTokenErrors,
+  DeleteAccessTokenResponses,
   DeleteAppData,
   DeleteAppErrors,
   DeleteAppResponses,
   DeleteGroupData,
   DeleteGroupErrors,
   DeleteGroupResponses,
+  DeleteRegistryImageData,
+  DeleteRegistryImageErrors,
+  DeleteRegistryImageResponses,
   DeleteUserData,
   DeleteUserErrors,
   DeleteUserResponses,
@@ -87,6 +96,9 @@ import type {
   IsSetupResponses,
   KeyData,
   KeyResponses,
+  ListAccessTokensData,
+  ListAccessTokensErrors,
+  ListAccessTokensResponses,
   ListAppEventsData,
   ListAppEventsErrors,
   ListAppEventsResponses,
@@ -111,6 +123,9 @@ import type {
   ListPullSecretsData,
   ListPullSecretsErrors,
   ListPullSecretsResponses,
+  ListRegistryImagesData,
+  ListRegistryImagesErrors,
+  ListRegistryImagesResponses,
   ListStorageClassesData,
   ListStorageClassesErrors,
   ListStorageClassesResponses,
@@ -131,6 +146,8 @@ import type {
   RegenerateAppWebhookData,
   RegenerateAppWebhookErrors,
   RegenerateAppWebhookResponses,
+  RegistryInfoData,
+  RegistryInfoResponses,
   ResetPasswordData,
   ResetPasswordErrors,
   ResetPasswordResponses,
@@ -946,3 +963,82 @@ export const triggerWebhook = <ThrowOnError extends boolean = false>(
     url: '/api/webhook/{name}',
     ...options
   });
+
+export const registryInfo = <ThrowOnError extends boolean = false>(
+  options?: Options<RegistryInfoData, ThrowOnError>
+): RequestResult<RegistryInfoResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<RegistryInfoResponses, unknown, ThrowOnError>(
+    { url: '/api/registry/info', ...options }
+  );
+
+export const listAccessTokens = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAccessTokensData, ThrowOnError>
+): RequestResult<
+  ListAccessTokensResponses,
+  ListAccessTokensErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListAccessTokensResponses,
+    ListAccessTokensErrors,
+    ThrowOnError
+  >({ url: '/api/registry/tokens', ...options });
+
+export const createAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAccessTokenData, ThrowOnError>
+): RequestResult<
+  CreateAccessTokenResponses,
+  CreateAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateAccessTokenResponses,
+    CreateAccessTokenErrors,
+    ThrowOnError
+  >({
+    url: '/api/registry/tokens',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const deleteAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAccessTokenData, ThrowOnError>
+): RequestResult<
+  DeleteAccessTokenResponses,
+  DeleteAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteAccessTokenResponses,
+    DeleteAccessTokenErrors,
+    ThrowOnError
+  >({ url: '/api/registry/tokens/{id}', ...options });
+
+export const deleteRegistryImage = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteRegistryImageData, ThrowOnError>
+): RequestResult<
+  DeleteRegistryImageResponses,
+  DeleteRegistryImageErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteRegistryImageResponses,
+    DeleteRegistryImageErrors,
+    ThrowOnError
+  >({ url: '/api/registry/images', ...options });
+
+export const listRegistryImages = <ThrowOnError extends boolean = false>(
+  options?: Options<ListRegistryImagesData, ThrowOnError>
+): RequestResult<
+  ListRegistryImagesResponses,
+  ListRegistryImagesErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListRegistryImagesResponses,
+    ListRegistryImagesErrors,
+    ThrowOnError
+  >({ url: '/api/registry/images', ...options });
