@@ -1,7 +1,7 @@
 import { defineParams } from '@sveltejs/kit/params';
 
 /** Tabs of the app detail page, the overview has no segment. */
-const TABS = new Set(['settings', 'logs', 'deploys', 'webhook']);
+const TABS = new Set(['settings', 'logs', 'deploys', 'images', 'webhook']);
 /** Sections of the app settings tab, the app section has no segment. */
 export const SECTIONS = new Set([
   'routing',

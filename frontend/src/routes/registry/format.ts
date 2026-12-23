@@ -38,3 +38,29 @@ export const reservedNames = (
   user: string
 ): string[] =>
   repositories.filter((r) => r.reservation?.owner === user).map((r) => r.name);
+
+/** Total size of the images in bytes. */
+export const totalSize = (images: { size: number }[]): number =>
+  images.reduce((sum, i) => sum + i.size, 0);
+
+/** The state of an image for the cleanup. */
+export const imageStatus = (image: {
+  in_use: boolean;
+  kept: boolean;
+}): string => {
+  if (image.in_use) {
+    return 'In use';
+  }
+  return image.kept ? 'Kept' : 'Removed soon';
+};
+
+/** The state of a repository: reserved, running or only pushed. */
+export const repositoryStatus = (repo: {
+  reservation?: { owner_name: string } | null;
+  images: { in_use: boolean }[];
+}): string => {
+  if (repo.reservation) {
+    return `Reserved by ${repo.reservation.owner_name}`;
+  }
+  return repo.images.some((i) => i.in_use) ? 'In use' : 'Not deployed';
+};

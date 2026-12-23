@@ -7,7 +7,9 @@ import {
   listPrincipals,
   listProviders,
   listPullSecrets,
-  listStorageClasses
+  listRegistryImages,
+  listStorageClasses,
+  registryInfo
 } from '#lib/client/index.ts';
 import { error } from '@sveltejs/kit';
 import type { PageLoad } from './$types';
@@ -21,11 +23,16 @@ export const load: PageLoad = ({ fetch, params }) => {
   return {
     app: getApp({ fetch, path }),
     events: listAppEvents({ fetch, path }).then(({ data }) => data ?? []),
+    images: listRegistryImages({ fetch }).then(
+      ({ data }) => data?.find((r) => r.name === params.name)?.images ?? []
+    ),
     path,
     pods: listAppPods({ fetch, path }).then(({ data }) => data ?? []),
     principals: listPrincipals({ fetch }).then(({ data }) => data),
     providers: listProviders({ fetch }).then(({ data }) => data ?? []),
     pullSecrets: listPullSecrets({ fetch }).then(({ data }) => data ?? []),
+    // Empty if the registry is off
+    registry: registryInfo({ fetch }).then(({ data }) => data?.host ?? ''),
     secrets: getAppSecrets({ fetch, path }).then(
       ({ data }) => data?.keys ?? []
     ),

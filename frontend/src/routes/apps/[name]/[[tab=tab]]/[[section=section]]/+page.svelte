@@ -21,6 +21,7 @@
   } from '#lib/client/index.ts';
   import DeleteApp from '../../../DeleteApp.svelte';
   import Deploys from '../../Deploys.svelte';
+  import Images from '../../Images.svelte';
   import Logs from '../../Logs.svelte';
   import Overview from '../../Overview.svelte';
   import Settings from '../../Settings.svelte';
@@ -82,6 +83,7 @@
       ['Settings', '/settings'],
       ['Logs', '/logs'],
       ['Deploys', '/deploys'],
+      ['Images', '/images'],
       ['Webhook', '/webhook']
     ].map(([title, segment]) => ({
       // shortcut: SimpleSidebar marks only exact urls active, so Settings links to the open section
@@ -170,6 +172,12 @@
           <Logs path={data.path} {pods} />
         {:else if tab === 'deploys'}
           <Deploys history={app.status.history ?? []} />
+        {:else if tab === 'images'}
+          <Images
+            name={data.path.name}
+            images={data.images}
+            registry={data.registry}
+          />
         {:else}
           <Webhook path={data.path} {webhook} />
         {/if}

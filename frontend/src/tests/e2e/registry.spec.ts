@@ -3,59 +3,51 @@ import { test } from '#test_helpers/e2e-fixture.ts';
 import { setupSession } from '#test_helpers/session.ts';
 import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
 
-const card = (page: Page, name: string) =>
-  page.locator('[data-slot="card"]', {
-    has: page.getByRole('button', { exact: true, name: `Toggle ${name}` })
-  });
+const row = (page: Page, name: string) =>
+  page.getByRole('row', { name: new RegExp(`^${name} `) });
 
 test.describe('registry', () => {
   test.beforeEach(async ({ context }) => setupSession(context));
 
-  test('lists images with their status and push commands', async ({ page }) => {
+  test('lists one repository per app with its status', async ({ page }) => {
     await gotoReady(page, '/registry/images');
 
     await expect(page.getByRole('heading', { name: 'Images' })).toBeVisible();
-    await expect(page.getByRole('textbox').first()).toHaveValue(
-      'docker login registry.example.com -u token'
-    );
     await expect(
       page.getByText('registry.example.com', { exact: true })
     ).toHaveCount(0);
-    const web = card(page, 'web');
-    await expect(web).toContainText('2 images');
-    await expect(web.getByText('Removed soon')).toBeVisible();
+    const web = row(page, 'web');
+    await expect(web).toContainText('In use');
     await expect(web.getByRole('cell', { name: '5.0 MiB' })).toBeVisible();
-    await expectNoHorizontalOverflow(page);
+    await expect(row(page, 'docs')).toContainText('Not deployed');
+    await web.getByRole('link', { name: 'Images of web' }).click();
+    await expect(page).toHaveURL(/\/apps\/web\/images$/);
   });
 
-  test('shows one card per app and folds it', async ({ page }) => {
+  test('shows the push commands in a dialog', async ({ page }) => {
     await gotoReady(page, '/registry/images');
 
-    const web = card(page, 'web');
-    await expect(
-      web.getByRole('link', { exact: true, name: 'web' })
-    ).toBeVisible();
-    await expect(
-      card(page, 'docs').getByRole('cell', { name: 'No images' })
-    ).toBeVisible();
-    await web.getByRole('button', { name: 'Toggle web' }).click();
-    await expect(web.getByRole('cell', { name: '5.0 MiB' })).toBeHidden();
+    await page.getByRole('button', { exact: true, name: 'Push' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByRole('textbox').first()).toHaveValue(
+      'docker login registry.example.com -u token'
+    );
+    await expect(dialog.getByRole('textbox').last()).toHaveValue(
+      'docker push registry.example.com/<app>:latest'
+    );
+    await expectNoHorizontalOverflow(page);
   });
 
   test('lists reserved names with their owner', async ({ page }) => {
     await gotoReady(page, '/registry/images');
 
+    await expect(row(page, 'mine')).toContainText('Reserved by Ada Admin');
+    await expect(row(page, 'theirs')).toContainText('Reserved by Bob User');
+    // Reserved names have no app page yet
     await expect(
-      page.getByRole('heading', { name: 'Reserved names' })
-    ).toBeVisible();
-    const mine = card(page, 'mine');
-    await expect(mine).toContainText('Reserved by Ada Admin');
-    await expect(card(page, 'theirs')).toContainText('Reserved by Bob User');
-    // Reserved names have no app to link to yet
-    await expect(
-      mine.getByRole('link', { exact: true, name: 'mine' })
+      row(page, 'mine').getByRole('link', { name: /^Images of/ })
     ).toHaveCount(0);
-    await mine.getByRole('link', { name: 'Create app' }).click();
+    await row(page, 'mine').getByRole('link', { name: 'Create app' }).click();
     await expect(page).toHaveURL(/\/apps\/create\?reserved=mine$/);
     await expect(page.getByLabel('Name', { exact: true })).toHaveValue('mine');
     await expect(page.getByLabel('Image')).toHaveValue(
@@ -100,7 +92,9 @@ test.describe('registry', () => {
     test.skip(isMobile, 'the sidebar is collapsed on mobile');
     await gotoReady(page, '/registry/images');
 
-    await expect(page.getByRole('link', { name: 'Images' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { exact: true, name: 'Images' })
+    ).toBeVisible();
     await page.getByRole('link', { name: 'Access Tokens' }).click();
     await expect(page).toHaveURL(/\/registry\/tokens$/);
     await expect(
@@ -108,8 +102,21 @@ test.describe('registry', () => {
     ).toBeVisible();
   });
 
+  test('shows the images of an app on its page', async ({ page }) => {
+    await gotoReady(page, '/apps/web/images');
+
+    await expect(
+      page.getByRole('textbox', { name: 'Command' }).last()
+    ).toHaveValue('docker push registry.example.com/web:latest');
+    await expect(row(page, '1')).toContainText('In use');
+    await expect(
+      page.getByRole('cell', { name: 'Removed soon' })
+    ).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+  });
+
   test('deletes an unused image', async ({ page }) => {
-    await gotoReady(page, '/registry/images');
+    await gotoReady(page, '/apps/web/images');
 
     await expect(
       page.getByRole('button', { name: 'Delete aaaaaaaaaaaa' })

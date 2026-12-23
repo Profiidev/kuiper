@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   endOfDay,
   formatSize,
+  imageStatus,
   pushCommands,
   registryImage,
+  repositoryStatus,
   reservedNames,
-  shortDigest
+  shortDigest,
+  totalSize
 } from '#routes/registry/format.ts';
 import { createTokenSchema } from '#routes/registry/tokens/schema.svelte.ts';
 
@@ -37,6 +40,28 @@ describe('registry format helpers', () => {
     expect(date.getHours()).toBe(23);
     expect(date.getMinutes()).toBe(59);
     expect(picked.getHours()).toBe(0);
+  });
+});
+
+describe('status', () => {
+  it('names the cleanup state of an image', () => {
+    expect(imageStatus({ in_use: true, kept: false })).toBe('In use');
+    expect(imageStatus({ in_use: false, kept: true })).toBe('Kept');
+    expect(imageStatus({ in_use: false, kept: false })).toBe('Removed soon');
+  });
+
+  it('names the state of a repository', () => {
+    const used = { images: [{ in_use: true }] };
+    expect(repositoryStatus(used)).toBe('In use');
+    expect(repositoryStatus({ images: [] })).toBe('Not deployed');
+    expect(
+      repositoryStatus({ ...used, reservation: { owner_name: 'Bob' } })
+    ).toBe('Reserved by Bob');
+  });
+
+  it('adds up the image sizes', () => {
+    expect(totalSize([{ size: 1 }, { size: 2 }])).toBe(3);
+    expect(totalSize([])).toBe(0);
   });
 });
 

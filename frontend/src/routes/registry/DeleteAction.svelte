@@ -2,7 +2,11 @@
   import Trash from '@lucide/svelte/icons/trash';
   import { Button } from '@profidev/pleiades/components/ui/button';
 
-  const { label, remove }: { label: string; remove: () => void } = $props();
+  const {
+    disabled,
+    label,
+    remove
+  }: { disabled?: boolean; label: string; remove: () => void } = $props();
 </script>
 
 <div class="mr-1 flex w-full">
@@ -11,6 +15,7 @@
     variant="destructive"
     class="ml-auto cursor-pointer"
     aria-label={label}
+    {disabled}
     onclick={remove}
   >
     <Trash />

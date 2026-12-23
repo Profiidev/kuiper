@@ -4,7 +4,7 @@ import {
 } from '@profidev/pleiades/components/table/helpers.svelte';
 import { renderComponent } from '@tanstack/svelte-table';
 import type { TokenInfo } from '#lib/client/index.ts';
-import DeleteAction from './DeleteAction.svelte';
+import DeleteAction from '../DeleteAction.svelte';
 
 export const columns = ({
   deleteToken
