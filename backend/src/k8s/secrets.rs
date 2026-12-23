@@ -2,6 +2,7 @@
 //! the UI. Existing values are never replaced by reconciles.
 use std::collections::BTreeMap;
 
+use base64::{Engine, prelude::BASE64_STANDARD};
 use centaurus::error::Result;
 use k8s_openapi::{ByteString, api::core::v1::Secret};
 use kube::{
@@ -14,6 +15,8 @@ use serde_json::json;
 use super::{apply::MANAGER, crd::App, render::APP_LABEL};
 
 pub const WEBHOOK_KEY: &str = "token";
+/// Key of the docker config in a pull secret.
+pub const DOCKER_CONFIG_KEY: &str = ".dockerconfigjson";
 
 pub fn random(length: usize) -> String {
   let mut rng = rand::rng();
@@ -142,6 +145,31 @@ pub async fn write(
       &Patch::Apply(&secret),
     )
     .await?;
+  Ok(())
+}
+
+/// Creates the pull secret of the app for the registry at `host` with a random password. An
+/// existing one keeps its password.
+pub async fn ensure_pull(client: &Client, app: &App, name: &str, host: &str) -> Result<()> {
+  let api = api(client, app);
+  if api.get_opt(name).await?.is_some() {
+    return Ok(());
+  }
+  let user = format!("app/{}", app.name_any());
+  let password = random(40);
+  let auth = BASE64_STANDARD.encode(format!("{user}:{password}"));
+  let config =
+    json!({ "auths": { host: { "username": user, "password": password, "auth": auth } } });
+  let secret = Secret {
+    metadata: metadata(app, name),
+    type_: Some("kubernetes.io/dockerconfigjson".into()),
+    string_data: Some(BTreeMap::from([(
+      DOCKER_CONFIG_KEY.to_string(),
+      config.to_string(),
+    )])),
+    ..Default::default()
+  };
+  api.create(&PostParams::default(), &secret).await?;
   Ok(())
 }
 

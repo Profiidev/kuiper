@@ -509,3 +509,144 @@ pub fn provider(kind: &str, name: &str, spec: Value) -> Value {
 pub fn name_of(object: &DynamicObject) -> String {
   object.name_any()
 }
+
+/// The built-in registry of a test: Zot with filesystem storage, reached from the host only.
+/// The cluster can not pull from it, so tests check the pull login from the host.
+pub struct Zot {
+  /// Port of Zot on the host, the registry host is `localhost:<port>`.
+  pub port: u16,
+  pub key_file: PathBuf,
+  /// `docker --config` directory, so logins stay out of the user's docker config.
+  pub docker_config: PathBuf,
+}
+
+impl Zot {
+  /// Points the backend at a registry on a free port. Call before the backend boots.
+  pub fn prepare() -> Zot {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+      .unwrap()
+      .local_addr()
+      .unwrap()
+      .port();
+    let dir = std::env::temp_dir().join(format!("kuiper-zot-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(dir.join("docker")).unwrap();
+    let key_file = dir.join("public.pem");
+    unsafe {
+      std::env::set_var("REGISTRY_HOST", format!("localhost:{port}"));
+      std::env::set_var("REGISTRY_URL", format!("http://localhost:{port}"));
+      std::env::set_var("REGISTRY_KEY_FILE", &key_file);
+    }
+    Zot {
+      port,
+      key_file,
+      docker_config: dir.join("docker"),
+    }
+  }
+
+  pub fn host(&self) -> String {
+    format!("localhost:{}", self.port)
+  }
+
+  /// Starts Zot with the key the backend wrote. Keep the container for the test.
+  pub async fn start(&self, backend_port: u16) -> Box<dyn Any + Send + Sync> {
+    let config = json!({
+      "distSpecVersion": "1.1.1",
+      "storage": { "rootDirectory": "/var/lib/registry", "dedupe": false, "gc": true },
+      "http": {
+        "address": "0.0.0.0",
+        "port": "5000",
+        // docker pushes docker manifests, not only OCI ones
+        "compat": ["docker2s2"],
+        "auth": { "bearer": {
+          // the docker daemon on the host fetches the tokens
+          "realm": format!("http://localhost:{backend_port}/api/registry/token"),
+          "service": "kuiper-registry",
+          "cert": "/etc/zot/key/public.pem",
+          "issuer": "kuiper"
+        } }
+      },
+      "log": { "level": "warn" }
+    });
+    let container = GenericImage::new("ghcr.io/project-zot/zot-minimal", "v2.1.24")
+      .with_mapped_port(self.port, ContainerPort::Tcp(5000))
+      .with_copy_to("/etc/zot/config.json", config.to_string().into_bytes())
+      .with_copy_to(
+        "/etc/zot/key/public.pem",
+        std::fs::read(&self.key_file).unwrap(),
+      )
+      .start()
+      .await
+      .expect("start zot");
+    let client = reqwest::Client::new();
+    for _ in 0..120 {
+      let res = client
+        .get(format!("http://localhost:{}/v2/", self.port))
+        .send()
+        .await;
+      if res.is_ok_and(|r| r.status() == reqwest::StatusCode::UNAUTHORIZED) {
+        step("zot started");
+        return Box::new(container);
+      }
+      sleep(Duration::from_millis(500)).await;
+    }
+    panic!("zot did not start");
+  }
+
+  /// Runs docker with the test's own config, true if it succeeded.
+  pub fn docker(&self, args: &[&str], stdin: Option<&str>) -> bool {
+    use std::io::Write;
+    let mut child = std::process::Command::new("docker")
+      .arg("--config")
+      .arg(&self.docker_config)
+      .args(args)
+      .stdin(std::process::Stdio::piped())
+      .spawn()
+      .expect("run docker");
+    if let Some(input) = stdin {
+      child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
+    }
+    drop(child.stdin.take());
+    child.wait().unwrap().success()
+  }
+
+  pub fn login(&self, user: &str, password: &str) -> bool {
+    self.docker(
+      &["login", &self.host(), "-u", user, "--password-stdin"],
+      Some(password),
+    )
+  }
+
+  /// Copies `source` to `<repo>:<tag>` of the registry, true if the push was allowed.
+  pub fn push(&self, source: &str, repo: &str, tag: &str) -> bool {
+    let target = format!("{}/{repo}:{tag}", self.host());
+    assert!(
+      self.docker(&["pull", "--quiet", source], None),
+      "pull {source}"
+    );
+    assert!(self.docker(&["tag", source, &target], None));
+    // only the local platform, the others are not pulled
+    let platform = format!("linux/{}", docker_arch());
+    self.docker(&["push", "--quiet", "--platform", &platform, &target], None)
+  }
+
+  /// Pulls `<repo>:<tag>` from the registry, true if it was allowed.
+  pub fn pull(&self, repo: &str, tag: &str) -> bool {
+    let image = format!("{}/{repo}:{tag}", self.host());
+    // a cached image would pull without asking the registry
+    self.docker(&["rmi", "--force", &image], None);
+    self.docker(&["pull", "--quiet", &image], None)
+  }
+}
+
+/// The architecture of the docker daemon in Go's naming, e.g. `amd64`.
+fn docker_arch() -> &'static str {
+  match std::env::consts::ARCH {
+    "aarch64" => "arm64",
+    _ => "amd64",
+  }
+}

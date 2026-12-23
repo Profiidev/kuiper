@@ -50,6 +50,24 @@ pub struct Config {
   pub insecure_registries: String,
   /// The namespace of all apps. Kuiper needs rights only there.
   pub apps_namespace: String,
+  /// Namespace of the Kuiper pod, it holds the ConfigMap with the registry key.
+  pub pod_namespace: String,
+
+  /// Host of the built-in registry as image names use it, e.g. `registry.example.com`.
+  /// Empty turns the registry off.
+  pub registry_host: String,
+  /// How Kuiper itself reaches the registry, e.g. `http://kuiper-registry.kuiper.svc:5000`.
+  pub registry_url: String,
+  /// The `service` and token audience the registry is configured with.
+  pub registry_service: String,
+  /// The last deploys of an app whose images the cleanup keeps.
+  pub registry_keep_deploys: usize,
+  /// Images deployed or pushed within this many days are kept.
+  pub registry_keep_days: i64,
+  /// Writes the public key of the registry tokens to this file, for setups without a ConfigMap.
+  pub registry_key_file: String,
+  /// The Deployment of the registry, restarted when the key changes.
+  pub registry_deployment: String,
 }
 
 impl Config {
@@ -76,6 +94,14 @@ impl Default for Config {
       k8s_disabled: false,
       insecure_registries: String::new(),
       apps_namespace: "kuiper-apps".to_string(),
+      pod_namespace: String::new(),
+      registry_host: String::new(),
+      registry_url: String::new(),
+      registry_service: "kuiper-registry".to_string(),
+      registry_keep_deploys: 3,
+      registry_keep_days: 3,
+      registry_key_file: String::new(),
+      registry_deployment: "kuiper-registry".to_string(),
       metrics: MetricsConfig {
         metrics_name: "kuiper".to_string(),
         ..Default::default()

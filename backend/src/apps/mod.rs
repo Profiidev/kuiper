@@ -716,7 +716,14 @@ async fn list_pull_secrets(_auth: JwtAuth, kube: Kube) -> Result<Json<Vec<String
   let api: Api<Secret> = kube.api()?;
   let params = ListParams::default().fields("type=kubernetes.io/dockerconfigjson");
   let list = api.list_metadata(&params).await.map_err(kube_error)?;
-  Ok(Json(list.into_iter().map(|s| s.name_any()).collect()))
+  Ok(Json(
+    list
+      .into_iter()
+      // the registry logins Kuiper makes for apps are added by itself
+      .filter(|s| !s.labels().contains_key(k8s::render::APP_LABEL))
+      .map(|s| s.name_any())
+      .collect(),
+  ))
 }
 
 #[derive(Deserialize)]
@@ -801,7 +808,12 @@ async fn logs(
   }))
 }
 
-pub async fn state(router: ApiRouter, config: &Config, updater: Updater) -> ApiRouter {
+pub async fn state(
+  router: ApiRouter,
+  config: &Config,
+  updater: Updater,
+  registry: Option<crate::registry::Registry>,
+) -> (ApiRouter, Kube) {
   let client = if config.k8s_disabled() {
     None
   } else {
@@ -817,13 +829,15 @@ pub async fn state(router: ApiRouter, config: &Config, updater: Updater) -> ApiR
       updater,
       config.insecure_registries(),
       config.apps_namespace.clone(),
+      registry,
     )
   });
-  router.layer(Extension(Kube {
+  let kube = Kube {
     client,
     namespace: config.apps_namespace.clone(),
     stores,
-  }))
+  };
+  (router.layer(Extension(kube.clone())), kube)
 }
 
 #[cfg(test)]
