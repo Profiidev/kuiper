@@ -100,6 +100,50 @@ test.describe('registry', () => {
     ).toHaveValue('kpr_newtoken');
   });
 
+  test('picks and clears the token expiry with the calendar', async ({
+    page
+  }) => {
+    await gotoReady(page, '/registry/tokens');
+    await page
+      .getByRole('button', { exact: true, name: 'Create' })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('ci');
+    const expiry = dialog.getByRole('button', { exact: true, name: 'Expires' });
+    await expect(expiry).toHaveText('Never');
+    await expiry.click();
+
+    const calendar = page.locator('[data-slot="popover-content"]');
+    // Days before today can not be picked
+    await expect(
+      calendar.locator('[data-bits-day][data-disabled]').first()
+    ).toBeAttached();
+    await calendar.getByRole('button', { name: /next/i }).click();
+    await calendar
+      .locator('[data-bits-day]:not([data-outside-month])', { hasText: /^15$/ })
+      .click();
+    await expect(expiry).not.toHaveText('Never');
+
+    await dialog.getByRole('button', { name: 'Never expires' }).click();
+    await expect(expiry).toHaveText('Never');
+
+    await expiry.click();
+    await calendar.getByRole('button', { name: /next/i }).click();
+    await calendar
+      .locator('[data-bits-day]:not([data-outside-month])', { hasText: /^15$/ })
+      .click();
+    const request = page.waitForRequest(
+      (r) => r.url().endsWith('/api/registry/tokens') && r.method() === 'POST'
+    );
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    const body = (await request).postDataJSON();
+    expect(new Date(body.expires_at).getDate()).toBe(15);
+    await expect(
+      page.getByRole('textbox', { exact: true, name: 'Access token' })
+    ).toHaveValue('kpr_newtoken');
+  });
+
   test('deletes an access token', async ({ page }) => {
     await gotoReady(page, '/registry/tokens');
 

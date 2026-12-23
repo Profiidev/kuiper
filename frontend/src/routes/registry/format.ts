@@ -21,13 +21,11 @@ export const pushCommands = (host: string, app: string): string[] => [
   `docker push ${host}/${app}:latest`
 ];
 
-/** A date input value (`YYYY-MM-DD`) as the end of that day in local time. */
-export const endOfDay = (value: string): Date | undefined => {
-  if (!value) {
-    return undefined;
-  }
-  const date = new Date(`${value}T23:59:59`);
-  return Number.isNaN(date.getTime()) ? undefined : date;
+/** The end of the given day in local time. */
+export const endOfDay = (date: Date): Date => {
+  const end = new Date(date);
+  end.setHours(23, 59, 59, 0);
+  return end;
 };
 
 /** The repositories grouped by their app, in the order the apps first appear. */

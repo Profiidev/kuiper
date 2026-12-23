@@ -18,6 +18,7 @@
   import { endOfDay } from '../format';
   import { createTokenSchema } from './schema.svelte';
   import { columns } from './table.svelte';
+  import FormExpiry from './FormExpiry.svelte';
 
   const { data } = $props();
 
@@ -31,7 +32,10 @@
 
   const create = async (form: z.infer<typeof createTokenSchema>) => {
     const res = await createAccessToken({
-      body: { expires_at: endOfDay(form.expires), name: form.name }
+      body: {
+        expires_at: form.expires && endOfDay(form.expires),
+        name: form.name
+      }
     });
     if (res.error || !res.data) return { error: 'Failed to create the token' };
     created = res.data.token;
@@ -87,12 +91,7 @@
 >
   {#snippet children({ props })}
     <FormInput {...props} key="name" label="Name" placeholder="laptop" />
-    <FormInput
-      {...props}
-      key="expires"
-      label="Expires (optional)"
-      type="date"
-    />
+    <FormExpiry {...props} key="expires" label="Expires" />
   {/snippet}
 </FormDialog>
 <Dialog.Root

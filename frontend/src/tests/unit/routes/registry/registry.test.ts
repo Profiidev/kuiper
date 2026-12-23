@@ -28,13 +28,14 @@ describe('registry format helpers', () => {
     ]);
   });
 
-  it('turns a date input into the end of that day', () => {
-    expect(endOfDay('')).toBeUndefined();
-    expect(endOfDay('garbage')).toBeUndefined();
-    const date = endOfDay('2030-05-06');
-    expect(date?.getFullYear()).toBe(2030);
-    expect(date?.getDate()).toBe(6);
-    expect(date?.getHours()).toBe(23);
+  it('moves a date to the end of that day without changing it', () => {
+    const picked = new Date(2030, 4, 6);
+    const date = endOfDay(picked);
+    expect(date.getFullYear()).toBe(2030);
+    expect(date.getDate()).toBe(6);
+    expect(date.getHours()).toBe(23);
+    expect(date.getMinutes()).toBe(59);
+    expect(picked.getHours()).toBe(0);
   });
 });
 
@@ -65,19 +66,27 @@ describe('byApp', () => {
 describe('create token schema', () => {
   it('needs a name and allows an empty expiry', () => {
     expect(
-      createTokenSchema.safeParse({ expires: '', name: 'ci' }).success
+      createTokenSchema.safeParse({ expires: undefined, name: 'ci' }).success
     ).toBe(true);
     expect(
-      createTokenSchema.safeParse({ expires: '', name: '  ' }).success
+      createTokenSchema.safeParse({ expires: undefined, name: '  ' }).success
     ).toBe(false);
   });
 
   it('refuses an expiry in the past', () => {
     expect(
-      createTokenSchema.safeParse({ expires: '2000-01-01', name: 'ci' }).success
+      createTokenSchema.safeParse({ expires: new Date(2000, 0, 1), name: 'ci' })
+        .success
     ).toBe(false);
     expect(
-      createTokenSchema.safeParse({ expires: '2999-01-01', name: 'ci' }).success
+      createTokenSchema.safeParse({ expires: new Date(2999, 0, 1), name: 'ci' })
+        .success
+    ).toBe(true);
+  });
+
+  it('allows today as the last day', () => {
+    expect(
+      createTokenSchema.safeParse({ expires: new Date(), name: 'ci' }).success
     ).toBe(true);
   });
 });

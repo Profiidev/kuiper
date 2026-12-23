@@ -1,12 +1,13 @@
 import z from 'zod';
+import { endOfDay } from '../format';
 
 export const createTokenSchema = z.object({
-  /** `YYYY-MM-DD` of the last day the token works, empty for never. */
+  /** The last day the token works, empty for never. */
   expires: z
-    .string()
-    .default('')
+    .date()
+    .optional()
     .refine(
-      (value) => !value || new Date(`${value}T23:59:59`) > new Date(),
+      (value) => !value || endOfDay(value) > new Date(),
       'The expiry must be in the future'
     ),
   name: z.string().trim().min(1, 'Enter a name').max(100).default('')
