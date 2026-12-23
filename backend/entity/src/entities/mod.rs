@@ -2,11 +2,14 @@
 
 pub mod prelude;
 
+pub mod access_token;
 pub mod group;
 pub mod group_permission;
 pub mod group_user;
 pub mod invalid_jwt;
 pub mod key;
+pub mod registry_image;
+pub mod registry_repository;
 pub mod settings;
 pub mod setup;
 pub mod user;

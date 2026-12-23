@@ -1,5 +1,7 @@
 pub use sea_orm_migration::prelude::*;
 
+mod m20261223_000000_registry;
+
 pub struct Migrator;
 
 #[async_trait::async_trait]
@@ -13,6 +15,7 @@ impl MigratorTrait for Migrator {
       Box::new(centaurus::db::migrations::m4_groups::Migration),
       Box::new(centaurus::db::migrations::m5_setup::Migration),
       Box::new(centaurus::db::migrations::m6_user_oidc_subject::Migration),
+      Box::new(m20261223_000000_registry::Migration),
     ]
   }
 }
