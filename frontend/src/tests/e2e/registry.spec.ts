@@ -105,9 +105,12 @@ test.describe('registry', () => {
   test('shows the images of an app on its page', async ({ page }) => {
     await gotoReady(page, '/apps/web/images');
 
+    await expect(page.getByRole('textbox', { name: 'Command' })).toHaveCount(0);
+    await page.getByRole('button', { exact: true, name: 'Push' }).click();
     await expect(
-      page.getByRole('textbox', { name: 'Command' }).last()
+      page.getByRole('dialog').getByRole('textbox', { name: 'Command' }).last()
     ).toHaveValue('docker push registry.example.com/web:latest');
+    await page.keyboard.press('Escape');
     await expect(row(page, '1')).toContainText('In use');
     await expect(
       page.getByRole('cell', { name: 'Removed soon' })

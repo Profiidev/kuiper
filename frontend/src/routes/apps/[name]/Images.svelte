@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ImageInfo } from '#lib/client/index.ts';
   import ImageList from '#routes/registry/ImageList.svelte';
-  import PushHelp from '#routes/registry/PushHelp.svelte';
+  import PushButton from '#routes/registry/PushButton.svelte';
 
   interface Props {
     name: string;
@@ -19,14 +19,19 @@
 </script>
 
 {#if host}
-  <p class="text-muted-foreground mb-4 text-sm">
-    Images of this app in the built-in registry. Images no deploy needs are
-    removed after a few days, the running one is kept.
-  </p>
-  <div class="max-w-3xl">
-    <PushHelp {host} {name} />
+  <div class="mb-4 flex items-center gap-2">
+    <p class="text-muted-foreground min-w-0 text-sm">
+      Images of this app in the built-in registry. Images no deploy needs are
+      removed after a few days, the running one is kept.
+    </p>
+    <PushButton
+      {host}
+      {name}
+      class="ml-auto shrink-0"
+      description={`Log in with an access token as the password, then push to ${host}/${name}.`}
+    />
   </div>
-  <ImageList repository={name} {images} class="mt-4" />
+  <ImageList repository={name} {images} />
 {:else}
   <p class="text-muted-foreground text-sm">The built-in registry is off.</p>
 {/if}
