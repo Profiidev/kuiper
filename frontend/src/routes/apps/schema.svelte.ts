@@ -436,20 +436,24 @@ const setValues = (values: Record<string, string>) => {
 const quantityText = (value: unknown) =>
   typeof value === 'string' || typeof value === 'number' ? String(value) : '';
 
+const formatOidc = (oidc: AppSpec['oidc']) => ({
+  appLogin: Boolean(oidc?.redirectPath),
+  clientIdKey: oidc?.clientIdKey ?? '',
+  clientSecretKey: oidc?.clientSecretKey ?? '',
+  forwardAuth: oidc ? (oidc.forwardAuth ?? false) : true,
+  oidc: [claimValue(oidc)],
+  oidcGroups: oidc?.groups ?? [],
+  oidcUsers: oidc?.users ?? [],
+  redirectPath: oidc?.redirectPath ?? ''
+});
+
 const formatIntegrations = (spec: AppSpec) => ({
-  appLogin: Boolean(spec.oidc?.redirectPath),
-  clientIdKey: spec.oidc?.clientIdKey ?? '',
-  clientSecretKey: spec.oidc?.clientSecretKey ?? '',
+  ...formatOidc(spec.oidc),
   database: [claimValue(spec.database)],
   databaseEnv: rows(spec.database?.env),
   egressPorts: (spec.network?.egressPorts ?? []).map(String),
-  forwardAuth: spec.oidc ? (spec.oidc.forwardAuth ?? false) : true,
   groups: spec.access?.groups ?? [],
   network: [claimValue(spec.network)],
-  oidc: [claimValue(spec.oidc)],
-  oidcGroups: spec.oidc?.groups ?? [],
-  oidcUsers: spec.oidc?.users ?? [],
-  redirectPath: spec.oidc?.redirectPath ?? '',
   storage: [claimValue(spec.storage)],
   storageKeys: Object.fromEntries(
     STORAGE_KEYS.map((k) => [k.field, spec.storage?.keys?.[k.field] ?? ''])
