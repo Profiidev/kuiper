@@ -334,6 +334,25 @@ export const registryImages = [
       }
     ],
     name: 'web'
+  },
+  {
+    app: 'web',
+    images: [
+      {
+        digest: `sha256:${'c'.repeat(64)}`,
+        first_seen: '2026-01-03T00:00:00Z',
+        in_use: false,
+        kept: true,
+        size: 2048,
+        tags: ['2']
+      }
+    ],
+    name: 'web/api'
+  },
+  {
+    app: 'docs',
+    images: [],
+    name: 'docs'
   }
 ];
 
@@ -344,5 +363,12 @@ export const accessTokens = [
     id: '00000000-0000-0000-0000-0000000000aa',
     last_used_at: undefined,
     name: 'laptop'
+  },
+  {
+    created_at: '2026-01-02T00:00:00Z',
+    expires_at: '2027-01-01T00:00:00Z',
+    id: '00000000-0000-0000-0000-0000000000ab',
+    last_used_at: '2026-01-03T00:00:00Z',
+    name: 'ci'
   }
 ];

@@ -8,6 +8,13 @@ import type {
   TDataShape
 } from './client';
 import { client } from './client.gen';
+import {
+  createAccessTokenResponseTransformer,
+  getAppResponseTransformer,
+  listAccessTokensResponseTransformer,
+  listRegistryImagesResponseTransformer,
+  updateAppResponseTransformer
+} from './transformers.gen';
 import type {
   AuthConfigData,
   AuthConfigErrors,
@@ -862,6 +869,7 @@ export const getApp = <ThrowOnError extends boolean = false>(
   options: Options<GetAppData, ThrowOnError>
 ): RequestResult<GetAppResponses, GetAppErrors, ThrowOnError> =>
   (options.client ?? client).get<GetAppResponses, GetAppErrors, ThrowOnError>({
+    responseTransformer: getAppResponseTransformer,
     url: '/api/apps/{name}',
     ...options
   });
@@ -874,6 +882,7 @@ export const updateApp = <ThrowOnError extends boolean = false>(
     UpdateAppErrors,
     ThrowOnError
   >({
+    responseTransformer: updateAppResponseTransformer,
     url: '/api/apps/{name}',
     ...options,
     headers: {
@@ -982,7 +991,11 @@ export const listAccessTokens = <ThrowOnError extends boolean = false>(
     ListAccessTokensResponses,
     ListAccessTokensErrors,
     ThrowOnError
-  >({ url: '/api/registry/tokens', ...options });
+  >({
+    responseTransformer: listAccessTokensResponseTransformer,
+    url: '/api/registry/tokens',
+    ...options
+  });
 
 export const createAccessToken = <ThrowOnError extends boolean = false>(
   options: Options<CreateAccessTokenData, ThrowOnError>
@@ -996,6 +1009,7 @@ export const createAccessToken = <ThrowOnError extends boolean = false>(
     CreateAccessTokenErrors,
     ThrowOnError
   >({
+    responseTransformer: createAccessTokenResponseTransformer,
     url: '/api/registry/tokens',
     ...options,
     headers: {
@@ -1041,4 +1055,8 @@ export const listRegistryImages = <ThrowOnError extends boolean = false>(
     ListRegistryImagesResponses,
     ListRegistryImagesErrors,
     ThrowOnError
-  >({ url: '/api/registry/images', ...options });
+  >({
+    responseTransformer: listRegistryImagesResponseTransformer,
+    url: '/api/registry/images',
+    ...options
+  });
