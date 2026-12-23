@@ -1,14 +1,12 @@
 <script lang="ts">
   import { invalidate } from '$app/navigation';
   import Plus from '@lucide/svelte/icons/plus';
-  import Trash from '@lucide/svelte/icons/trash';
+  import Table from '@profidev/pleiades/components/table/clean-table.svelte';
   import FormDialog from '@profidev/pleiades/components/form/form-dialog.svelte';
   import FormInput from '@profidev/pleiades/components/form/form-input.svelte';
   import * as Dialog from '@profidev/pleiades/components/ui/dialog';
-  import * as Table from '@profidev/pleiades/components/ui/table';
   import { Button } from '@profidev/pleiades/components/ui/button';
   import { Input } from '@profidev/pleiades/components/ui/input';
-  import { Skeleton } from '@profidev/pleiades/components/ui/skeleton';
   import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
   import { toast } from '@profidev/pleiades/components/util/general';
   import z from 'zod';
@@ -19,18 +17,14 @@
   } from '#lib/client/index.ts';
   import { endOfDay } from '../format';
   import { createTokenSchema } from './schema.svelte';
+  import { columns } from './table.svelte';
 
   const { data } = $props();
 
-  let tokens: TokenInfo[] | undefined = $state();
   let createOpen = $state(false);
   let created: string | undefined = $state();
   let selected: TokenInfo | undefined = $state();
   let deleteOpen = $state(false);
-
-  $effect(() => {
-    data.tokens.then((d) => (tokens = d));
-  });
 
   const refresh = () =>
     invalidate((url) => url.pathname.startsWith('/api/registry/tokens'));
@@ -58,63 +52,30 @@
   };
 </script>
 
-<div class="grid gap-4">
-  <div class="flex flex-wrap items-center gap-2">
-    <p class="text-muted-foreground text-sm">
-      Access tokens are the password for <code>docker login</code>. They can
-      pull, push and delete images of every app you can access.
-    </p>
-    <Button class="ml-auto cursor-pointer" onclick={() => (createOpen = true)}>
+<div class="p-4">
+  <div class="ml-7 flex items-center gap-2 md:m-0">
+    <div class="min-w-0">
+      <h3 class="text-xl font-medium">Access Tokens</h3>
+      <p class="text-muted-foreground text-sm">
+        The password for <code>docker login</code>. A token can pull, push and
+        delete the images of every app you can access.
+      </p>
+    </div>
+    <Button
+      class="ml-auto shrink-0 cursor-pointer"
+      onclick={() => (createOpen = true)}
+    >
       <Plus />
       Create
     </Button>
   </div>
-  {#if !tokens}
-    <Skeleton class="h-32 w-full" />
-  {:else}
-    <Table.Root>
-      <Table.Header>
-        <Table.Row>
-          <Table.Head>Name</Table.Head>
-          <Table.Head>Created</Table.Head>
-          <Table.Head>Last used</Table.Head>
-          <Table.Head>Expires</Table.Head>
-          <Table.Head></Table.Head>
-        </Table.Row>
-      </Table.Header>
-      <Table.Body>
-        {#each tokens as token (token.id)}
-          <Table.Row>
-            <Table.Cell class="break-all">{token.name}</Table.Cell>
-            <Table.Cell>{token.created_at.toLocaleString()}</Table.Cell>
-            <Table.Cell>
-              {token.last_used_at?.toLocaleString() ?? 'Never'}
-            </Table.Cell>
-            <Table.Cell>
-              {token.expires_at?.toLocaleDateString() ?? 'Never'}
-            </Table.Cell>
-            <Table.Cell class="text-right">
-              <Button
-                size="icon"
-                variant="destructive"
-                class="cursor-pointer"
-                aria-label={`Delete ${token.name}`}
-                onclick={() => startDelete(token)}
-              >
-                <Trash />
-              </Button>
-            </Table.Cell>
-          </Table.Row>
-        {:else}
-          <Table.Row>
-            <Table.Cell colspan={5} class="text-muted-foreground">
-              No access tokens
-            </Table.Cell>
-          </Table.Row>
-        {/each}
-      </Table.Body>
-    </Table.Root>
-  {/if}
+  <Table
+    data={data.tokens}
+    {columns}
+    class="mt-4"
+    columnData={{ deleteToken: startDelete }}
+    searchColumns={['name']}
+  />
 </div>
 <FormDialog
   title="Create Access Token"
