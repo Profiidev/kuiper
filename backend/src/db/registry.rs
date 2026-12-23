@@ -67,6 +67,16 @@ impl<'db> RegistryTable<'db> {
     )
   }
 
+  /// How many repositories `user` holds for apps that do not exist yet.
+  pub async fn count_reserved(&self, user: Uuid) -> Result<u64> {
+    Ok(
+      RegistryRepository::find()
+        .filter(registry_repository::Column::Owner.eq(user))
+        .count(self.db)
+        .await?,
+    )
+  }
+
   /// Hands a reserved repository over to its new app.
   pub async fn clear_owner(&self, name: &str) -> Result<()> {
     RegistryRepository::update_many()

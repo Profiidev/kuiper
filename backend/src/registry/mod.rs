@@ -8,7 +8,12 @@ use aide::{
   axum::{ApiRouter, routing::get_with},
 };
 use axum::{Extension, Json, extract::FromRequestParts};
-use centaurus::{backend::auth::jwt_auth::JwtAuth, bail, db::init::Connection, error::Result};
+use centaurus::{
+  backend::{auth::jwt_auth::JwtAuth, middleware::rate_limiter::RateLimiter},
+  bail,
+  db::init::Connection,
+  error::Result,
+};
 use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::sync::Notify;
@@ -29,9 +34,9 @@ const TOKEN_LIFETIME: i64 = 300;
 
 /// The token endpoint has no rate limit: nodes pulling many images ask it often, and access
 /// tokens are too long to guess.
-pub fn router() -> ApiRouter {
+pub fn router(rate_limiter: &mut RateLimiter) -> ApiRouter {
   ApiRouter::new()
-    .merge(token::router())
+    .merge(token::router(rate_limiter))
     .api_route("/info", get_with(info, |op| op.id("registryInfo")))
     .nest("/tokens", tokens::router())
     .nest("/images", images::router())
@@ -62,6 +67,7 @@ struct Inner {
   service: String,
   keep_deploys: usize,
   keep_days: i64,
+  max_reservations: u64,
   key: jsonwebtoken::EncodingKey,
   zot: zot::Zot,
   /// Wakes the cleanup early, e.g. after an app was deleted.
@@ -89,6 +95,10 @@ impl Registry {
   }
 
   /// Runs the cleanup soon.
+  pub fn max_reservations(&self) -> u64 {
+    self.0.max_reservations
+  }
+
   pub fn trigger_cleanup(&self) {
     self.0.cleanup.notify_one();
   }
@@ -159,6 +169,7 @@ pub async fn state(config: &Config, db: &Connection) -> Option<Registry> {
     service: config.registry_service.clone(),
     keep_deploys: config.registry_keep_deploys,
     keep_days: config.registry_keep_days,
+    max_reservations: config.registry_max_reservations,
     zot: zot::Zot::new(&config.registry_url),
     key,
     cleanup: Notify::new(),

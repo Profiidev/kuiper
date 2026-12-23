@@ -64,6 +64,8 @@ pub struct Config {
   pub registry_keep_deploys: usize,
   /// Images deployed or pushed within this many days are kept.
   pub registry_keep_days: i64,
+  /// Repositories a user without admin rights may reserve for apps that do not exist yet.
+  pub registry_max_reservations: u64,
   /// Writes the public key of the registry tokens to this file, for setups without a ConfigMap.
   pub registry_key_file: String,
   /// The Deployment of the registry, restarted when the key changes.
@@ -100,6 +102,7 @@ impl Default for Config {
       registry_service: "kuiper-registry".to_string(),
       registry_keep_deploys: 3,
       registry_keep_days: 3,
+      registry_max_reservations: 10,
       registry_key_file: String::new(),
       registry_deployment: "kuiper-registry".to_string(),
       metrics: MetricsConfig {
