@@ -55,7 +55,11 @@ services:
     image: rancher/k3s:v1.34.1-k3s1@sha256:5e0707cfd1239b358ef73f3254bc3eadc027dd30cd5ec6ca41e29e47652a1b8c
     restart: unless-stopped
     privileged: true
-    command: server --tls-san=k3s
+    # the node is named after the host, a new container name would add a new node
+    hostname: k3s
+    # the IP changes when the container is recreated, the policy controller then fails on the old
+    # node IP; Kuiper only writes Cilium policies, which k3s does not enforce anyway
+    command: server --tls-san=k3s --disable-network-policy
     environment:
       K3S_KUBECONFIG_OUTPUT: /output/kubeconfig
       K3S_KUBECONFIG_MODE: '644'
