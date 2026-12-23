@@ -64,6 +64,8 @@ pub struct Config {
   pub registry_keep_deploys: usize,
   /// Images deployed or pushed within this many days are kept.
   pub registry_keep_days: i64,
+  /// Repositories a user without admin rights may reserve for apps that do not exist yet.
+  pub registry_max_reservations: u64,
   /// Writes the public key of the registry tokens to this file, for setups without a ConfigMap.
   pub registry_key_file: String,
   /// The Deployment of the registry, restarted when the key changes.
@@ -100,6 +102,7 @@ impl Default for Config {
       registry_service: "kuiper-registry".to_string(),
       registry_keep_deploys: 3,
       registry_keep_days: 3,
+      registry_max_reservations: 10,
       registry_key_file: String::new(),
       registry_deployment: "kuiper-registry".to_string(),
       metrics: MetricsConfig {
@@ -142,6 +145,60 @@ impl Config {
       config.db.validate_sqlite();
     }
 
+    if let Err(e) = config.validate_namespaces() {
+      panic!("{e}");
+    }
+
     config
+  }
+
+  /// Apps must get a namespace of their own: Kuiper force-applies and prunes everything there,
+  /// so sharing it with Kuiper itself or the cluster would hand those workloads to the apps.
+  pub fn validate_namespaces(&self) -> Result<(), String> {
+    const RESERVED: [&str; 4] = ["default", "kube-system", "kube-public", "kube-node-lease"];
+    let apps = self.apps_namespace.trim();
+    if apps.is_empty() {
+      return Err("APPS_NAMESPACE must not be empty".into());
+    }
+    if apps == self.pod_namespace.trim() {
+      return Err(format!(
+        "APPS_NAMESPACE must differ from the namespace of Kuiper itself ({apps})"
+      ));
+    }
+    if RESERVED.contains(&apps) {
+      return Err(format!(
+        "APPS_NAMESPACE must not be the system namespace {apps}"
+      ));
+    }
+    Ok(())
+  }
+}
+
+#[cfg(test)]
+mod test {
+  use super::*;
+
+  fn config(apps: &str, pod: &str) -> Config {
+    Config {
+      apps_namespace: apps.into(),
+      pod_namespace: pod.into(),
+      ..Default::default()
+    }
+  }
+
+  #[test]
+  fn apps_namespace_must_be_its_own() {
+    assert!(
+      config("kuiper-apps", "kuiper")
+        .validate_namespaces()
+        .is_ok()
+    );
+    assert!(config("kuiper-apps", "").validate_namespaces().is_ok());
+    assert!(config("", "kuiper").validate_namespaces().is_err());
+    assert!(config("  ", "kuiper").validate_namespaces().is_err());
+    assert!(config("kuiper", "kuiper").validate_namespaces().is_err());
+    for reserved in ["default", "kube-system", "kube-public", "kube-node-lease"] {
+      assert!(config(reserved, "kuiper").validate_namespaces().is_err());
+    }
   }
 }

@@ -77,8 +77,8 @@ fn api_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
     .nest("/mail", mail::router(rate_limiter))
     .nest("/group", group::router::<UpdateMessage>())
     .nest("/apps", apps::router())
-    .nest("/webhook", apps::webhook_router())
-    .nest("/registry", registry::router())
+    .nest("/webhook", apps::webhook_router(rate_limiter))
+    .nest("/registry", registry::router(rate_limiter))
 }
 
 async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {

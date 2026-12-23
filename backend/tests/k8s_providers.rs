@@ -478,7 +478,7 @@ async fn k8s_providers_render_and_switch() {
 
 /// A member with `app:create` sees only their own apps.
 async fn access(server: &TestServer, cluster: &Cluster) {
-  let password = server.encrypt_password("memberpass1").await;
+  let password = server.encrypt_password("memberpassword1").await;
   let resp = server
     .post(
       "/user/management",
@@ -502,7 +502,7 @@ async fn access(server: &TestServer, cluster: &Cluster) {
   assert_eq!(resp.status(), StatusCode::OK);
 
   server.clear_cookies();
-  let resp = server.login("member@example.com", "memberpass1").await;
+  let resp = server.login("member@example.com", "memberpassword1").await;
   assert_eq!(resp.status(), StatusCode::OK);
 
   let apps: Value = server.get("/apps").await.json().await.unwrap();

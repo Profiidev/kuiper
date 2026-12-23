@@ -205,7 +205,7 @@ pub struct GeneratedSecret {
   #[schemars(regex(pattern = r"^[-._a-zA-Z0-9]+$"))]
   pub key: String,
   #[serde(default = "secret_length")]
-  #[schemars(range(min = 8, max = 256))]
+  #[schemars(range(min = 16, max = 256))]
   pub length: usize,
 }
 
@@ -587,6 +587,19 @@ pub fn all() -> Vec<CustomResourceDefinition> {
 #[cfg(test)]
 mod test {
   use super::*;
+
+  #[test]
+  fn generated_secrets_are_at_least_16_long() {
+    let crd = serde_json::to_value(App::crd()).unwrap();
+    let length = crd.pointer(
+      "/spec/versions/0/schema/openAPIV3Schema/properties/spec/properties/secrets/properties/generate/items/properties/length",
+    );
+    assert_eq!(
+      length.and_then(|l| l["minimum"].as_f64()),
+      Some(16.0),
+      "{length:?}"
+    );
+  }
 
   #[test]
   fn crds_generate_and_serialize() {

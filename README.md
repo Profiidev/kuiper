@@ -164,6 +164,7 @@ the images (in S3 with the Helm chart), Kuiper hands out the tokens Zot checks:
   their own image.
 - Pushing to a name no app has yet reserves the name, if the user may create apps. Only that user
   can pull and push it until they create the app with that name, which then takes over the images.
+  A user holds at most `REGISTRY_MAX_RESERVATIONS` (10) reservations, admins have no limit.
   Admins see every reservation, can release one and may create an app on a name reserved by
   someone else. A reservation ends with its last image, after `REGISTRY_KEEP_DAYS`.
 - Every hour images no app needs are removed: an image stays while it runs, while it is one of

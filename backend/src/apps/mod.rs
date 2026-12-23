@@ -16,7 +16,7 @@ use axum::{
   routing::get,
 };
 use centaurus::{
-  backend::auth::jwt_auth::JwtAuth,
+  backend::{auth::jwt_auth::JwtAuth, middleware::rate_limiter::RateLimiter},
   bail,
   db::{init::Connection, tables::ConnectionExt},
   error::{ErrorReport, Result},
@@ -111,8 +111,8 @@ pub fn router() -> ApiRouter {
     .route("/{name}/logs", get(logs))
 }
 
-pub fn webhook_router() -> ApiRouter {
-  webhook::router()
+pub fn webhook_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
+  webhook::router(rate_limiter)
 }
 
 /// The Kubernetes client, `None` if Kubernetes is disabled, and the namespace of the apps.
@@ -317,6 +317,7 @@ async fn create_app(
     );
   }
   check_image(&registry, &req.name, &req.spec.image)?;
+  check_secret_keys(req.secrets.keys())?;
   let client = kube.client()?;
   let caller = Caller::load(&db, auth.user_id).await?;
   // a name pushed before its app exists belongs to the pusher, admins may take it over
@@ -344,7 +345,21 @@ async fn create_app(
     .await
     .map_err(kube_error)?;
   if !req.secrets.is_empty() {
-    secrets::write(client, &app, &values_secret(&app), req.secrets).await?;
+    if let Err(e) = secrets::write(client, &app, &values_secret(&app), req.secrets).await {
+      // no app without its secrets; the reservation stays for the next try
+      if let Err(delete) = api.delete(&req.name, &DeleteParams::default()).await {
+        warn!(
+          "Failed to remove app {} after its secrets failed: {delete}",
+          req.name
+        );
+      }
+      return Err(e);
+    }
+    // the values secret is optional in the pods, ones started before it existed restart
+    let path = AppPath {
+      name: req.name.clone(),
+    };
+    annotate(&kube, &path, RESTART_ANNOTATION).await?;
   }
   if reserved.is_some() {
     db.registry().clear_owner(&req.name).await?;
@@ -425,6 +440,16 @@ struct SetSecrets {
   values: BTreeMap<String, Option<String>>,
 }
 
+fn check_secret_keys<'a>(mut keys: impl Iterator<Item = &'a String>) -> Result<()> {
+  if let Some(key) = keys.find(|key| !secrets::valid_key(key)) {
+    bail!(
+      BAD_REQUEST,
+      format!("secret key {key:?} may only contain letters, digits, '-', '_' and '.'")
+    );
+  }
+  Ok(())
+}
+
 /// New contents of the values secret.
 pub fn merge_secrets(
   current: BTreeMap<String, String>,
@@ -454,12 +479,15 @@ async fn set_secrets(
   Json(req): Json<SetSecrets>,
 ) -> Result<()> {
   let (app, _) = load(&kube, &db, auth.user_id, &path).await?;
+  check_secret_keys(req.values.keys())?;
   let client = kube.client()?;
   let name = values_secret(&app);
-  let current = secrets::read(client, &app, &name).await?;
-  let next = merge_secrets(current.clone(), req.values)?;
-  if next != current {
-    secrets::write(client, &app, &name, next).await?;
+  let changed = secrets::update(client, &app, &name, |current| {
+    let next = merge_secrets(current.clone(), req.values.clone())?;
+    Ok((next != current).then_some(next))
+  })
+  .await?;
+  if changed {
     // environment variables only change when the pods restart
     annotate(&kube, &path, RESTART_ANNOTATION).await?;
   }

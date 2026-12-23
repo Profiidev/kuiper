@@ -613,6 +613,7 @@ dependencies = [
  "serde-saphyr",
  "serde_json",
  "sha2 0.11.3",
+ "subtle",
  "testcontainers-modules",
  "time",
  "tokio",
@@ -938,9 +939,8 @@ dependencies = [
 
 [[package]]
 name = "centaurus"
-version = "0.17.12"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17a8505a064bb6017c6b1919b886ad6f7132aa39d7ad74ecd259bdc867af6cbf"
+version = "0.17.13"
+source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#4b673c689d52e49e6873c85fac7aaf82f15dd27e"
 dependencies = [
  "addr",
  "aide",
@@ -959,6 +959,7 @@ dependencies = [
  "http",
  "hyper-util",
  "image",
+ "ipnet",
  "jsonwebtoken",
  "k8s-openapi",
  "kube",
@@ -975,6 +976,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "subtle",
  "time",
  "tokio",
  "tower",
@@ -991,8 +993,7 @@ dependencies = [
 [[package]]
 name = "centaurus-derive"
 version = "0.1.8"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a5bf9d2709a1806cce217d79ec5906a6ba400c42eaf77387a131bcb4e897b7b0"
+source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#4b673c689d52e49e6873c85fac7aaf82f15dd27e"
 dependencies = [
  "centaurus-macro-utils",
  "proc-macro2",
@@ -1003,8 +1004,7 @@ dependencies = [
 [[package]]
 name = "centaurus-macro-utils"
 version = "0.1.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8609f09bdd2943b781056fa826f93ec398da489a4868c98ca19be304fb8817d"
+source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#4b673c689d52e49e6873c85fac7aaf82f15dd27e"
 dependencies = [
  "proc-macro2",
  "syn 3.0.10",

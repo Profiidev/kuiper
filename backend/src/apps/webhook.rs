@@ -7,15 +7,18 @@ use axum_extra::{
   TypedHeader,
   headers::{Authorization, authorization::Bearer},
 };
-use centaurus::{bail, error::Result};
+use centaurus::{backend::middleware::rate_limiter::RateLimiter, bail, error::Result};
 use http::StatusCode;
 use kube::ResourceExt;
 
-use super::{AppPath, Kube, annotate};
+use super::{AppPath, Kube, annotate, valid_name};
 use crate::k8s::{REDEPLOY_ANNOTATION, render::webhook_secret, secrets};
 
-pub fn router() -> ApiRouter {
-  ApiRouter::new().api_route("/{name}", post_with(trigger, |op| op.id("triggerWebhook")))
+/// Rate limited: the endpoint is public and every call reads from the cluster.
+pub fn router(rate_limiter: &mut RateLimiter) -> ApiRouter {
+  ApiRouter::new()
+    .api_route("/{name}", post_with(trigger, |op| op.id("triggerWebhook")))
+    .layer(rate_limiter.create_limiter())
 }
 
 async fn trigger(
@@ -23,7 +26,10 @@ async fn trigger(
   Path(path): Path<AppPath>,
   TypedHeader(Authorization(bearer)): TypedHeader<Authorization<Bearer>>,
 ) -> Result<StatusCode> {
-  // a missing app and a wrong token look the same
+  // a missing app and a wrong token look the same; invalid names never reach the cluster
+  if !valid_name(&path.name) {
+    bail!(UNAUTHORIZED, "invalid token");
+  }
   let Some(app) = kube.app(&path.name).await? else {
     bail!(UNAUTHORIZED, "invalid token");
   };

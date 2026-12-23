@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use base64::{Engine, prelude::BASE64_STANDARD};
-use centaurus::error::Result;
+use centaurus::{bail, error::Result};
 use k8s_openapi::{ByteString, api::core::v1::Secret};
 use kube::{
   Api, Client, Resource, ResourceExt,
@@ -11,6 +11,8 @@ use kube::{
 };
 use rand::{RngExt, distr::Alphanumeric};
 use serde_json::json;
+use sha2::{Digest, Sha256};
+use subtle::ConstantTimeEq;
 
 use super::{apply::MANAGER, crd::App, render::APP_LABEL};
 
@@ -23,6 +25,28 @@ pub fn random(length: usize) -> String {
   (0..length)
     .map(|_| rng.sample(Alphanumeric) as char)
     .collect()
+}
+
+/// A create lost the race against a create of the same secret.
+fn conflict(e: &kube::Error) -> bool {
+  matches!(e, kube::Error::Api(s) if s.code == 409)
+}
+
+/// What Kubernetes accepts as a key of a secret.
+pub fn valid_key(key: &str) -> bool {
+  !key.is_empty()
+    && key.len() <= 253
+    && key
+      .bytes()
+      .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+/// Creates the secret; one a concurrent call just created counts as created.
+async fn create(api: &Api<Secret>, secret: &Secret) -> Result<()> {
+  match api.create(&PostParams::default(), secret).await {
+    Err(e) if conflict(&e) => Ok(()),
+    other => other.map(|_| ()).map_err(Into::into),
+  }
 }
 
 fn api(client: &Client, app: &App) -> Api<Secret> {
@@ -88,7 +112,7 @@ pub async fn ensure(
         string_data: Some(missing(&BTreeMap::new(), wanted)),
         ..Default::default()
       };
-      api.create(&PostParams::default(), &secret).await?;
+      create(&api, &secret).await?;
     }
   }
   Ok(())
@@ -148,6 +172,59 @@ pub async fn write(
   Ok(())
 }
 
+/// Attempts of [`update`] before it gives up on concurrent writes.
+const UPDATE_ATTEMPTS: usize = 3;
+
+/// Sets the values of the secret to what `next` makes of the current ones, `None` keeps them.
+/// The write carries the resource version of the read, so a concurrent write is never lost: the
+/// update starts over on it. Returns whether the values changed.
+pub async fn update(
+  client: &Client,
+  app: &App,
+  name: &str,
+  next: impl Fn(BTreeMap<String, String>) -> Result<Option<BTreeMap<String, String>>>,
+) -> Result<bool> {
+  let api = api(client, app);
+  for _ in 0..UPDATE_ATTEMPTS {
+    let existing = api.get_opt(name).await?;
+    let current = existing
+      .as_ref()
+      .and_then(|s| s.data.clone())
+      .unwrap_or_default()
+      .into_iter()
+      .map(|(k, v)| (k, String::from_utf8_lossy(&v.0).into_owned()))
+      .collect();
+    let Some(values) = next(current)? else {
+      return Ok(false);
+    };
+    let data = values
+      .into_iter()
+      .map(|(k, v)| (k, ByteString(v.into_bytes())))
+      .collect();
+    let result = match existing {
+      Some(mut secret) => {
+        secret.data = Some(data);
+        secret.string_data = None;
+        api.replace(name, &PostParams::default(), &secret).await
+      }
+      None => {
+        let secret = Secret {
+          metadata: metadata(app, name),
+          data: Some(data),
+          ..Default::default()
+        };
+        api.create(&PostParams::default(), &secret).await
+      }
+    };
+    match result {
+      Ok(_) => return Ok(true),
+      Err(e) if conflict(&e) => continue,
+      Err(e) => return Err(e.into()),
+    }
+  }
+  bail!(CONFLICT, "the secret changed concurrently, try again");
+}
+
 /// Creates the pull secret of the app for the registry at `host` with a random password. An
 /// existing one keeps its password.
 pub async fn ensure_pull(client: &Client, app: &App, name: &str, host: &str) -> Result<()> {
@@ -169,14 +246,14 @@ pub async fn ensure_pull(client: &Client, app: &App, name: &str, host: &str) -> 
     )])),
     ..Default::default()
   };
-  api.create(&PostParams::default(), &secret).await?;
-  Ok(())
+  create(&api, &secret).await
 }
 
-/// Compares in constant time, so the token can not be guessed byte by byte.
+/// Compares in constant time, so the token can not be guessed byte by byte. The digests have a
+/// fixed length, so not even the length of the token leaks.
 pub fn token_matches(expected: &str, given: &str) -> bool {
-  let (a, b) = (expected.as_bytes(), given.as_bytes());
-  a.len() == b.len() && a.iter().zip(b).fold(0, |acc, (x, y)| acc | (x ^ y)) == 0
+  let (a, b) = (Sha256::digest(expected), Sha256::digest(given));
+  a.as_slice().ct_eq(b.as_slice()).into()
 }
 
 #[cfg(test)]
@@ -214,5 +291,18 @@ mod test {
     assert!(!token_matches("abc", "abd"));
     assert!(!token_matches("abc", "ab"));
     assert!(!token_matches("abc", ""));
+    // tokens of different length compare in the same time, through fixed-size digests
+    assert!(!token_matches(&"a".repeat(40), &"a".repeat(39)));
+    assert!(token_matches(&"x".repeat(64), &"x".repeat(64)));
+  }
+
+  #[test]
+  fn valid_key_follows_kubernetes() {
+    for key in ["API_KEY", "tls.crt", "a-b_c.d", "0"] {
+      assert!(valid_key(key), "{key}");
+    }
+    for key in ["", "a b", "a/b", "ä", "a=b", &"a".repeat(254)] {
+      assert!(!valid_key(key), "{key}");
+    }
   }
 }

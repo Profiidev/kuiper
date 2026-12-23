@@ -13,9 +13,11 @@ use axum_extra::{
   TypedHeader,
   headers::{Authorization, authorization::Basic},
 };
+use std::time::Duration;
+
 use base64::{Engine, prelude::BASE64_STANDARD};
 use centaurus::{
-  backend::auth::permission::Permission,
+  backend::{auth::permission::Permission, middleware::rate_limiter::RateLimiter},
   db::{init::Connection, tables::ConnectionExt},
   error::Result,
 };
@@ -26,7 +28,7 @@ use sha2::{Digest, Sha256};
 use tracing::debug;
 use uuid::Uuid;
 
-use super::{RegistryState, TOKEN_LIFETIME, valid_repository, zot::Access};
+use super::{Registry, RegistryState, TOKEN_LIFETIME, valid_repository, zot::Access};
 use crate::{
   apps::{
     Kube,
@@ -41,8 +43,15 @@ pub const TOKEN_PREFIX: &str = "kpr_";
 /// Username prefix of the pull logins of apps: `app/<name>`.
 pub const APP_USER_PREFIX: &str = "app/";
 
-pub fn router() -> ApiRouter {
-  ApiRouter::new().route("/token", get(token))
+/// Scopes of one request beyond this are ignored, each one may read from the cluster.
+pub const MAX_SCOPES: usize = 16;
+
+/// Rate limited: the endpoint is public and checks logins. Looser than the login limit, every
+/// pull fetches a token and all pods of a node pull from the address of the node.
+pub fn router(rate_limiter: &mut RateLimiter) -> ApiRouter {
+  ApiRouter::new()
+    .route("/token", get(token))
+    .layer(rate_limiter.create_limiter_with(Duration::from_millis(100), 100))
 }
 
 pub fn hash(token: &str) -> String {
@@ -101,6 +110,26 @@ pub struct Scope {
   pub kind: String,
   pub name: String,
   pub actions: Vec<String>,
+}
+
+/// Merges scopes of the same repository and keeps the first [`MAX_SCOPES`].
+pub fn limit_scopes(scopes: impl IntoIterator<Item = Scope>) -> Vec<Scope> {
+  let mut out: Vec<Scope> = Vec::new();
+  for scope in scopes {
+    if let Some(known) = out
+      .iter_mut()
+      .find(|s| s.kind == scope.kind && s.name == scope.name)
+    {
+      for action in scope.actions {
+        if !known.actions.contains(&action) {
+          known.actions.push(action);
+        }
+      }
+    } else if out.len() < MAX_SCOPES {
+      out.push(scope);
+    }
+  }
+  out
 }
 
 pub fn parse_scope(scope: &str) -> Option<Scope> {
@@ -173,10 +202,10 @@ async fn token(
   };
 
   let mut access = Vec::new();
-  for scope in scopes
+  let scopes = scopes
     .into_iter()
-    .filter(|s| s.kind == "repository" && valid_repository(&s.name))
-  {
+    .filter(|s| s.kind == "repository" && valid_repository(&s.name));
+  for scope in limit_scopes(scopes) {
     let actions = match kube.app(&scope.name).await? {
       Some(app) => {
         let actions = principal.allowed(&app, &scope.actions);
@@ -186,7 +215,7 @@ async fn token(
         actions
       }
       None => {
-        let owner = reservation(&db, &principal, &scope).await?;
+        let owner = reservation(&db, registry, &principal, &scope).await?;
         principal.allowed_reserved(owner, &scope.actions)
       }
     };
@@ -200,7 +229,11 @@ async fn token(
     });
   }
   debug!("Registry token for {}: {access:?}", principal.subject());
-  let token = registry.sign(&principal.subject(), &access)?;
+  // RSA signing is CPU-bound, keep it off the async workers
+  let (signer, subject) = (registry.clone(), principal.subject());
+  let token = tokio::task::spawn_blocking(move || signer.sign(&subject, &access))
+    .await
+    .map_err(std::io::Error::other)??;
   Ok(
     Json(TokenResponse {
       access_token: token.clone(),
@@ -213,23 +246,31 @@ async fn token(
 }
 
 /// Who holds the repository of an app that does not exist yet. A push of a user who may create
-/// apps reserves a free name.
+/// apps reserves a free name, up to [`Registry::max_reservations`] names unless they are admin.
 async fn reservation(
   db: &Connection,
+  registry: &Registry,
   principal: &Principal,
   scope: &Scope,
 ) -> Result<Option<Uuid>> {
+  let owner = db
+    .registry()
+    .repository(&scope.name)
+    .await?
+    .and_then(|r| r.owner);
   let Principal::User(caller) = principal else {
-    return Ok(None);
+    return Ok(owner);
   };
-  if scope.actions.iter().any(|a| a == "push")
-    && (caller.admin
-      || db
-        .group()
-        .user_hash_permissions(caller.user, AppCreate::name())
-        .await?)
-    && db.registry().reserve(&scope.name, caller.user).await?
-  {
+  if owner.is_some() || !scope.actions.iter().any(|a| a == "push") {
+    return Ok(owner);
+  }
+  let may_reserve = caller.admin
+    || (db
+      .group()
+      .user_hash_permissions(caller.user, AppCreate::name())
+      .await?
+      && db.registry().count_reserved(caller.user).await? < registry.max_reservations());
+  if may_reserve && db.registry().reserve(&scope.name, caller.user).await? {
     return Ok(Some(caller.user));
   }
   Ok(
@@ -256,7 +297,11 @@ async fn login(
       Caller::load(db, token.user_id).await?,
     )));
   }
-  let Some(name) = username.strip_prefix(APP_USER_PREFIX) else {
+  // invalid names never reach the cluster
+  let Some(name) = username
+    .strip_prefix(APP_USER_PREFIX)
+    .filter(|name| valid_repository(name))
+  else {
     return Ok(None);
   };
   let Some(app) = kube.app(name).await? else {
@@ -390,5 +435,100 @@ mod test {
     assert_eq!(hash("a").len(), 64);
     assert_eq!(hash("a"), hash("a"));
     assert_ne!(hash("a"), hash("b"));
+  }
+
+  #[test]
+  fn scopes_are_merged_and_capped() {
+    let scope =
+      |name: &str, actions: &str| parse_scope(&format!("repository:{name}:{actions}")).unwrap();
+    let merged = limit_scopes([
+      scope("web", "pull"),
+      scope("web", "push,pull"),
+      scope("api", "pull"),
+    ]);
+    assert_eq!(merged.len(), 2);
+    assert_eq!(merged[0].actions, ["pull", "push"]);
+
+    let many = limit_scopes((0..100).map(|i| scope(&format!("app{i}"), "pull")));
+    assert_eq!(many.len(), MAX_SCOPES);
+    assert_eq!(many.last().unwrap().name, format!("app{}", MAX_SCOPES - 1));
+  }
+
+  #[tokio::test]
+  async fn reservations_are_capped_except_for_admins() {
+    use centaurus::db::tables::ConnectionExt;
+
+    use crate::{
+      config::Config,
+      db::test::{sqlite_db, user},
+    };
+    let (db, path) = sqlite_db().await;
+    let key = path.with_extension("pem");
+    let config = Config {
+      registry_host: "registry.test".into(),
+      registry_key_file: key.display().to_string(),
+      registry_max_reservations: 2,
+      ..Default::default()
+    };
+    let registry = crate::registry::state(&config, &db).await.unwrap();
+
+    let member = user(&db, "member").await;
+    let group = db.group().create_group("creators".into()).await.unwrap();
+    db.group()
+      .add_permissions_to_group(group, vec![AppCreate::name().into()])
+      .await
+      .unwrap();
+    db.group()
+      .add_users_to_group(group, vec![member])
+      .await
+      .unwrap();
+    let as_member = Principal::User(Caller {
+      user: member,
+      groups: vec![group],
+      admin: false,
+    });
+    let push = |name: &str| parse_scope(&format!("repository:{name}:push")).unwrap();
+    let reserve = async |principal: &Principal, name: &str| {
+      reservation(&db, &registry, principal, &push(name))
+        .await
+        .unwrap()
+    };
+
+    assert_eq!(reserve(&as_member, "one").await, Some(member));
+    assert_eq!(reserve(&as_member, "two").await, Some(member));
+    assert_eq!(reserve(&as_member, "three").await, None, "over the limit");
+    assert_eq!(
+      reserve(&as_member, "one").await,
+      Some(member),
+      "own names stay usable"
+    );
+
+    let admin = user(&db, "admin").await;
+    let as_admin = Principal::User(Caller {
+      user: admin,
+      groups: vec![],
+      admin: true,
+    });
+    for name in ["a1", "a2", "a3"] {
+      assert_eq!(
+        reserve(&as_admin, name).await,
+        Some(admin),
+        "admins have no limit"
+      );
+    }
+
+    let outsider = user(&db, "outsider").await;
+    let as_outsider = Principal::User(Caller {
+      user: outsider,
+      groups: vec![],
+      admin: false,
+    });
+    assert_eq!(
+      reserve(&as_outsider, "free").await,
+      None,
+      "needs app:create"
+    );
+    let _ = std::fs::remove_file(path);
+    let _ = std::fs::remove_file(key);
   }
 }

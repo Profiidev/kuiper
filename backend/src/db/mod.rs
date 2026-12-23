@@ -22,7 +22,7 @@ impl DBTrait for Connection {
 }
 
 #[cfg(test)]
-mod test {
+pub(crate) mod test {
   use centaurus::db::init::Connection;
   use migration::{Migrator, MigratorTrait};
   use sea_orm::{ConnectionTrait, Database, DatabaseBackend, Statement};
@@ -82,5 +82,173 @@ mod test {
 
     Migrator::up(&conn.0, None).await.unwrap();
     assert!(pg_table_exists(&conn, "user").await);
+  }
+
+  #[tokio::test]
+  async fn sqlite_deleting_a_user_revokes_tokens_and_frees_reservations() {
+    use centaurus::db::{config::DBConfig, init::init_db, tables::ConnectionExt};
+
+    use super::DBTrait;
+
+    // a file, so every pooled connection sees the same database
+    let path = std::env::temp_dir().join(format!("kuiper-fk-{}.db", uuid::Uuid::new_v4()));
+    let conn = init_db::<Migrator>(
+      &DBConfig::default(),
+      &format!("sqlite://{}?mode=rwc", path.display()),
+    )
+    .await;
+    let user = conn
+      .user()
+      .create_user(
+        "gone".into(),
+        "gone@example.com".into(),
+        "hash".into(),
+        "salt".into(),
+        false,
+        None,
+      )
+      .await
+      .unwrap();
+    conn
+      .access_token()
+      .create(user, "ci".into(), "token-hash".into(), None)
+      .await
+      .unwrap();
+    assert!(conn.registry().reserve("web", user).await.unwrap());
+    assert!(
+      conn
+        .access_token()
+        .use_token("token-hash")
+        .await
+        .unwrap()
+        .is_some()
+    );
+
+    conn.user().delete_user(user).await.unwrap();
+
+    assert!(
+      conn
+        .access_token()
+        .use_token("token-hash")
+        .await
+        .unwrap()
+        .is_none()
+    );
+    assert_eq!(
+      conn
+        .registry()
+        .repository("web")
+        .await
+        .unwrap()
+        .unwrap()
+        .owner,
+      None
+    );
+    let _ = std::fs::remove_file(path);
+  }
+
+  pub(crate) async fn sqlite_db() -> (Connection, std::path::PathBuf) {
+    use centaurus::db::{config::DBConfig, init::init_db};
+    let path = std::env::temp_dir().join(format!("kuiper-db-{}.db", uuid::Uuid::new_v4()));
+    let conn = init_db::<Migrator>(
+      &DBConfig::default(),
+      &format!("sqlite://{}?mode=rwc", path.display()),
+    )
+    .await;
+    (conn, path)
+  }
+
+  pub(crate) async fn user(conn: &Connection, name: &str) -> uuid::Uuid {
+    use centaurus::db::tables::ConnectionExt;
+    conn
+      .user()
+      .create_user(
+        name.into(),
+        format!("{name}@example.com"),
+        "hash".into(),
+        "salt".into(),
+        false,
+        None,
+      )
+      .await
+      .unwrap()
+  }
+
+  #[tokio::test]
+  async fn count_reserved_counts_only_own_reservations() {
+    use super::DBTrait;
+    let (conn, path) = sqlite_db().await;
+    let (alice, bob) = (user(&conn, "alice").await, user(&conn, "bob").await);
+    assert!(conn.registry().reserve("one", alice).await.unwrap());
+    assert!(conn.registry().reserve("two", alice).await.unwrap());
+    assert!(!conn.registry().reserve("one", bob).await.unwrap());
+    assert_eq!(conn.registry().count_reserved(alice).await.unwrap(), 2);
+    assert_eq!(conn.registry().count_reserved(bob).await.unwrap(), 0);
+    conn.registry().clear_owner("one").await.unwrap();
+    assert_eq!(conn.registry().count_reserved(alice).await.unwrap(), 1);
+    let _ = std::fs::remove_file(path);
+  }
+
+  #[tokio::test]
+  async fn use_token_writes_last_used_at_at_most_every_5_minutes() {
+    use entity::{access_token, prelude::AccessToken};
+    use sea_orm::{ActiveModelTrait, ActiveValue::Set, EntityTrait};
+
+    use super::DBTrait;
+    let (conn, path) = sqlite_db().await;
+    let owner = user(&conn, "ci").await;
+    conn
+      .access_token()
+      .create(owner, "ci".into(), "hash".into(), None)
+      .await
+      .unwrap();
+    let last_used = async || {
+      AccessToken::find()
+        .one(&conn.0)
+        .await
+        .unwrap()
+        .unwrap()
+        .last_used_at
+    };
+
+    conn
+      .access_token()
+      .use_token("hash")
+      .await
+      .unwrap()
+      .unwrap();
+    let first = last_used().await.unwrap();
+    conn
+      .access_token()
+      .use_token("hash")
+      .await
+      .unwrap()
+      .unwrap();
+    assert_eq!(
+      last_used().await,
+      Some(first),
+      "written again within 5 minutes"
+    );
+
+    let old = chrono::Utc::now().fixed_offset() - chrono::TimeDelta::minutes(6);
+    let mut active: access_token::ActiveModel = AccessToken::find()
+      .one(&conn.0)
+      .await
+      .unwrap()
+      .unwrap()
+      .into();
+    active.last_used_at = Set(Some(old));
+    active.update(&conn.0).await.unwrap();
+    conn
+      .access_token()
+      .use_token("hash")
+      .await
+      .unwrap()
+      .unwrap();
+    assert!(
+      last_used().await.unwrap() > old,
+      "not written after 5 minutes"
+    );
+    let _ = std::fs::remove_file(path);
   }
 }

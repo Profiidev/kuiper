@@ -44,6 +44,24 @@ async fn k8s_app_lifecycle() {
     ))
     .await;
 
+  // secret keys are checked before the app exists
+  let resp = server
+    .post(
+      "/apps",
+      json!({
+        "name": "whoami",
+        "spec": { "image": "traefik/whoami:v1.10.4" },
+        "secrets": { "BAD KEY": "abc" },
+      }),
+    )
+    .await;
+  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+  assert_eq!(
+    server.get("/apps/whoami").await.status(),
+    StatusCode::NOT_FOUND,
+    "no app without its secrets"
+  );
+
   let resp = server
     .post(
       "/apps",
@@ -143,6 +161,22 @@ async fn k8s_app_lifecycle() {
     env_page(&cluster).await.contains("MODE=two")
   })
   .await;
+
+  // the pods restarted once the initial secret was written
+  let annotations = cluster
+    .wait_for("kuiper.profidev.io/v1alpha1", "App", Some(NS), "whoami")
+    .await
+    .metadata
+    .annotations
+    .unwrap_or_default();
+  assert!(
+    annotations.contains_key("kuiper.profidev.io/restart-at"),
+    "{annotations:?}"
+  );
+  let resp = server
+    .put("/apps/whoami/secrets", json!({ "values": { "a/b": "x" } }))
+    .await;
+  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
   // changed secret values restart the pods too, unchanged values are kept
   let resp = server

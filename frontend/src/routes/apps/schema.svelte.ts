@@ -156,7 +156,7 @@ const external = z.object({
 const file = z.object({ content: z.string(), path: absolutePath });
 const generated = z.object({
   key: envKey,
-  length: z.number().int().min(8).max(256).nullish()
+  length: z.number().int().min(16).max(256).nullish()
 });
 
 export const config = z.object({

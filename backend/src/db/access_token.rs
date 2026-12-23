@@ -4,6 +4,9 @@ use entity::{access_token, prelude::*};
 use sea_orm::{ActiveValue::Set, prelude::*};
 use uuid::Uuid;
 
+/// `last_used_at` is written at most this often.
+const LAST_USED_INTERVAL: chrono::TimeDelta = chrono::TimeDelta::minutes(5);
+
 pub struct AccessTokenTable<'db> {
   db: &'db DatabaseConnection,
 }
@@ -64,9 +67,15 @@ impl<'db> AccessTokenTable<'db> {
     if token.expires_at.is_some_and(|exp| exp <= now) {
       return Ok(None);
     }
-    let mut active: access_token::ActiveModel = token.clone().into();
-    active.last_used_at = Set(Some(now));
-    active.update(self.db).await?;
+    // every pull logs in, so the write is skipped while the last one is recent
+    if token
+      .last_used_at
+      .is_none_or(|used| now - used >= LAST_USED_INTERVAL)
+    {
+      let mut active: access_token::ActiveModel = token.clone().into();
+      active.last_used_at = Set(Some(now));
+      active.update(self.db).await?;
+    }
     Ok(Some(token))
   }
 }
