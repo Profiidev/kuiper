@@ -29,3 +29,17 @@ export const endOfDay = (value: string): Date | undefined => {
   const date = new Date(`${value}T23:59:59`);
   return Number.isNaN(date.getTime()) ? undefined : date;
 };
+
+/** The repositories grouped by their app, in the order the apps first appear. */
+export const byApp = <T extends { app: string }>(
+  repositories: T[]
+): { app: string; repositories: T[] }[] => {
+  const groups = new Map<string, T[]>();
+  for (const repository of repositories) {
+    groups.set(repository.app, [
+      ...(groups.get(repository.app) ?? []),
+      repository
+    ]);
+  }
+  return [...groups].map(([app, list]) => ({ app, repositories: list }));
+};

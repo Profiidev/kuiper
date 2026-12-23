@@ -96,7 +96,7 @@
             <Table.Cell class="text-right">
               <Button
                 size="icon"
-                variant="ghost"
+                variant="destructive"
                 class="cursor-pointer"
                 aria-label={`Delete ${token.name}`}
                 onclick={() => startDelete(token)}

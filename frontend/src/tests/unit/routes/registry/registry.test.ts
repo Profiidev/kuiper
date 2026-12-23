@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  byApp,
   endOfDay,
   formatSize,
   pushCommands,
@@ -34,6 +35,30 @@ describe('registry format helpers', () => {
     expect(date?.getFullYear()).toBe(2030);
     expect(date?.getDate()).toBe(6);
     expect(date?.getHours()).toBe(23);
+  });
+});
+
+describe('byApp', () => {
+  it('groups repositories by app in first-seen order', () => {
+    const groups = byApp([
+      { app: 'web', name: 'web' },
+      { app: 'docs', name: 'docs' },
+      { app: 'web', name: 'web/api' }
+    ]);
+    expect(groups).toEqual([
+      {
+        app: 'web',
+        repositories: [
+          { app: 'web', name: 'web' },
+          { app: 'web', name: 'web/api' }
+        ]
+      },
+      { app: 'docs', repositories: [{ app: 'docs', name: 'docs' }] }
+    ]);
+  });
+
+  it('returns no groups without repositories', () => {
+    expect(byApp([])).toEqual([]);
   });
 });
 
