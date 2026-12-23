@@ -74,6 +74,11 @@ pub fn webhook_secret(app: &App) -> String {
   format!("{}-webhook", app.name_any())
 }
 
+/// The login of the app's pods for the built-in registry.
+pub fn registry_secret(app: &App) -> String {
+  format!("{}-registry", app.name_any())
+}
+
 /// Renders everything of the app. `image` is the reference the Deployment uses.
 pub fn plan(app: &App, providers: &Providers, image: &str) -> PlanResult<Plan> {
   let spec = &app.spec;

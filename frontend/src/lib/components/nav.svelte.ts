@@ -5,6 +5,8 @@ import Users from '@lucide/svelte/icons/users';
 import User from '@lucide/svelte/icons/user';
 import Boxes from '@lucide/svelte/icons/boxes';
 import Plug from '@lucide/svelte/icons/plug';
+import Container from '@lucide/svelte/icons/container';
+import KeyRound from '@lucide/svelte/icons/key-round';
 import type { NavGroup } from '@profidev/pleiades/components/nav/sidebar/types';
 
 export const items: NavGroup[] = [
@@ -23,6 +25,13 @@ export const items: NavGroup[] = [
       }
     ],
     label: 'Apps'
+  },
+  {
+    items: [
+      { href: '/registry/images', icon: Container, label: 'Images' },
+      { href: '/registry/tokens', icon: KeyRound, label: 'Access Tokens' }
+    ],
+    label: 'Registry'
   },
   {
     items: [

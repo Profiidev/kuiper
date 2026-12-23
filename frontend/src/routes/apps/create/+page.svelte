@@ -16,6 +16,7 @@
   import LoginStage from './LoginStage.svelte';
   import RoutingStage from './RoutingStage.svelte';
   import StorageStage from './StorageStage.svelte';
+  import { registryImage, reservedNames } from '#routes/registry/format.ts';
   import { type CreateForm, submitCreate } from './submit';
   import type { CreateData } from './types';
 
@@ -24,6 +25,7 @@
   let providers: ProviderInfo[] = $state([]);
   let storageClasses: StorageClassInfo[] = $state([]);
   let pullSecrets: string[] = $state([]);
+  let registry = $state({ host: '', names: [] as string[] });
 
   $effect(() => {
     data.providers.then((p) => {
@@ -56,6 +58,22 @@
   ]);
   const ports = () => (stages[0].data as { ports?: Port[] }).ports ?? [];
 
+  $effect(() => {
+    Promise.all([data.registry, data.user]).then(([[host, repos], user]) => {
+      registry = { host, names: reservedNames(repos, user.uuid) };
+      // Create app on the images page opens the form with the pushed name filled in
+      if (data.reserved && registry.names.includes(data.reserved)) {
+        stages[0] = {
+          ...stages[0],
+          data: {
+            image: registryImage(host, data.reserved),
+            name: data.reserved
+          }
+        };
+      }
+    });
+  });
+
   // Every step is at least as high as the tallest of the first four, the buttons stay at the bottom
   const sameHeight = [
     'min-h-172',
@@ -65,7 +83,7 @@
   ].join(' ');
 
   const submit = async (raw: object) => {
-    const result = await submitCreate(raw as CreateForm);
+    const result = await submitCreate(raw as CreateForm, registry.host);
     if ('error' in result) return result;
     toast.success('App created, it is being deployed.');
     setTimeout(() => goto(result.path));
@@ -75,7 +93,7 @@
 <MultiStepForm
   {stages}
   onsubmit={submit}
-  data={{ ports, providers, pullSecrets, storageClasses }}
+  data={{ ports, providers, pullSecrets, registry, storageClasses }}
   cancelHref="/apps"
   class="w-180 {sameHeight}"
 />

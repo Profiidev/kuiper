@@ -31,7 +31,10 @@ use tokio::time::timeout;
 use tracing::{debug, info, warn};
 use uuid::Uuid;
 
-use crate::utils::{UpdateMessage, Updater};
+use crate::{
+  registry::{Registry, cleanup},
+  utils::{UpdateMessage, Updater},
+};
 use crd::{
   App, AppStatus, CertProvider, DatabaseProvider, Deploy, DnsProvider, IngressProvider,
   NetworkPolicyProvider, OidcProvider, ProviderStatus, SecretProvider, StorageProvider,
@@ -63,6 +66,8 @@ pub struct Context {
   pub stores: Stores,
   /// Writes events on the apps, the UI shows them with the events of their objects.
   pub recorder: Recorder,
+  /// The built-in registry, if it is on.
+  pub registry: Option<Registry>,
 }
 
 /// Caches of the watched objects, shared by the controllers and the API.
@@ -121,6 +126,7 @@ pub fn spawn(
   updater: Updater,
   insecure_registries: Vec<String>,
   namespace: String,
+  registry: Option<Registry>,
 ) -> Stores {
   let (ingress_c, ingress) = provider_controller::<IngressProvider>(&client);
   let (cert_c, cert) = provider_controller::<CertProvider>(&client);
@@ -182,6 +188,7 @@ pub fn spawn(
     insecure_registries,
     namespace,
     stores: stores.clone(),
+    registry,
   });
 
   info!("Starting Kubernetes controller");
@@ -523,6 +530,10 @@ pub fn new_failures<'a>(current: &[Condition], next: &'a [Condition]) -> Vec<&'a
 
 /// Owner references delete the objects of the app, only the UI needs to know.
 async fn cleanup_app(app: &App, ctx: &Context) -> Result<Action> {
+  // its repositories go with the app
+  if let Some(registry) = &ctx.registry {
+    registry.trigger_cleanup();
+  }
   if let Some(uid) = app.uid().and_then(|uid| uid.parse().ok()) {
     ctx.updater.broadcast(UpdateMessage::App { uid }).await;
   }
@@ -621,22 +632,58 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
   wanted = vec![(secrets::WEBHOOK_KEY.into(), 40)];
   secrets::ensure(client, app, &render::webhook_secret(app), &wanted).await?;
 
-  let resolved = if needs_resolve(app) {
-    Some(
-      registry::resolve(
-        client,
-        &namespace,
-        &app.spec.image,
-        &app.spec.image_pull_secrets,
-        &ctx.insecure_registries,
+  // images of the built-in registry are pulled with the app's own login
+  let own = ctx
+    .registry
+    .as_ref()
+    .and_then(|r| r.repository(&app.spec.image).map(|repo| (r, repo)));
+  // the app's pull login only covers the image of its own name
+  let foreign = own
+    .as_ref()
+    .filter(|(_, repo)| *repo != app.name_any())
+    .map(|(r, _)| {
+      format!(
+        "the app can only use the registry image {}/{}",
+        r.host(),
+        app.name_any()
       )
-      .await
-      .map_err(|e| e.error.to_string()),
-    )
+    });
+  let own = own.filter(|_| foreign.is_none());
+  let mut planned = app.clone();
+  if let Some((registry, _)) = own {
+    let name = render::registry_secret(app);
+    secrets::ensure_pull(client, app, &name, registry.host()).await?;
+    planned.spec.image_pull_secrets.push(name);
+  }
+
+  let resolved = if let Some(message) = foreign {
+    Some(Err(message))
+  } else if needs_resolve(app) {
+    let result = match own {
+      Some((registry, ref repo)) => registry.resolve(repo, &app.spec.image).await,
+      None => {
+        registry::resolve(
+          client,
+          &namespace,
+          &app.spec.image,
+          &app.spec.image_pull_secrets,
+          &ctx.insecure_registries,
+        )
+        .await
+      }
+    };
+    Some(result.map_err(|e| e.error.to_string()))
   } else {
     None
   };
   let image = image_plan(app, resolved, &Utc::now().to_rfc3339());
+  if let Some((registry, repo)) = own
+    && let Some(digest) = &image.status.digest
+    && app.status.as_ref().and_then(|s| s.digest.as_ref()) != Some(digest)
+    && let Err(e) = cleanup::protect(registry, &repo, digest).await
+  {
+    warn!("Failed to protect image {repo}@{digest}: {}", e.error);
+  }
   let mut status = image.status;
   let generation = app.meta().generation;
   let current = app.status.clone().unwrap_or_default();
@@ -655,7 +702,7 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
   push("Image", ok, reason, message);
 
   let providers = load_providers(&ctx.stores).await?;
-  let ready = match render::plan(app, &providers, &image.image) {
+  let ready = match render::plan(&planned, &providers, &image.image) {
     Ok(plan) => match deploy(app, plan, &mut status, &mut push, ctx).await {
       Ok(ready) => {
         push(

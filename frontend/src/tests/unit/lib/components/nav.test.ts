@@ -14,7 +14,16 @@ describe('nav items', () => {
     expect(items.map((g) => g.label)).toEqual([
       'Overview',
       'Apps',
+      'Registry',
       'Administration'
+    ]);
+  });
+
+  it('lists the registry pages as their own group', () => {
+    const registry = items.find((g) => g.label === 'Registry');
+    expect(registry?.items.map((i) => i.href)).toEqual([
+      '/registry/images',
+      '/registry/tokens'
     ]);
   });
 

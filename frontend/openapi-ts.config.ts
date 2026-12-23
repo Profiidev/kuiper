@@ -13,7 +13,9 @@ export default defineConfig({
       name: '@hey-api/typescript'
     },
     {
-      name: '@hey-api/sdk'
+      name: '@hey-api/sdk',
+      // The types promise Date objects, only the transformers create them
+      transformer: true
     },
     {
       bigInt: false,

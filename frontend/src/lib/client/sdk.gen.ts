@@ -8,6 +8,13 @@ import type {
   TDataShape
 } from './client';
 import { client } from './client.gen';
+import {
+  createAccessTokenResponseTransformer,
+  getAppResponseTransformer,
+  listAccessTokensResponseTransformer,
+  listRegistryImagesResponseTransformer,
+  updateAppResponseTransformer
+} from './transformers.gen';
 import type {
   AuthConfigData,
   AuthConfigErrors,
@@ -28,6 +35,9 @@ import type {
   ConvertOidcUserData,
   ConvertOidcUserErrors,
   ConvertOidcUserResponses,
+  CreateAccessTokenData,
+  CreateAccessTokenErrors,
+  CreateAccessTokenResponses,
   CreateAppData,
   CreateAppErrors,
   CreateAppResponses,
@@ -37,12 +47,18 @@ import type {
   CreateUserData,
   CreateUserErrors,
   CreateUserResponses,
+  DeleteAccessTokenData,
+  DeleteAccessTokenErrors,
+  DeleteAccessTokenResponses,
   DeleteAppData,
   DeleteAppErrors,
   DeleteAppResponses,
   DeleteGroupData,
   DeleteGroupErrors,
   DeleteGroupResponses,
+  DeleteRegistryImageData,
+  DeleteRegistryImageErrors,
+  DeleteRegistryImageResponses,
   DeleteUserData,
   DeleteUserErrors,
   DeleteUserResponses,
@@ -87,6 +103,9 @@ import type {
   IsSetupResponses,
   KeyData,
   KeyResponses,
+  ListAccessTokensData,
+  ListAccessTokensErrors,
+  ListAccessTokensResponses,
   ListAppEventsData,
   ListAppEventsErrors,
   ListAppEventsResponses,
@@ -111,6 +130,9 @@ import type {
   ListPullSecretsData,
   ListPullSecretsErrors,
   ListPullSecretsResponses,
+  ListRegistryImagesData,
+  ListRegistryImagesErrors,
+  ListRegistryImagesResponses,
   ListStorageClassesData,
   ListStorageClassesErrors,
   ListStorageClassesResponses,
@@ -131,6 +153,11 @@ import type {
   RegenerateAppWebhookData,
   RegenerateAppWebhookErrors,
   RegenerateAppWebhookResponses,
+  RegistryInfoData,
+  RegistryInfoResponses,
+  ReleaseReservationData,
+  ReleaseReservationErrors,
+  ReleaseReservationResponses,
   ResetPasswordData,
   ResetPasswordErrors,
   ResetPasswordResponses,
@@ -845,6 +872,7 @@ export const getApp = <ThrowOnError extends boolean = false>(
   options: Options<GetAppData, ThrowOnError>
 ): RequestResult<GetAppResponses, GetAppErrors, ThrowOnError> =>
   (options.client ?? client).get<GetAppResponses, GetAppErrors, ThrowOnError>({
+    responseTransformer: getAppResponseTransformer,
     url: '/api/apps/{name}',
     ...options
   });
@@ -857,6 +885,7 @@ export const updateApp = <ThrowOnError extends boolean = false>(
     UpdateAppErrors,
     ThrowOnError
   >({
+    responseTransformer: updateAppResponseTransformer,
     url: '/api/apps/{name}',
     ...options,
     headers: {
@@ -946,3 +975,104 @@ export const triggerWebhook = <ThrowOnError extends boolean = false>(
     url: '/api/webhook/{name}',
     ...options
   });
+
+export const registryInfo = <ThrowOnError extends boolean = false>(
+  options?: Options<RegistryInfoData, ThrowOnError>
+): RequestResult<RegistryInfoResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).get<RegistryInfoResponses, unknown, ThrowOnError>(
+    { url: '/api/registry/info', ...options }
+  );
+
+export const listAccessTokens = <ThrowOnError extends boolean = false>(
+  options?: Options<ListAccessTokensData, ThrowOnError>
+): RequestResult<
+  ListAccessTokensResponses,
+  ListAccessTokensErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListAccessTokensResponses,
+    ListAccessTokensErrors,
+    ThrowOnError
+  >({
+    responseTransformer: listAccessTokensResponseTransformer,
+    url: '/api/registry/tokens',
+    ...options
+  });
+
+export const createAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<CreateAccessTokenData, ThrowOnError>
+): RequestResult<
+  CreateAccessTokenResponses,
+  CreateAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    CreateAccessTokenResponses,
+    CreateAccessTokenErrors,
+    ThrowOnError
+  >({
+    responseTransformer: createAccessTokenResponseTransformer,
+    url: '/api/registry/tokens',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const deleteAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteAccessTokenData, ThrowOnError>
+): RequestResult<
+  DeleteAccessTokenResponses,
+  DeleteAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteAccessTokenResponses,
+    DeleteAccessTokenErrors,
+    ThrowOnError
+  >({ url: '/api/registry/tokens/{id}', ...options });
+
+export const deleteRegistryImage = <ThrowOnError extends boolean = false>(
+  options: Options<DeleteRegistryImageData, ThrowOnError>
+): RequestResult<
+  DeleteRegistryImageResponses,
+  DeleteRegistryImageErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    DeleteRegistryImageResponses,
+    DeleteRegistryImageErrors,
+    ThrowOnError
+  >({ url: '/api/registry/images', ...options });
+
+export const listRegistryImages = <ThrowOnError extends boolean = false>(
+  options?: Options<ListRegistryImagesData, ThrowOnError>
+): RequestResult<
+  ListRegistryImagesResponses,
+  ListRegistryImagesErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListRegistryImagesResponses,
+    ListRegistryImagesErrors,
+    ThrowOnError
+  >({
+    responseTransformer: listRegistryImagesResponseTransformer,
+    url: '/api/registry/images',
+    ...options
+  });
+
+export const releaseReservation = <ThrowOnError extends boolean = false>(
+  options: Options<ReleaseReservationData, ThrowOnError>
+): RequestResult<
+  ReleaseReservationResponses,
+  ReleaseReservationErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).delete<
+    ReleaseReservationResponses,
+    ReleaseReservationErrors,
+    ThrowOnError
+  >({ url: '/api/registry/reservations', ...options });

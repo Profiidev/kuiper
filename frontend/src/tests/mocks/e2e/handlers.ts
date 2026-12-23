@@ -115,6 +115,15 @@ export const handlers = [
   gen.handleGetAppSecrets(() => j({ keys: ['TOKEN'] })),
   gen.handleSetAppSecrets(() => j({ keys: ['TOKEN'] })),
   gen.handleGetAppWebhook(() => j(data.webhook)),
+  gen.handleRegistryInfo(() => j(data.registryInfo)),
+  gen.handleListRegistryImages(() => j(data.registryImages)),
+  gen.handleDeleteRegistryImage(() => new HttpResponse(null) as never),
+  gen.handleReleaseReservation(() => new HttpResponse(null) as never),
+  gen.handleListAccessTokens(() => j(data.accessTokens)),
+  gen.handleCreateAccessToken(() =>
+    j({ info: data.accessTokens[0], token: 'kpr_newtoken' })
+  ),
+  gen.handleDeleteAccessToken(() => new HttpResponse(null) as never),
   gen.handleRegenerateAppWebhook(() =>
     j({ ...data.webhook, token: 'new-token' })
   ),

@@ -309,3 +309,71 @@ export const webhook = {
   token: 'hook-token',
   url: 'https://kuiper.example/api/webhook/web'
 };
+
+export const registryInfo = { host: 'registry.example.com' };
+
+export const registryImages = [
+  {
+    images: [
+      {
+        digest: `sha256:${'a'.repeat(64)}`,
+        first_seen: '2026-01-02T00:00:00Z',
+        in_use: true,
+        kept: true,
+        size: 5 * 1024 * 1024,
+        tags: ['1']
+      },
+      {
+        digest: `sha256:${'b'.repeat(64)}`,
+        first_seen: '2026-01-01T00:00:00Z',
+        in_use: false,
+        kept: false,
+        size: 1024,
+        tags: []
+      }
+    ],
+    name: 'web',
+    reservation: null
+  },
+  {
+    images: [],
+    name: 'docs',
+    reservation: null
+  },
+  {
+    images: [
+      {
+        digest: `sha256:${'c'.repeat(64)}`,
+        first_seen: '2026-01-03T00:00:00Z',
+        in_use: false,
+        kept: true,
+        size: 2048,
+        tags: ['latest']
+      }
+    ],
+    name: 'mine',
+    reservation: { owner: 'user-admin', owner_name: 'Ada Admin' }
+  },
+  {
+    images: [],
+    name: 'theirs',
+    reservation: { owner: 'user-1', owner_name: 'Bob User' }
+  }
+];
+
+export const accessTokens = [
+  {
+    created_at: '2026-01-01T00:00:00Z',
+    expires_at: undefined,
+    id: '00000000-0000-0000-0000-0000000000aa',
+    last_used_at: undefined,
+    name: 'laptop'
+  },
+  {
+    created_at: '2026-01-02T00:00:00Z',
+    expires_at: '2027-01-01T00:00:00Z',
+    id: '00000000-0000-0000-0000-0000000000ab',
+    last_used_at: '2026-01-03T00:00:00Z',
+    name: 'ci'
+  }
+];

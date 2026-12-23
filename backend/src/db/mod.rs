@@ -1,9 +1,25 @@
 use centaurus::db::init::Connection;
 
-#[allow(unused)]
-pub trait DBTrait {}
+use access_token::AccessTokenTable;
+use registry::RegistryTable;
 
-impl DBTrait for Connection {}
+mod access_token;
+mod registry;
+
+pub trait DBTrait {
+  fn access_token(&self) -> AccessTokenTable<'_>;
+  fn registry(&self) -> RegistryTable<'_>;
+}
+
+impl DBTrait for Connection {
+  fn access_token(&self) -> AccessTokenTable<'_> {
+    AccessTokenTable::new(self)
+  }
+
+  fn registry(&self) -> RegistryTable<'_> {
+    RegistryTable::new(self)
+  }
+}
 
 #[cfg(test)]
 mod test {

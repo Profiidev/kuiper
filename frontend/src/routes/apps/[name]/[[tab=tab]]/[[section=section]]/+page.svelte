@@ -21,6 +21,7 @@
   } from '#lib/client/index.ts';
   import DeleteApp from '../../../DeleteApp.svelte';
   import Deploys from '../../Deploys.svelte';
+  import Images from '../../Images.svelte';
   import Logs from '../../Logs.svelte';
   import Overview from '../../Overview.svelte';
   import Settings from '../../Settings.svelte';
@@ -37,6 +38,7 @@
   let pullSecrets: string[] = $state([]);
   let secrets: string[] | undefined = $state();
   let webhook: WebhookInfo | undefined = $state();
+  let registry = $state('');
   let deleteOpen = $state(false);
   let redeploying = $state(false);
 
@@ -73,6 +75,9 @@
   $effect(() => {
     data.webhook.then((d) => (webhook = d));
   });
+  $effect(() => {
+    data.registry.then((h) => (registry = h));
+  });
 
   let tab = $derived(page.params.tab ?? 'overview');
   let base = $derived(`/apps/${data.path.name}`);
@@ -82,6 +87,7 @@
       ['Settings', '/settings'],
       ['Logs', '/logs'],
       ['Deploys', '/deploys'],
+      ['Images', '/images'],
       ['Webhook', '/webhook']
     ].map(([title, segment]) => ({
       // shortcut: SimpleSidebar marks only exact urls active, so Settings links to the open section
@@ -164,12 +170,19 @@
             {providers}
             {principals}
             {pullSecrets}
+            {registry}
             {storageClasses}
           />
         {:else if tab === 'logs'}
           <Logs path={data.path} {pods} />
         {:else if tab === 'deploys'}
           <Deploys history={app.status.history ?? []} />
+        {:else if tab === 'images'}
+          <Images
+            name={data.path.name}
+            images={data.images}
+            registry={data.registry}
+          />
         {:else}
           <Webhook path={data.path} {webhook} />
         {/if}

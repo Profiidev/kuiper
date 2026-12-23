@@ -50,27 +50,53 @@ describe('app loads', () => {
 
   it('loads the storage classes for the volume selects', async () => {
     const classes = [{ default: true, name: 'local-path' }];
-    const create = await runLoad(createLoad, { fetch: jsonFetch(classes) });
+    const create = await runLoad(createLoad, {
+      fetch: jsonFetch(classes),
+      url: new URL('http://x/apps/create')
+    });
     await expect(create.storageClasses).resolves.toEqual(classes);
     const detail = await runLoad(detailLoad, {
       fetch: jsonFetch(classes),
       params: { name: 'web' }
     });
     await expect(detail.storageClasses).resolves.toEqual(classes);
-    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    const failed = await runLoad(createLoad, {
+      fetch: jsonFetch('x', 500),
+      url: new URL('http://x/apps/create')
+    });
     await expect(failed.storageClasses).resolves.toEqual([]);
+  });
+
+  it('reads the reserved name to prefill', async () => {
+    const create = await runLoad(createLoad, {
+      fetch: jsonFetch([]),
+      url: new URL('http://x/apps/create?reserved=mine')
+    });
+    expect(create.reserved).toBe('mine');
+    const failed = await runLoad(createLoad, {
+      fetch: jsonFetch('x', 404),
+      url: new URL('http://x/apps/create')
+    });
+    expect(failed.reserved).toBeNull();
+    await expect(failed.registry).resolves.toEqual(['', []]);
   });
 
   it('loads the pull secrets for the image pull secret select', async () => {
     const names = ['ghcr'];
-    const create = await runLoad(createLoad, { fetch: jsonFetch(names) });
+    const create = await runLoad(createLoad, {
+      fetch: jsonFetch(names),
+      url: new URL('http://x/apps/create')
+    });
     await expect(create.pullSecrets).resolves.toEqual(names);
     const detail = await runLoad(detailLoad, {
       fetch: jsonFetch(names),
       params: { name: 'web' }
     });
     await expect(detail.pullSecrets).resolves.toEqual(names);
-    const failed = await runLoad(createLoad, { fetch: jsonFetch('x', 500) });
+    const failed = await runLoad(createLoad, {
+      fetch: jsonFetch('x', 500),
+      url: new URL('http://x/apps/create')
+    });
     await expect(failed.pullSecrets).resolves.toEqual([]);
   });
 });
@@ -113,10 +139,22 @@ describe('create submit', () => {
     expect(body.spec.image).toBe('nginx');
   });
 
+  it('refuses another image of the registry before sending', async () => {
+    createApp.mockClear();
+    const result = await submitCreate(
+      { ...form, image: 'r.io/blog:1' },
+      'r.io'
+    );
+    expect(result).toEqual({
+      error: 'The app web can only use the registry image r.io/web.'
+    });
+    expect(createApp).not.toHaveBeenCalled();
+  });
+
   it.each([
-    [409, 'already exists'],
+    [409, 'reserved by another user'],
     [403, 'not allowed to create apps'],
-    [400, 'Invalid app'],
+    [400, 'Invalid app, check the image'],
     [500, 'Error creating app']
   ])('maps API status %i', async (code, text) => {
     createApp.mockResolvedValue({ error: 'x', response: { status: code } });

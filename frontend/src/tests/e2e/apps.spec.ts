@@ -575,8 +575,26 @@ test.describe('app create', () => {
     await page.getByRole('button', { name: 'Create' }).click();
 
     await expect(
-      page.getByText('An app with this name already exists.')
+      page.getByText('The name is taken by an app or reserved by another user.')
     ).toBeVisible();
+  });
+
+  test('refuses another image of the built-in registry', async ({ page }) => {
+    await gotoReady(page, '/apps/create');
+
+    await page.getByPlaceholder('my-app').fill('web');
+    await page.getByLabel('Image').fill('registry.example.com/blog:1');
+    await next(page);
+    await page.getByLabel('Host', { exact: true }).fill('web.example.com');
+    await next(page, 6);
+    await page.getByRole('button', { name: 'Create' }).click();
+
+    await expect(
+      page.getByText(
+        'The app web can only use the registry image registry.example.com/web.'
+      )
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/apps\/create$/);
   });
 });
 
@@ -719,6 +737,18 @@ test.describe('app detail', () => {
     await page.getByRole('button', { name: /Save Changes|Retry/ }).click();
     await expect(
       page.getByText('Saved, the app is being updated.')
+    ).toBeVisible();
+  });
+
+  test('refuses another registry image in the settings', async ({ page }) => {
+    await gotoReady(page, '/apps/web/settings');
+
+    await page.getByLabel('Image').fill('registry.example.com/blog:1');
+    await page.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(
+      page.getByText(
+        'The app web can only use the registry image registry.example.com/web.'
+      )
     ).toBeVisible();
   });
 

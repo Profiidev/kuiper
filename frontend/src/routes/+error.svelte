@@ -17,7 +17,7 @@
 </script>
 
 <svelte:head>
-  <title>{page.status} - {'kuiper'}</title>
+  <title>{page.status} - {'Kuiper'}</title>
 </svelte:head>
 
 <div

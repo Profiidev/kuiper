@@ -24,6 +24,7 @@ mod apps;
 mod config;
 mod db;
 pub mod k8s;
+mod registry;
 mod settings;
 mod utils;
 
@@ -77,6 +78,7 @@ fn api_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
     .nest("/group", group::router::<UpdateMessage>())
     .nest("/apps", apps::router())
     .nest("/webhook", apps::webhook_router())
+    .nest("/registry", registry::router())
 }
 
 async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
@@ -93,7 +95,9 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
   router = auth::state(router, &config, &db).await;
   router = mail::state(router, &db, &config).await;
   let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;
-  router = apps::state(router, &config, updater.clone()).await;
+  let registry = registry::state(&config, &db).await;
+  let (apps_router, kube) = apps::state(router, &config, updater.clone(), registry.clone()).await;
+  router = registry::layer(apps_router, registry, &db, kube);
 
   router
     .layer(Extension(update_state))
