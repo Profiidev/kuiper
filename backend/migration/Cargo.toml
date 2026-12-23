@@ -9,7 +9,7 @@ name = "migration"
 path = "src/lib.rs"
 
 [dependencies]
-centaurus = { git = "https://github.com/Profiidev/centaurus", branch = "fix/security", default-features = false, features = [
+centaurus = { version = "0.18.0", default-features = false, features = [
   "avatar",
   "db"
 ] }
