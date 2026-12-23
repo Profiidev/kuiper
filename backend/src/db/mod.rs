@@ -83,4 +83,67 @@ mod test {
     Migrator::up(&conn.0, None).await.unwrap();
     assert!(pg_table_exists(&conn, "user").await);
   }
+
+  #[tokio::test]
+  async fn sqlite_deleting_a_user_revokes_tokens_and_frees_reservations() {
+    use centaurus::db::{config::DBConfig, init::init_db, tables::ConnectionExt};
+
+    use super::DBTrait;
+
+    // a file, so every pooled connection sees the same database
+    let path = std::env::temp_dir().join(format!("kuiper-fk-{}.db", uuid::Uuid::new_v4()));
+    let conn = init_db::<Migrator>(
+      &DBConfig::default(),
+      &format!("sqlite://{}?mode=rwc", path.display()),
+    )
+    .await;
+    let user = conn
+      .user()
+      .create_user(
+        "gone".into(),
+        "gone@example.com".into(),
+        "hash".into(),
+        "salt".into(),
+        false,
+        None,
+      )
+      .await
+      .unwrap();
+    conn
+      .access_token()
+      .create(user, "ci".into(), "token-hash".into(), None)
+      .await
+      .unwrap();
+    assert!(conn.registry().reserve("web", user).await.unwrap());
+    assert!(
+      conn
+        .access_token()
+        .use_token("token-hash")
+        .await
+        .unwrap()
+        .is_some()
+    );
+
+    conn.user().delete_user(user).await.unwrap();
+
+    assert!(
+      conn
+        .access_token()
+        .use_token("token-hash")
+        .await
+        .unwrap()
+        .is_none()
+    );
+    assert_eq!(
+      conn
+        .registry()
+        .repository("web")
+        .await
+        .unwrap()
+        .unwrap()
+        .owner,
+      None
+    );
+    let _ = std::fs::remove_file(path);
+  }
 }
