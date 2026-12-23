@@ -26,7 +26,7 @@ async fn images(server: &TestServer) -> Value {
 
 /// A user with `app:create`, logged in to Kuiper and to the registry with a token of their own.
 async fn member(server: &TestServer, zot: &Zot) -> Uuid {
-  let password = server.encrypt_password("memberpass1").await;
+  let password = server.encrypt_password("memberpassword1").await;
   let created: Value = server
     .post(
       "/user/management",
@@ -50,7 +50,7 @@ async fn member(server: &TestServer, zot: &Zot) -> Uuid {
     )
     .await;
   assert_eq!(resp.status(), StatusCode::OK);
-  as_user(server, zot, "member@example.com", "memberpass1").await;
+  as_user(server, zot, "member@example.com", "memberpassword1").await;
   member
 }
 
@@ -94,7 +94,7 @@ async fn k8s_registry_tokens_pull_logins_and_cleanup() {
 
   // logins
   assert!(
-    !zot.login("admin", "hunter2pass"),
+    !zot.login("admin", "hunter2password"),
     "passwords are no registry login"
   );
   let resp = server
@@ -164,7 +164,7 @@ async fn k8s_registry_tokens_pull_logins_and_cleanup() {
   assert!(zot.push(IMAGE, "mine", "2"), "members of the app push");
 
   // admins see every reservation, take one over by creating the app, or release it
-  as_user(&server, &zot, "admin@example.com", "hunter2pass").await;
+  as_user(&server, &zot, "admin@example.com", "hunter2password").await;
   let list = images(&server).await;
   assert_eq!(
     repo(&list, "taken").unwrap()["reservation"]["owner_name"],
@@ -254,7 +254,7 @@ async fn k8s_registry_tokens_pull_logins_and_cleanup() {
   assert!(zot.login(user, password));
   assert!(zot.pull("web", "1"), "the app pulls its image");
   assert!(!zot.push(IMAGE, "web", "2"), "the app login can not push");
-  as_user(&server, &zot, "admin@example.com", "hunter2pass").await;
+  as_user(&server, &zot, "admin@example.com", "hunter2password").await;
   step("pull login checked");
 
   // the deployed image is protected and in use
