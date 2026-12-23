@@ -159,8 +159,13 @@ the images (in S3 with the Helm chart), Kuiper hands out the tokens Zot checks:
 - Users log in with a personal access token from the Registry page, never with their password:
   `docker login registry.example.com -u token` with the token as the password. A token can pull,
   push and delete the images of every app its user can access.
-- App `web` owns the repositories `web` and `web/*`. Apps with an image of the registry get the
-  pull secret `<app>-registry` by themselves, it can only pull their own images.
+- App `web` owns only the repository `web` and may only use that image of the registry. Apps with
+  an image of the registry get the pull secret `<app>-registry` by themselves, it can only pull
+  their own image.
+- Pushing to a name no app has yet reserves the name, if the user may create apps. Only that user
+  can pull and push it until they create the app with that name, which then takes over the images.
+  Admins see every reservation, can release one and may create an app on a name reserved by
+  someone else. A reservation ends with its last image, after `REGISTRY_KEEP_DAYS`.
 - Every hour images no app needs are removed: an image stays while it runs, while it is one of
   the last `REGISTRY_KEEP_DEPLOYS` (3) deploys of its repository, and while it was deployed or
   pushed within `REGISTRY_KEEP_DAYS` (3) days. Deleting an app deletes its repositories.
