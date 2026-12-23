@@ -14,7 +14,8 @@ async fn registry_token_is_rate_limited() {
   }
   let server = TestServer::start().await;
   let mut statuses = Vec::new();
-  for _ in 0..40 {
+  // a burst of 100, refilled by 10 per second
+  for _ in 0..150 {
     statuses.push(server.get("/registry/token").await.status());
   }
   assert_eq!(statuses[0], StatusCode::UNAUTHORIZED);

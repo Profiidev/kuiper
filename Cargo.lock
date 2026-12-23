@@ -940,7 +940,7 @@ dependencies = [
 [[package]]
 name = "centaurus"
 version = "0.17.13"
-source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#522ffa2bd0b7155e2e6c80a7715429d62ea15b11"
+source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#4b673c689d52e49e6873c85fac7aaf82f15dd27e"
 dependencies = [
  "addr",
  "aide",
@@ -993,7 +993,7 @@ dependencies = [
 [[package]]
 name = "centaurus-derive"
 version = "0.1.8"
-source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#522ffa2bd0b7155e2e6c80a7715429d62ea15b11"
+source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#4b673c689d52e49e6873c85fac7aaf82f15dd27e"
 dependencies = [
  "centaurus-macro-utils",
  "proc-macro2",
@@ -1004,7 +1004,7 @@ dependencies = [
 [[package]]
 name = "centaurus-macro-utils"
 version = "0.1.5"
-source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#522ffa2bd0b7155e2e6c80a7715429d62ea15b11"
+source = "git+https://github.com/Profiidev/centaurus?branch=fix%2Fsecurity#4b673c689d52e49e6873c85fac7aaf82f15dd27e"
 dependencies = [
  "proc-macro2",
  "syn 3.0.10",

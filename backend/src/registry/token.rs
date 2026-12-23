@@ -13,6 +13,8 @@ use axum_extra::{
   TypedHeader,
   headers::{Authorization, authorization::Basic},
 };
+use std::time::Duration;
+
 use base64::{Engine, prelude::BASE64_STANDARD};
 use centaurus::{
   backend::{auth::permission::Permission, middleware::rate_limiter::RateLimiter},
@@ -44,11 +46,12 @@ pub const APP_USER_PREFIX: &str = "app/";
 /// Scopes of one request beyond this are ignored, each one may read from the cluster.
 pub const MAX_SCOPES: usize = 16;
 
-/// Rate limited: the endpoint is public and checks logins.
+/// Rate limited: the endpoint is public and checks logins. Looser than the login limit, every
+/// pull fetches a token and all pods of a node pull from the address of the node.
 pub fn router(rate_limiter: &mut RateLimiter) -> ApiRouter {
   ApiRouter::new()
     .route("/token", get(token))
-    .layer(rate_limiter.create_limiter())
+    .layer(rate_limiter.create_limiter_with(Duration::from_millis(100), 100))
 }
 
 pub fn hash(token: &str) -> String {
