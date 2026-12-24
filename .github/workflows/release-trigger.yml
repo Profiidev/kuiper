@@ -37,6 +37,7 @@ jobs:
           sed -i "s/^version = \".*\"/version = \"$NEW_VERSION\"/" backend/Cargo.toml
           cargo metadata -q > /dev/null
           cd frontend && npm version $NEW_VERSION --no-git-tag-version
+          cd ../action && npm version $NEW_VERSION --no-git-tag-version
           cd .. && npx -y oxfmt
 
       - name: Create PR

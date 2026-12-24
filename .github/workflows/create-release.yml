@@ -38,6 +38,21 @@ jobs:
           git tag "$VERSION"
           git push origin "$VERSION"
 
+      # workflows use the action as profiidev/kuiper@v0 or @latest
+      - name: Update latest tag
+        run: |
+          git tag -f latest
+          git push origin -f latest
+
+      - name: Update major tag
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          VERSION=${HEAD_REF#chore/release-version-}
+          MAJOR_VERSION=$(echo "$VERSION" | cut -d. -f1)
+          git tag -f "$MAJOR_VERSION"
+          git push origin -f "$MAJOR_VERSION"
+
   create-release:
     permissions:
       id-token: write
