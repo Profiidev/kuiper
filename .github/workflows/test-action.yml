@@ -34,13 +34,17 @@ jobs:
           EXPECT_TOKEN: kpr_test
         run: |
           node .github/scripts/mock-kuiper.mjs > "$RUNNER_TEMP/mock.log" 2>&1 &
-          sleep 1
+          for _ in $(seq 100); do
+            (exec 3<> /dev/tcp/127.0.0.1/18742) 2> /dev/null && exit 0
+            sleep 0.1
+          done
+          echo "mock Kuiper did not start"; cat "$RUNNER_TEMP/mock.log"; exit 1
 
       - name: Kuiper
         id: kuiper
         uses: ./
         with:
-          url: http://localhost:18742
+          url: http://127.0.0.1:18742
           registry: localhost:5000
           token: kpr_test
           app: web
@@ -87,14 +91,22 @@ jobs:
           EXPECT_TOKEN: kpr_test
         run: |
           node .github/scripts/mock-kuiper.mjs > "$RUNNER_TEMP/mock.log" 2>&1 &
-          sleep 1
+          for _ in $(seq 100); do
+            (exec 3<> /dev/tcp/127.0.0.1/18742) 2> /dev/null && exit 0
+            sleep 0.1
+          done
+          echo "mock Kuiper did not start"; cat "$RUNNER_TEMP/mock.log"; exit 1
 
       - name: Kuiper
         uses: ./
         with:
-          url: http://localhost:18742
+          url: http://127.0.0.1:18742
           token: kpr_test
           app: api
 
       - name: Verify the redeploy
         run: grep -q '/api/webhook/api {} -> 202' "$RUNNER_TEMP/mock.log"
+
+      - name: Show mock Kuiper log
+        if: failure()
+        run: cat "$RUNNER_TEMP/mock.log"
