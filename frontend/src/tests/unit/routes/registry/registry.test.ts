@@ -143,33 +143,43 @@ describe('create token schema', () => {
 });
 
 describe('token rules', () => {
+  // The API rule and the same rule in the form, whose app is a single select
   const rule = { ...newRule(), app: 'web' };
+  const formRule = { ...rule, app: ['web'] };
 
   it('sends rules only for a restricted token', () => {
-    expect(toRules({ restricted: false, rules: [rule] })).toBeUndefined();
-    expect(toRules({ restricted: true, rules: [rule] })).toEqual([rule]);
+    expect(toRules({ restricted: false, rules: [formRule] })).toBeUndefined();
+    expect(toRules({ restricted: true, rules: [formRule] })).toEqual([rule]);
     expect(toRules({ restricted: true, rules: [] })).toEqual([]);
   });
 
   it('reads the rules of a token back into the form', () => {
     expect(fromRules(null)).toEqual({ restricted: false, rules: [] });
     expect(fromRules(undefined)).toEqual({ restricted: false, rules: [] });
-    expect(fromRules([rule])).toEqual({ restricted: true, rules: [rule] });
+    expect(fromRules([rule])).toEqual({
+      restricted: true,
+      rules: [formRule]
+    });
     expect(fromRules([])).toEqual({ restricted: true, rules: [] });
   });
 
   it('refuses invalid and duplicate apps', () => {
     expect(
-      rulesSchema.safeParse({ restricted: true, rules: [rule] }).success
+      rulesSchema.safeParse({ restricted: true, rules: [formRule] }).success
     ).toBe(true);
     expect(
-      rulesSchema.safeParse({ restricted: true, rules: [rule, rule] }).success
+      rulesSchema.safeParse({ restricted: true, rules: [formRule, formRule] })
+        .success
     ).toBe(false);
     expect(
       rulesSchema.safeParse({
         restricted: true,
-        rules: [{ ...rule, app: 'Not_Valid' }]
+        rules: [{ ...rule, app: ['Not_Valid'] }]
       }).success
+    ).toBe(false);
+    // An app must be selected
+    expect(
+      rulesSchema.safeParse({ restricted: true, rules: [newRule()] }).success
     ).toBe(false);
   });
 
@@ -181,7 +191,7 @@ describe('token rules', () => {
 
   it('defaults new rules to everything but delete', () => {
     expect(newRule()).toEqual({
-      app: '',
+      app: [],
       delete: false,
       pull: true,
       push: true,
@@ -192,6 +202,7 @@ describe('token rules', () => {
 
 describe('token form', () => {
   const rule = { ...newRule(), app: 'web' };
+  const formRule = { ...rule, app: ['web'] };
   const token = {
     created_at: new Date(2026, 0, 1),
     expires_at: new Date(2999, 0, 1, 12),
@@ -206,7 +217,7 @@ describe('token form', () => {
       expires: token.expires_at,
       name: 'ci',
       restricted: true,
-      rules: [rule]
+      rules: [formRule]
     });
     expect(formatData({ ...token, expires_at: null, rules: null })).toEqual({
       expires: undefined,
@@ -222,7 +233,7 @@ describe('token form', () => {
     expect(body.rules).toEqual([rule]);
     expect(body.expires_at?.getHours()).toBe(23);
     expect(
-      reformatData({ name: 'ci', restricted: false, rules: [rule] })
+      reformatData({ name: 'ci', restricted: false, rules: [formRule] })
     ).toEqual({ expires_at: undefined, name: 'ci', rules: undefined });
   });
 

@@ -9,7 +9,14 @@
   import Access from './Access.svelte';
   import Information from './Information.svelte';
 
-  const stages: Stage[] = [
+  const { data } = $props();
+
+  let apps: string[] = $state([]);
+  $effect(() => {
+    data.apps.then((a) => (apps = a));
+  });
+
+  const stages: Stage<{ apps: string[] }>[] = [
     { content: Information, data: {}, title: 'Create Access Token' },
     { content: Access, data: {}, title: 'App Access' }
   ];
@@ -30,6 +37,7 @@
 <MultiStepForm
   {stages}
   onsubmit={submit}
+  data={{ apps }}
   cancelHref="/registry/tokens"
   class="w-140"
 />

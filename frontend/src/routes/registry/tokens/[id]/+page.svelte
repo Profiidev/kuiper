@@ -38,6 +38,7 @@
   let info: TokenInfo | undefined = $state();
   // The secret, only known right after create or regenerate
   let token: string | undefined = $state();
+  let apps: string[] = $state([]);
   let deleteOpen = $state(false);
   let regenerateOpen = $state(false);
   let isLoading = $state(false);
@@ -50,6 +51,10 @@
       token = created;
       sessionStorage.removeItem(NEW_TOKEN_KEY);
     }
+  });
+
+  $effect(() => {
+    data.apps.then((a) => (apps = a));
   });
 
   $effect(() => {
@@ -196,7 +201,12 @@
           </div>
           <Separator orientation="vertical" class="hidden lg:block" />
           <div class="flex min-h-0 flex-col gap-4">
-            <FormRules {...props} disabled={readonly} height="h-0 min-h-48" />
+            <FormRules
+              {...props}
+              {apps}
+              disabled={readonly}
+              height="h-0 min-h-48"
+            />
           </div>
         </div>
       {/snippet}

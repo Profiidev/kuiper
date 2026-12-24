@@ -23,6 +23,14 @@ pub struct Model {
     on_delete = "Cascade"
   )]
   pub token: BelongsTo<super::access_token::Entity>,
+  #[sea_orm(
+    belongs_to,
+    from = "app",
+    to = "name",
+    on_update = "Cascade",
+    on_delete = "Cascade"
+  )]
+  pub app_ref: BelongsTo<super::app::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

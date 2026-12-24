@@ -5,7 +5,14 @@
   import FormExpiry from '../FormExpiry.svelte';
   import { information } from '../schema.svelte';
 
-  let { initialValue, onsubmit, footer, isLoading }: StageProps = $props();
+  let {
+    initialValue,
+    onsubmit,
+    footer,
+    isLoading
+  }: StageProps<{
+    apps: string[];
+  }> = $props();
 
   let form: BaseForm<typeof information> | undefined = $state();
 

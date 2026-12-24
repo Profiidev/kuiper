@@ -2,7 +2,10 @@
 //! never takes it down: without a cluster it only logs an error.
 use std::{fmt::Debug, sync::Arc, time::Duration};
 
-use centaurus::error::{ErrorReport, Result};
+use centaurus::{
+  db::init::Connection,
+  error::{ErrorReport, Result},
+};
 use chrono::Utc;
 use futures_util::StreamExt;
 use k8s_openapi::{
@@ -32,6 +35,7 @@ use tracing::{debug, info, warn};
 use uuid::Uuid;
 
 use crate::{
+  db::DBTrait,
   registry::{Registry, cleanup},
   utils::{UpdateMessage, Updater},
 };
@@ -68,6 +72,8 @@ pub struct Context {
   pub recorder: Recorder,
   /// The built-in registry, if it is on.
   pub registry: Option<Registry>,
+  /// Mirrors the app names for the token rules.
+  pub db: Connection,
 }
 
 /// Caches of the watched objects, shared by the controllers and the API.
@@ -127,6 +133,7 @@ pub fn spawn(
   insecure_registries: Vec<String>,
   namespace: String,
   registry: Option<Registry>,
+  db: Connection,
 ) -> Stores {
   let (ingress_c, ingress) = provider_controller::<IngressProvider>(&client);
   let (cert_c, cert) = provider_controller::<CertProvider>(&client);
@@ -189,6 +196,7 @@ pub fn spawn(
     namespace,
     stores: stores.clone(),
     registry,
+    db,
   });
 
   info!("Starting Kubernetes controller");
@@ -530,6 +538,8 @@ pub fn new_failures<'a>(current: &[Condition], next: &'a [Condition]) -> Vec<&'a
 
 /// Owner references delete the objects of the app, only the UI needs to know.
 async fn cleanup_app(app: &App, ctx: &Context) -> Result<Action> {
+  // the token rules of the app go with it
+  ctx.db.app().delete(&app.name_any()).await?;
   // its repositories go with the app
   if let Some(registry) = &ctx.registry {
     registry.trigger_cleanup();
@@ -618,6 +628,8 @@ pub fn needs_resolve(app: &App) -> bool {
 }
 
 async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
+  // also fills in apps that were applied with kubectl or existed before the table
+  ctx.db.app().ensure(&app.name_any()).await?;
   let client = &ctx.client;
   let namespace = app.namespace().unwrap_or_default();
 

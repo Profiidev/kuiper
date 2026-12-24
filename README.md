@@ -188,7 +188,8 @@ the images (in S3 with the Helm chart), Kuiper hands out the tokens Zot checks:
 - Users log in with a personal access token from the Registry page, never with their password:
   `docker login registry.example.com -u token` with the token as the password. A token can pull,
   push, delete and redeploy every app its user can access, or be limited to some apps with a
-  rule per app that allows each of these actions. The same tokens log in to the webhook.
+  rule per app that allows each of these actions. Rules name existing apps and are removed with
+  their app, so a limited token can not reserve a new name. The same tokens log in to the webhook.
 - App `web` owns only the repository `web` and may only use that image of the registry. Apps with
   an image of the registry get the pull secret `<app>-registry` by themselves, it can only pull
   their own image.

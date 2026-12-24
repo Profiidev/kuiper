@@ -6,6 +6,10 @@ import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
 const row = (page: Page, name: string) =>
   page.getByRole('row', { name: new RegExp(`^${name} `) });
 
+// The single select of the app of a rule
+const appSelect = (page: Page) =>
+  page.getByText('App', { exact: true }).locator('..').getByRole('combobox');
+
 test.describe('registry', () => {
   test.beforeEach(async ({ context }) => setupSession(context));
 
@@ -163,7 +167,11 @@ test.describe('registry', () => {
       .click();
     await page.getByRole('switch', { name: 'Limit to some apps' }).click();
     await page.getByRole('button', { name: 'Add app' }).click();
-    await page.getByLabel('App', { exact: true }).fill('web');
+    const app = appSelect(page);
+    await app.click();
+    // Only the apps of the user are offered
+    await expect(page.getByRole('option')).toHaveText(['web', 'broken']);
+    await page.getByRole('option', { exact: true, name: 'web' }).click();
     await page.getByRole('checkbox', { name: 'Push' }).click();
     const request = page.waitForRequest(
       (r) => r.url().endsWith('/api/registry/tokens') && r.method() === 'POST'
@@ -241,7 +249,7 @@ test.describe('registry', () => {
       page.getByRole('heading', { name: 'Token: ci' })
     ).toBeVisible();
     await expect(page.getByLabel('Name')).toHaveValue('ci');
-    await expect(page.getByLabel('App', { exact: true })).toHaveValue('web');
+    await expect(appSelect(page)).toHaveText('web');
     await expect(page.getByLabel('Token', { exact: true })).toHaveValue(
       'Can not be viewed.'
     );

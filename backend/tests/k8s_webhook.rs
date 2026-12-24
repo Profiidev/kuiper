@@ -115,4 +115,31 @@ async fn k8s_webhook_redeploys_on_new_digest() {
   // a manual redeploy works like the webhook
   let resp = server.post_empty("/apps/app/redeploy").await;
   assert_eq!(resp.status(), StatusCode::OK);
+
+  // the rules of a deleted app go with it, a new app of that name gets none
+  let rules = async || {
+    let tokens: Value = server.get("/registry/tokens").await.json().await.unwrap();
+    tokens
+      .as_array()
+      .unwrap()
+      .iter()
+      .map(|t| t["rules"].clone())
+      .collect::<Vec<_>>()
+  };
+  assert!(
+    rules()
+      .await
+      .iter()
+      .any(|r| r.as_array().is_some_and(|r| r.len() == 1))
+  );
+  let resp = server.delete_empty("/apps/app").await;
+  assert_eq!(resp.status(), StatusCode::OK);
+  assert!(rules().await.contains(&json!([])));
+  let resp = server
+    .post(
+      "/registry/tokens",
+      json!({ "name": "late", "rules": [{ "app": "app", "pull": true, "push": true, "delete": true, "redeploy": true }] }),
+    )
+    .await;
+  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }

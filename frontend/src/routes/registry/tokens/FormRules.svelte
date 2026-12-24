@@ -1,6 +1,6 @@
 <script lang="ts">
   import FormCheckbox from '@profidev/pleiades/components/form/form-checkbox.svelte';
-  import FormInput from '@profidev/pleiades/components/form/form-input.svelte';
+  import FormSelect from '@profidev/pleiades/components/form/form-select.svelte';
   import FormSwitch from '@profidev/pleiades/components/form/form-switch.svelte';
   import type { SuperForm } from '@profidev/pleiades/components/form/types';
   import CardList from '../../apps/fields/CardList.svelte';
@@ -10,11 +10,14 @@
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     formData: SuperForm<any>;
     disabled: boolean;
+    /** The apps the user can access, a rule names one of them. */
+    apps: string[];
     /** Height class of the box the app cards scroll in. */
     height?: string;
   }
 
-  const { height = 'h-64', ...props }: Props = $props();
+  const { apps, height = 'h-64', ...props }: Props = $props();
+  const options = $derived(apps.map((app) => ({ label: app, value: app })));
   // the form of one dialog never changes
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
@@ -39,11 +42,12 @@
     newItem={newRule}
   >
     {#snippet head(i)}
-      <FormInput
+      <FormSelect
         {...props}
         key="rules[{i}].app"
         label="App"
-        placeholder="web"
+        single
+        data={options}
       />
     {/snippet}
     {#snippet body(i)}

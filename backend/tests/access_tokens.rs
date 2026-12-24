@@ -2,6 +2,9 @@
 mod common;
 
 use common::TestServer;
+
+/// Apps the rules of these tests name.
+const APPS: &[&str] = &["web", "api", "db"];
 use reqwest::StatusCode;
 use serde_json::{Value, json};
 
@@ -15,7 +18,7 @@ async fn list(server: &TestServer) -> Value {
 
 #[tokio::test]
 async fn tokens_keep_their_rules() {
-  let (server, _) = TestServer::start_with_admin().await;
+  let (server, _) = TestServer::with_admin(TestServer::start_with_apps(APPS).await).await;
   let created: Value = server
     .post(
       "/registry/tokens",
@@ -81,12 +84,14 @@ async fn tokens_keep_their_rules() {
 
 #[tokio::test]
 async fn invalid_rules_are_refused() {
-  let (server, _) = TestServer::start_with_admin().await;
+  let (server, _) = TestServer::with_admin(TestServer::start_with_apps(APPS).await).await;
   let too_many: Vec<Value> = (0..101).map(|i| rule(&format!("app-{i}"))).collect();
   for rules in [
     json!([rule("Not_Valid")]),
     json!([rule("web"), rule("web")]),
     json!(too_many),
+    // no such app
+    json!([rule("web"), rule("missing")]),
   ] {
     let resp = server
       .post("/registry/tokens", json!({ "name": "ci", "rules": rules }))
@@ -113,7 +118,7 @@ async fn invalid_rules_are_refused() {
 
 #[tokio::test]
 async fn only_own_tokens_can_be_updated() {
-  let (server, _) = TestServer::start_with_admin().await;
+  let (server, _) = TestServer::with_admin(TestServer::start_with_apps(APPS).await).await;
   let resp = server
     .put(
       &format!("/registry/tokens/{}", uuid::Uuid::new_v4()),
@@ -134,7 +139,7 @@ async fn create(server: &TestServer, name: &str) -> Value {
 
 #[tokio::test]
 async fn tokens_can_be_read_and_edited() {
-  let (server, _) = TestServer::start_with_admin().await;
+  let (server, _) = TestServer::with_admin(TestServer::start_with_apps(APPS).await).await;
   let created = create(&server, "ci").await;
   let id = created["info"]["id"].as_str().unwrap();
   let path = format!("/registry/tokens/{id}");
@@ -177,7 +182,7 @@ async fn tokens_can_be_read_and_edited() {
 
 #[tokio::test]
 async fn regenerated_tokens_replace_the_old_secret() {
-  let (server, _) = TestServer::start_with_admin().await;
+  let (server, _) = TestServer::with_admin(TestServer::start_with_apps(APPS).await).await;
   let created = create(&server, "ci").await;
   let old = created["token"].as_str().unwrap().to_string();
   let id = created["info"]["id"].as_str().unwrap();
@@ -210,7 +215,7 @@ async fn regenerated_tokens_replace_the_old_secret() {
 
 #[tokio::test]
 async fn delete_expired_keeps_valid_tokens() {
-  let (server, _) = TestServer::start_with_admin().await;
+  let (server, _) = TestServer::with_admin(TestServer::start_with_apps(APPS).await).await;
   create(&server, "ci").await;
   let resp: Value = server
     .delete_empty("/registry/tokens/expired")

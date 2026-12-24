@@ -112,7 +112,8 @@ struct CreateTokenRes {
 }
 
 /// The trimmed name of a valid token.
-fn check_token(
+async fn check_token(
+  db: &Connection,
   name: &str,
   expires_at: Option<DateTime<FixedOffset>>,
   rules: Option<&[AppRule]>,
@@ -125,6 +126,12 @@ fn check_token(
     bail!(BAD_REQUEST, "the expiry must be in the future");
   }
   check_rules(rules)?;
+  if let Some(rules) = rules {
+    let names: Vec<String> = rules.iter().map(|r| r.app.clone()).collect();
+    if db.app().existing(&names).await?.len() != names.len() {
+      bail!(BAD_REQUEST, "the rules name an app that does not exist");
+    }
+  }
   Ok(name.into())
 }
 
@@ -137,7 +144,7 @@ async fn create(
   db: Connection,
   Json(req): Json<CreateTokenReq>,
 ) -> Result<Json<CreateTokenRes>> {
-  let name = check_token(&req.name, req.expires_at, req.rules.as_deref())?;
+  let name = check_token(&db, &req.name, req.expires_at, req.rules.as_deref()).await?;
   let token = new_token();
   let info = db
     .access_token()
@@ -182,7 +189,7 @@ async fn update(
   Path(path): Path<TokenPath>,
   Json(req): Json<UpdateTokenReq>,
 ) -> Result<Json<TokenInfo>> {
-  let name = check_token(&req.name, req.expires_at, req.rules.as_deref())?;
+  let name = check_token(&db, &req.name, req.expires_at, req.rules.as_deref()).await?;
   let Some(token) = db
     .access_token()
     .update(

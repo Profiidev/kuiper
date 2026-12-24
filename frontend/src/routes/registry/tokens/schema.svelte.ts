@@ -7,7 +7,8 @@ import { endOfDay } from '../format';
 export const NEW_TOKEN_KEY = 'newAccessToken';
 
 const appRule = z.object({
-  app: dnsName,
+  // A single select, its value is a list
+  app: z.array(dnsName).length(1, 'Select an app'),
   delete: z.boolean().default(false),
   pull: z.boolean().default(true),
   push: z.boolean().default(true),
@@ -21,7 +22,7 @@ const rulesFields = {
     .array(appRule)
     .default([])
     .refine(
-      (rules) => new Set(rules.map((r) => r.app)).size === rules.length,
+      (rules) => new Set(rules.map((r) => r.app[0])).size === rules.length,
       'An app may only have one rule'
     )
 };
@@ -58,8 +59,10 @@ export const formatData = (token: TokenInfo): TokenForm => ({
   ...fromRules(token.rules)
 });
 
-export const newRule = (): AppRule => ({
-  app: '',
+type RuleForm = z.infer<typeof appRule>;
+
+export const newRule = (): RuleForm => ({
+  app: [],
   delete: false,
   pull: true,
   push: true,
@@ -69,13 +72,25 @@ export const newRule = (): AppRule => ({
 /** The rules for the API, none for an unrestricted token. */
 export const toRules = (
   form: z.infer<typeof rulesSchema>
-): AppRule[] | undefined => (form.restricted ? form.rules : undefined);
+): AppRule[] | undefined =>
+  form.restricted
+    ? form.rules.map(({ app, ...actions }) => ({
+        ...actions,
+        app: app[0] ?? ''
+      }))
+    : undefined;
 
 export const fromRules = (
   rules?: AppRule[] | null
 ): z.infer<typeof rulesSchema> => ({
   restricted: Boolean(rules),
-  rules: rules ?? []
+  rules: (rules ?? []).map((r) => ({
+    app: [r.app],
+    delete: r.delete,
+    pull: r.pull,
+    push: r.push,
+    redeploy: r.redeploy
+  }))
 });
 
 /** A short summary of what a token may do, for the table. */

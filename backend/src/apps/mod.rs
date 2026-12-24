@@ -423,6 +423,8 @@ async fn create_app(
   if reserved.is_some() {
     db.registry().clear_owner(&req.name).await?;
   }
+  // the operator adds it too, here so token rules can name the app right away
+  db.app().ensure(&req.name).await?;
   Ok(Json(Created { name: req.name }))
 }
 
@@ -468,6 +470,7 @@ async fn delete_app(
     .delete(&path.name, &DeleteParams::default())
     .await
     .map_err(kube_error)?;
+  db.app().delete(&path.name).await?;
   // the operator triggers it too, but only for apps it already put its finalizer on
   if let Some(registry) = registry.0 {
     registry.trigger_cleanup();
@@ -923,6 +926,7 @@ pub async fn state(
   config: &Config,
   updater: Updater,
   registry: Option<crate::registry::Registry>,
+  db: &Connection,
 ) -> (ApiRouter, Kube) {
   let client = if config.k8s_disabled() {
     None
@@ -940,6 +944,7 @@ pub async fn state(
       config.insecure_registries(),
       config.apps_namespace.clone(),
       registry,
+      db.clone(),
     )
   });
   let kube = Kube {

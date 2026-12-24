@@ -4,7 +4,13 @@
   import FormRules from '../FormRules.svelte';
   import { rulesSchema } from '../schema.svelte';
 
-  let { initialValue, onsubmit, footer, isLoading }: StageProps = $props();
+  let {
+    initialValue,
+    onsubmit,
+    footer,
+    isLoading,
+    data
+  }: StageProps<{ apps: string[] }> = $props();
 
   let form: BaseForm<typeof rulesSchema> | undefined = $state();
 
@@ -20,6 +26,6 @@
   bind:isLoading
 >
   {#snippet children({ props })}
-    <FormRules {...props} />
+    <FormRules {...props} apps={data.apps} />
   {/snippet}
 </BaseForm>

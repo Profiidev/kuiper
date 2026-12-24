@@ -924,6 +924,11 @@ test.describe('app detail', () => {
     await expect(
       page.getByRole('link', { exact: true, name: 'access token' })
     ).toHaveAttribute('href', '/registry/tokens');
+    await expect(page.getByText('pulls the image tag again')).toHaveCount(0);
+    await page.getByRole('button', { name: 'About the webhook' }).hover();
+    await expect(
+      page.getByText(/pulls the image tag again/).first()
+    ).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Regenerate token' })
     ).toHaveCount(0);
