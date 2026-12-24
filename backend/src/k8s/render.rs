@@ -70,7 +70,8 @@ pub fn generated_secret(app: &App) -> String {
   format!("{}-generated", app.name_any())
 }
 
-pub fn webhook_secret(app: &App) -> String {
+/// The secret of the per-app webhook token, replaced by access tokens.
+pub fn old_webhook_secret(app: &App) -> String {
   format!("{}-webhook", app.name_any())
 }
 

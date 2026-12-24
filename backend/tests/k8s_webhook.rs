@@ -40,11 +40,32 @@ async fn k8s_webhook_redeploys_on_new_digest() {
   assert_eq!(app.data["status"]["history"].as_array().unwrap().len(), 1);
 
   let hook: Value = server.get("/apps/app/webhook").await.json().await.unwrap();
-  let token = hook["token"].as_str().unwrap().to_string();
   assert!(hook["url"].as_str().unwrap().ends_with("/api/webhook/app"));
+  let token = async |rules: Value| {
+    let created: Value = server
+      .post("/registry/tokens", json!({ "name": "ci", "rules": rules }))
+      .await
+      .json()
+      .await
+      .unwrap();
+    created["token"].as_str().unwrap().to_string()
+  };
+  let no_redeploy =
+    token(json!([{ "app": "app", "pull": true, "push": true, "delete": true, "redeploy": false }]))
+      .await;
+  let token = token(Value::Null).await;
 
-  let resp = server.post_bearer("/webhook/app", "wrong").await;
+  let resp = server.post_bearer("/webhook/app", "kpr_wrong").await;
   assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+  let resp = server.post_bearer("/webhook/app", &no_redeploy).await;
+  assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+  let resp = server.post_bearer("/webhook/missing", &token).await;
+  assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+  // a tag needs the built-in registry, this test uses a plain one
+  let resp = server
+    .post_bearer_json("/webhook/app", &token, json!({ "tag": "v2" }))
+    .await;
+  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 
   // the same digest is no new deploy
   let resp = server.post_bearer("/webhook/app", &token).await;
@@ -83,16 +104,13 @@ async fn k8s_webhook_redeploys_on_new_digest() {
   assert_eq!(running, json!(format!("{image}@{second}")));
   cluster.wait_ready(NS, "app").await;
 
-  // a regenerated token replaces the old one
-  let hook: Value = server
-    .post_empty("/apps/app/webhook")
-    .await
-    .json()
-    .await
-    .unwrap();
-  assert_ne!(hook["token"], token);
-  let resp = server.post_bearer("/webhook/app", &token).await;
-  assert_eq!(resp.status(), StatusCode::UNAUTHORIZED);
+  // the webhook token of Kuiper 0.1 is removed
+  assert!(
+    cluster
+      .secret_value(NS, "app-webhook", "token")
+      .await
+      .is_none()
+  );
 
   // a manual redeploy works like the webhook
   let resp = server.post_empty("/apps/app/redeploy").await;

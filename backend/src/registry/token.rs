@@ -34,7 +34,7 @@ use crate::{
     Kube,
     access::{AppCreate, Caller},
   },
-  db::DBTrait,
+  db::{DBTrait, access_token::AppRule},
   k8s::{crd::App, render::registry_secret, secrets},
 };
 
@@ -61,9 +61,51 @@ pub fn hash(token: &str) -> String {
     .collect()
 }
 
+/// The app rules of an access token, `None` if it is not restricted.
+#[derive(Default)]
+pub struct TokenRules(pub Option<Vec<AppRule>>);
+
+impl TokenRules {
+  /// Whether the token may do `action` (pull, push, delete or redeploy) on `app`, if its user may.
+  pub fn allows(&self, app: &str, action: &str) -> bool {
+    let Some(rules) = &self.0 else {
+      return true;
+    };
+    rules
+      .iter()
+      .find(|r| r.app == app)
+      .is_some_and(|r| match action {
+        "pull" => r.pull,
+        "push" => r.push,
+        "delete" => r.delete,
+        "redeploy" => r.redeploy,
+        _ => false,
+      })
+  }
+}
+
+/// The user of an access token and its rules, `None` if the token is wrong or expired.
+pub async fn authenticate(db: &Connection, token: &str) -> Result<Option<(Caller, TokenRules)>> {
+  if !token.starts_with(TOKEN_PREFIX) {
+    return Ok(None);
+  }
+  let Some(token) = db.access_token().use_token(&hash(token)).await? else {
+    return Ok(None);
+  };
+  let rules = if token.restricted {
+    Some(db.access_token().rules(token.id).await?)
+  } else {
+    None
+  };
+  Ok(Some((
+    Caller::load(db, token.user_id).await?,
+    TokenRules(rules),
+  )))
+}
+
 /// Who logged in.
 pub enum Principal {
-  User(Caller),
+  User(Caller, TokenRules),
   /// The pods of an app, they may only pull its images.
   App(String),
 }
@@ -71,32 +113,37 @@ pub enum Principal {
 impl Principal {
   fn subject(&self) -> String {
     match self {
-      Principal::User(caller) => caller.user.to_string(),
+      Principal::User(caller, _) => caller.user.to_string(),
       Principal::App(name) => format!("{APP_USER_PREFIX}{name}"),
     }
   }
 
   /// The actions of `wanted` this principal may do on a repository of `app`.
   pub fn allowed(&self, app: &App, wanted: &[String]) -> Vec<String> {
-    let may: &[&str] = match self {
-      Principal::User(caller) if caller.can_access(&app.spec.access) => &["pull", "push", "delete"],
-      Principal::App(name) if *name == kube::ResourceExt::name_any(app) => &["pull"],
-      _ => &[],
+    let name = kube::ResourceExt::name_any(app);
+    let may = |a: &str| match self {
+      Principal::User(caller, rules) => {
+        caller.can_access(&app.spec.access)
+          && matches!(a, "pull" | "push" | "delete")
+          && rules.allows(&name, a)
+      }
+      Principal::App(own) => *own == name && a == "pull",
     };
-    wanted
-      .iter()
-      .filter(|a| may.contains(&a.as_str()))
-      .cloned()
-      .collect()
+    wanted.iter().filter(|a| may(a)).cloned().collect()
   }
 
-  /// The actions of `wanted` on the repository of an app that does not exist yet, reserved for
-  /// `owner`: its owner may do everything, nobody else anything.
-  pub fn allowed_reserved(&self, owner: Option<Uuid>, wanted: &[String]) -> Vec<String> {
+  /// The actions of `wanted` on the repository `name` of an app that does not exist yet,
+  /// reserved for `owner`: its owner may do everything, nobody else anything.
+  pub fn allowed_reserved(
+    &self,
+    name: &str,
+    owner: Option<Uuid>,
+    wanted: &[String],
+  ) -> Vec<String> {
     match self {
-      Principal::User(caller) if owner == Some(caller.user) => wanted
+      Principal::User(caller, rules) if owner == Some(caller.user) => wanted
         .iter()
-        .filter(|a| matches!(a.as_str(), "pull" | "push" | "delete"))
+        .filter(|a| matches!(a.as_str(), "pull" | "push" | "delete") && rules.allows(name, a))
         .cloned()
         .collect(),
       _ => vec![],
@@ -216,7 +263,7 @@ async fn token(
       }
       None => {
         let owner = reservation(&db, registry, &principal, &scope).await?;
-        principal.allowed_reserved(owner, &scope.actions)
+        principal.allowed_reserved(&scope.name, owner, &scope.actions)
       }
     };
     if actions.is_empty() {
@@ -258,10 +305,13 @@ async fn reservation(
     .repository(&scope.name)
     .await?
     .and_then(|r| r.owner);
-  let Principal::User(caller) = principal else {
+  let Principal::User(caller, rules) = principal else {
     return Ok(owner);
   };
-  if owner.is_some() || !scope.actions.iter().any(|a| a == "push") {
+  if owner.is_some()
+    || !scope.actions.iter().any(|a| a == "push")
+    || !rules.allows(&scope.name, "push")
+  {
     return Ok(owner);
   }
   let may_reserve = caller.admin
@@ -290,12 +340,11 @@ async fn login(
   password: &str,
 ) -> Result<Option<Principal>> {
   if password.starts_with(TOKEN_PREFIX) {
-    let Some(token) = db.access_token().use_token(&hash(password)).await? else {
-      return Ok(None);
-    };
-    return Ok(Some(Principal::User(
-      Caller::load(db, token.user_id).await?,
-    )));
+    return Ok(
+      authenticate(db, password)
+        .await?
+        .map(|(caller, rules)| Principal::User(caller, rules)),
+    );
   }
   // invalid names never reach the cluster
   let Some(name) = username
@@ -350,11 +399,14 @@ mod test {
   }
 
   fn caller(id: u128, admin: bool) -> Principal {
-    Principal::User(Caller {
-      user: Uuid::from_u128(id),
-      groups: vec![],
-      admin,
-    })
+    Principal::User(
+      Caller {
+        user: Uuid::from_u128(id),
+        groups: vec![],
+        admin,
+      },
+      TokenRules::default(),
+    )
   }
 
   fn all() -> Vec<String> {
@@ -386,6 +438,59 @@ mod test {
     assert_eq!(caller(2, true).allowed(&web, &all()).len(), 3);
   }
 
+  fn restricted(id: u128, rules: Vec<AppRule>) -> Principal {
+    Principal::User(
+      Caller {
+        user: Uuid::from_u128(id),
+        groups: vec![],
+        admin: false,
+      },
+      TokenRules(Some(rules)),
+    )
+  }
+
+  fn rule(app: &str, pull: bool, push: bool, delete: bool, redeploy: bool) -> AppRule {
+    AppRule {
+      app: app.into(),
+      pull,
+      push,
+      delete,
+      redeploy,
+    }
+  }
+
+  #[test]
+  fn restricted_tokens_get_only_what_their_rules_allow() {
+    let web = app("web", vec![Uuid::from_u128(1)]);
+    let only_pull = restricted(1, vec![rule("web", true, false, false, true)]);
+    assert_eq!(only_pull.allowed(&web, &all()), ["pull"]);
+    let other_app = restricted(1, vec![rule("api", true, true, true, true)]);
+    assert!(other_app.allowed(&web, &all()).is_empty());
+    assert!(restricted(1, vec![]).allowed(&web, &all()).is_empty());
+    // a rule never grants more than the user may do
+    let not_member = restricted(2, vec![rule("web", true, true, true, true)]);
+    assert!(not_member.allowed(&web, &all()).is_empty());
+  }
+
+  #[test]
+  fn restricted_tokens_use_reservations_by_their_rules() {
+    let owner = Some(Uuid::from_u128(1));
+    let push = restricted(1, vec![rule("web", false, true, false, false)]);
+    assert_eq!(push.allowed_reserved("web", owner, &all()), ["push"]);
+    assert!(push.allowed_reserved("api", owner, &all()).is_empty());
+  }
+
+  #[test]
+  fn token_rules_allow_by_action() {
+    assert!(TokenRules::default().allows("any", "redeploy"));
+    let rules = TokenRules(Some(vec![rule("web", false, false, true, true)]));
+    assert!(rules.allows("web", "delete"));
+    assert!(rules.allows("web", "redeploy"));
+    assert!(!rules.allows("web", "pull"));
+    assert!(!rules.allows("web", "*"));
+    assert!(!rules.allows("api", "redeploy"));
+  }
+
   #[test]
   fn apps_may_only_pull_their_own() {
     let web = app("web", vec![]);
@@ -401,16 +506,28 @@ mod test {
   fn only_the_owner_may_use_a_reservation() {
     let owner = Some(Uuid::from_u128(1));
     assert_eq!(
-      caller(1, false).allowed_reserved(owner, &all()),
+      caller(1, false).allowed_reserved("web", owner, &all()),
       ["pull", "push", "delete"]
     );
-    assert!(caller(2, false).allowed_reserved(owner, &all()).is_empty());
+    assert!(
+      caller(2, false)
+        .allowed_reserved("web", owner, &all())
+        .is_empty()
+    );
     // admins take a name over when they create the app, not by pushing into it
-    assert!(caller(2, true).allowed_reserved(owner, &all()).is_empty());
-    assert!(caller(1, false).allowed_reserved(None, &all()).is_empty());
+    assert!(
+      caller(2, true)
+        .allowed_reserved("web", owner, &all())
+        .is_empty()
+    );
+    assert!(
+      caller(1, false)
+        .allowed_reserved("web", None, &all())
+        .is_empty()
+    );
     assert!(
       Principal::App("web".into())
-        .allowed_reserved(owner, &all())
+        .allowed_reserved("web", owner, &all())
         .is_empty()
     );
   }
@@ -482,11 +599,14 @@ mod test {
       .add_users_to_group(group, vec![member])
       .await
       .unwrap();
-    let as_member = Principal::User(Caller {
-      user: member,
-      groups: vec![group],
-      admin: false,
-    });
+    let as_member = Principal::User(
+      Caller {
+        user: member,
+        groups: vec![group],
+        admin: false,
+      },
+      TokenRules::default(),
+    );
     let push = |name: &str| parse_scope(&format!("repository:{name}:push")).unwrap();
     let reserve = async |principal: &Principal, name: &str| {
       reservation(&db, &registry, principal, &push(name))
@@ -504,11 +624,14 @@ mod test {
     );
 
     let admin = user(&db, "admin").await;
-    let as_admin = Principal::User(Caller {
-      user: admin,
-      groups: vec![],
-      admin: true,
-    });
+    let as_admin = Principal::User(
+      Caller {
+        user: admin,
+        groups: vec![],
+        admin: true,
+      },
+      TokenRules::default(),
+    );
     for name in ["a1", "a2", "a3"] {
       assert_eq!(
         reserve(&as_admin, name).await,
@@ -518,11 +641,14 @@ mod test {
     }
 
     let outsider = user(&db, "outsider").await;
-    let as_outsider = Principal::User(Caller {
-      user: outsider,
-      groups: vec![],
-      admin: false,
-    });
+    let as_outsider = Principal::User(
+      Caller {
+        user: outsider,
+        groups: vec![],
+        admin: false,
+      },
+      TokenRules::default(),
+    );
     assert_eq!(
       reserve(&as_outsider, "free").await,
       None,

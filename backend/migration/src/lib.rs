@@ -1,6 +1,7 @@
 pub use sea_orm_migration::prelude::*;
 
 mod m20261223_000000_registry;
+mod m20261224_000000_token_rules;
 
 pub struct Migrator;
 
@@ -17,6 +18,7 @@ impl MigratorTrait for Migrator {
       Box::new(centaurus::db::migrations::m6_user_oidc_subject::Migration),
       Box::new(centaurus::db::migrations::m7_user_password_changed_at::Migration),
       Box::new(m20261223_000000_registry::Migration),
+      Box::new(m20261224_000000_token_rules::Migration),
     ]
   }
 }

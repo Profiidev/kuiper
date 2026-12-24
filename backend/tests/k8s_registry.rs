@@ -257,6 +257,49 @@ async fn k8s_registry_tokens_pull_logins_and_cleanup() {
   as_user(&server, &zot, "admin@example.com", "hunter2password").await;
   step("pull login checked");
 
+  // a restricted token only pushes where its rules allow
+  let restricted: Value = server
+    .post(
+      "/registry/tokens",
+      json!({ "name": "ci", "rules": [{ "app": "web", "pull": true, "push": false, "delete": false, "redeploy": true }] }),
+    )
+    .await
+    .json()
+    .await
+    .unwrap();
+  let ci = restricted["token"].as_str().unwrap().to_string();
+  assert!(zot.login("ci", &ci));
+  assert!(zot.pull("web", "1"));
+  assert!(!zot.push(IMAGE, "web", "3"), "the rule has no push");
+  assert!(!zot.push(IMAGE, "unlisted", "1"), "no rule, no reservation");
+  as_user(&server, &zot, "admin@example.com", "hunter2password").await;
+
+  // the webhook points the app at a tag of its repository, then back
+  let resp = server
+    .post_bearer_json("/webhook/web", &ci, json!({ "tag": "unused" }))
+    .await;
+  assert_eq!(resp.status(), StatusCode::ACCEPTED);
+  eventually("the tag is deployed", 120, async || {
+    let app = cluster.app(NS, "web").await;
+    app.data["spec"]["image"] == format!("{}/web:unused", zot.host())
+      && app.data["status"]["digest"].as_str() != Some(digest.as_str())
+  })
+  .await;
+  let resp = server
+    .post_bearer_json("/webhook/web", &ci, json!({ "tag": "1" }))
+    .await;
+  assert_eq!(resp.status(), StatusCode::ACCEPTED);
+  eventually("the first tag is deployed again", 120, async || {
+    let app = cluster.app(NS, "web").await;
+    app.data["status"]["digest"].as_str() == Some(digest.as_str())
+  })
+  .await;
+  let resp = server
+    .post_bearer_json("/webhook/web", &ci, json!({ "tag": "a/b" }))
+    .await;
+  assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+  step("webhook tags deployed");
+
   // the deployed image is protected and in use
   let list = images(&server).await;
   let web = repo(&list, "web").unwrap();

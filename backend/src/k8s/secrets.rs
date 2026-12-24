@@ -1,4 +1,4 @@
-//! Secrets Kuiper writes itself: generated values, the webhook token and the values entered in
+//! Secrets Kuiper writes itself: generated values, registry logins and the values entered in
 //! the UI. Existing values are never replaced by reconciles.
 use std::collections::BTreeMap;
 
@@ -16,7 +16,6 @@ use subtle::ConstantTimeEq;
 
 use super::{apply::MANAGER, crd::App, render::APP_LABEL};
 
-pub const WEBHOOK_KEY: &str = "token";
 /// Key of the docker config in a pull secret.
 pub const DOCKER_CONFIG_KEY: &str = ".dockerconfigjson";
 
@@ -143,6 +142,15 @@ pub async fn read(client: &Client, app: &App, name: &str) -> Result<BTreeMap<Str
       .map(|(k, v)| (k, String::from_utf8_lossy(&v.0).into_owned()))
       .collect(),
   )
+}
+
+/// Deletes the secret if it exists.
+pub async fn delete(client: &Client, app: &App, name: &str) -> Result<()> {
+  match api(client, app).delete(name, &Default::default()).await {
+    Ok(_) => Ok(()),
+    Err(kube::Error::Api(status)) if status.code == 404 => Ok(()),
+    Err(e) => Err(e.into()),
+  }
 }
 
 /// Replaces all values of the secret.

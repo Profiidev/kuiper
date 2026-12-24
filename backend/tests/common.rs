@@ -241,6 +241,18 @@ impl TestServer {
       .expect("request failed")
   }
 
+  /// [`Self::post_bearer`] with a JSON body.
+  pub async fn post_bearer_json(&self, path: &str, token: &str, body: Value) -> Response {
+    self
+      .client
+      .post(self.url(path))
+      .bearer_auth(token)
+      .json(&body)
+      .send()
+      .await
+      .expect("request failed")
+  }
+
   pub async fn put(&self, path: &str, body: Value) -> Response {
     self.send(self.client.put(self.url(path)).json(&body)).await
   }

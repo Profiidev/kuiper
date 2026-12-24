@@ -621,7 +621,7 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
   let client = &ctx.client;
   let namespace = app.namespace().unwrap_or_default();
 
-  let mut wanted: Vec<(String, usize)> = app
+  let wanted: Vec<(String, usize)> = app
     .spec
     .secrets
     .generate
@@ -629,8 +629,8 @@ async fn apply_app(api: &Api<App>, app: &App, ctx: &Context) -> Result<Action> {
     .map(|g| (g.key.clone(), g.length))
     .collect();
   secrets::ensure(client, app, &render::generated_secret(app), &wanted).await?;
-  wanted = vec![(secrets::WEBHOOK_KEY.into(), 40)];
-  secrets::ensure(client, app, &render::webhook_secret(app), &wanted).await?;
+  // shortcut: removes the webhook token of Kuiper 0.1, drop once no install has one
+  secrets::delete(client, app, &render::old_webhook_secret(app)).await?;
 
   // images of the built-in registry are pulled with the app's own login
   let own = ctx

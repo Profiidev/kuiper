@@ -3,7 +3,7 @@ use centaurus::db::init::Connection;
 use access_token::AccessTokenTable;
 use registry::RegistryTable;
 
-mod access_token;
+pub mod access_token;
 mod registry;
 
 pub trait DBTrait {
@@ -111,7 +111,7 @@ pub(crate) mod test {
       .unwrap();
     conn
       .access_token()
-      .create(user, "ci".into(), "token-hash".into(), None)
+      .create(user, "ci".into(), "token-hash".into(), None, None)
       .await
       .unwrap();
     assert!(conn.registry().reserve("web", user).await.unwrap());
@@ -199,7 +199,7 @@ pub(crate) mod test {
     let owner = user(&conn, "ci").await;
     conn
       .access_token()
-      .create(owner, "ci".into(), "hash".into(), None)
+      .create(owner, "ci".into(), "hash".into(), None, None)
       .await
       .unwrap();
     let last_used = async || {
