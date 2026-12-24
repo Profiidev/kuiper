@@ -12,7 +12,14 @@ import {
   shortDigest,
   totalSize
 } from '#routes/registry/format.ts';
-import { createTokenSchema } from '#routes/registry/tokens/schema.svelte.ts';
+import {
+  createTokenSchema,
+  fromRules,
+  newRule,
+  rulesSchema,
+  scope,
+  toRules
+} from '#routes/registry/tokens/schema.svelte.ts';
 
 describe('registry format helpers', () => {
   it('formats sizes with binary units', () => {
@@ -129,5 +136,53 @@ describe('create token schema', () => {
     expect(
       createTokenSchema.safeParse({ expires: new Date(), name: 'ci' }).success
     ).toBe(true);
+  });
+});
+
+describe('token rules', () => {
+  const rule = { ...newRule(), app: 'web' };
+
+  it('sends rules only for a restricted token', () => {
+    expect(toRules({ restricted: false, rules: [rule] })).toBeUndefined();
+    expect(toRules({ restricted: true, rules: [rule] })).toEqual([rule]);
+    expect(toRules({ restricted: true, rules: [] })).toEqual([]);
+  });
+
+  it('reads the rules of a token back into the form', () => {
+    expect(fromRules(null)).toEqual({ restricted: false, rules: [] });
+    expect(fromRules(undefined)).toEqual({ restricted: false, rules: [] });
+    expect(fromRules([rule])).toEqual({ restricted: true, rules: [rule] });
+    expect(fromRules([])).toEqual({ restricted: true, rules: [] });
+  });
+
+  it('refuses invalid and duplicate apps', () => {
+    expect(
+      rulesSchema.safeParse({ restricted: true, rules: [rule] }).success
+    ).toBe(true);
+    expect(
+      rulesSchema.safeParse({ restricted: true, rules: [rule, rule] }).success
+    ).toBe(false);
+    expect(
+      rulesSchema.safeParse({
+        restricted: true,
+        rules: [{ ...rule, app: 'Not_Valid' }]
+      }).success
+    ).toBe(false);
+  });
+
+  it('summarizes the apps of a token', () => {
+    expect(scope(null)).toBe('All apps');
+    expect(scope([])).toBe('Nothing');
+    expect(scope([rule, { ...rule, app: 'api' }])).toBe('web, api');
+  });
+
+  it('defaults new rules to everything but delete', () => {
+    expect(newRule()).toEqual({
+      app: '',
+      delete: false,
+      pull: true,
+      push: true,
+      redeploy: true
+    });
   });
 });

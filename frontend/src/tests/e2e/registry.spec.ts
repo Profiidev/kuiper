@@ -210,6 +210,47 @@ test.describe('registry', () => {
     ).toHaveValue('kpr_newtoken');
   });
 
+  test('creates a token limited to apps', async ({ page }) => {
+    await gotoReady(page, '/registry/tokens');
+
+    await expect(page.getByRole('cell', { name: 'All apps' })).toBeVisible();
+    await page
+      .getByRole('button', { exact: true, name: 'Create' })
+      .first()
+      .click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Name').fill('ci');
+    await dialog.getByRole('switch', { name: 'Limit to some apps' }).click();
+    await dialog.getByRole('button', { name: 'Add app' }).click();
+    await dialog.getByLabel('App', { exact: true }).fill('web');
+    await dialog.getByRole('checkbox', { name: 'Push' }).click();
+    const request = page.waitForRequest(
+      (r) => r.url().endsWith('/api/registry/tokens') && r.method() === 'POST'
+    );
+    await dialog.getByRole('button', { name: 'Create' }).click();
+    expect((await request).postDataJSON().rules).toEqual([
+      { app: 'web', delete: false, pull: true, push: false, redeploy: true }
+    ]);
+  });
+
+  test('edits the apps of a token', async ({ page }) => {
+    await gotoReady(page, '/registry/tokens');
+
+    await expect(
+      page.getByRole('row', { name: /^ci / }).getByRole('cell', { name: 'web' })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Edit ci' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('App', { exact: true })).toHaveValue('web');
+    await dialog.getByRole('switch', { name: 'Limit to some apps' }).click();
+    const request = page.waitForRequest(
+      (r) => r.url().includes('/api/registry/tokens/') && r.method() === 'PUT'
+    );
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    expect((await request).postDataJSON()).toEqual({});
+    await expect(page.getByText('Token ci updated')).toBeVisible();
+  });
+
   test('deletes an access token', async ({ page }) => {
     await gotoReady(page, '/registry/tokens');
 

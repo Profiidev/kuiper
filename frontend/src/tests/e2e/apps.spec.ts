@@ -909,19 +909,24 @@ test.describe('app detail', () => {
     await expect(page.getByRole('cell', { name: 'Redeploy' })).toBeVisible();
   });
 
-  test('shows and regenerates the webhook', async ({ page }) => {
+  test('shows the webhook with a workflow', async ({ page }) => {
     await gotoReady(page, '/apps/web/webhook');
 
     await expect(page.getByLabel('URL')).toHaveValue(
       'https://kuiper.example/api/webhook/web'
     );
-    await expect(page.getByLabel('Example')).toHaveValue(/Bearer hook-token/);
-    await page.getByRole('button', { name: 'Regenerate token' }).click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Regenerate' })
-      .click();
-    await expect(page.getByText('New token generated')).toBeVisible();
+    await expect(page.getByLabel('Example')).toHaveValue(
+      /Bearer \$KUIPER_TOKEN/
+    );
+    const steps = page.getByLabel('GitHub Actions steps');
+    await expect(steps).toHaveValue(/registry: registry\.example\.com/);
+    await expect(steps).toHaveValue(/app: web/);
+    await expect(
+      page.getByRole('link', { exact: true, name: 'access token' })
+    ).toHaveAttribute('href', '/registry/tokens');
+    await expect(
+      page.getByRole('button', { name: 'Regenerate token' })
+    ).toHaveCount(0);
   });
 
   test('requests a redeploy', async ({ page }) => {

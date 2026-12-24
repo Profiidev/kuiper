@@ -1,5 +1,29 @@
 import z from 'zod';
+import type { AppRule } from '#lib/client/index.ts';
+import { dnsName } from '../../apps/schema.svelte';
 import { endOfDay } from '../format';
+
+const appRule = z.object({
+  app: dnsName,
+  delete: z.boolean().default(false),
+  pull: z.boolean().default(true),
+  push: z.boolean().default(true),
+  redeploy: z.boolean().default(true)
+});
+
+const rulesFields = {
+  /** Limits the token to the apps of `rules`. */
+  restricted: z.boolean().default(false),
+  rules: z
+    .array(appRule)
+    .default([])
+    .refine(
+      (rules) => new Set(rules.map((r) => r.app)).size === rules.length,
+      'An app may only have one rule'
+    )
+};
+
+export const rulesSchema = z.object(rulesFields);
 
 export const createTokenSchema = z.object({
   /** The last day the token works, empty for never. */
@@ -10,5 +34,37 @@ export const createTokenSchema = z.object({
       (value) => !value || endOfDay(value) > new Date(),
       'The expiry must be in the future'
     ),
-  name: z.string().trim().min(1, 'Enter a name').max(100).default('')
+  name: z.string().trim().min(1, 'Enter a name').max(100).default(''),
+  ...rulesFields
 });
+
+export const newRule = (): AppRule => ({
+  app: '',
+  delete: false,
+  pull: true,
+  push: true,
+  redeploy: true
+});
+
+/** The rules for the API, none for an unrestricted token. */
+export const toRules = (
+  form: z.infer<typeof rulesSchema>
+): AppRule[] | undefined => (form.restricted ? form.rules : undefined);
+
+export const fromRules = (
+  rules?: AppRule[] | null
+): z.infer<typeof rulesSchema> => ({
+  restricted: Boolean(rules),
+  rules: rules ?? []
+});
+
+/** A short summary of what a token may do, for the table. */
+export const scope = (rules?: AppRule[] | null): string => {
+  if (!rules) {
+    return 'All apps';
+  }
+  if (!rules.length) {
+    return 'Nothing';
+  }
+  return rules.map((r) => r.app).join(', ');
+};

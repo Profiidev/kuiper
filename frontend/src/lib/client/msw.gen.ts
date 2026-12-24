@@ -12,7 +12,6 @@ import {
 import type {
   AuthConfigResponses,
   AuthenticateData,
-  AvatarByIdResponses,
   ChangeUserEmailData,
   ChangeUserEmailResponses,
   ClientOptions,
@@ -57,19 +56,18 @@ import type {
   ListAppEventsResponses,
   ListAppPodsResponses,
   ListAppsResponses,
-  ListRecentDeploysResponses,
   ListGroupsResponses,
   ListGroupsSimpleResponses,
   ListPrincipalsResponses,
   ListProvidersResponses,
   ListPullSecretsResponses,
+  ListRecentDeploysResponses,
   ListRegistryImagesResponses,
   ListStorageClassesResponses,
   ListUsersResponses,
   ListUsersSimpleResponses,
   MailActiveResponses,
   RedeployAppResponses,
-  RegenerateAppWebhookResponses,
   RegistryInfoResponses,
   ReleaseReservationResponses,
   ResetPasswordData,
@@ -89,6 +87,9 @@ import type {
   StartEmailChangeData,
   StartEmailChangeResponses,
   TestMailResponses,
+  TriggerWebhookData,
+  UpdateAccessTokenData,
+  UpdateAccessTokenResponses,
   UpdateAccountData,
   UpdateAccountResponses,
   UpdateAppData,
@@ -96,7 +97,6 @@ import type {
   UpdateAvatarData,
   UpdateAvatarResponses,
   UpdatePasswordData,
-  UpdatePasswordResponses,
   UserInfoResponses
 } from './types.gen';
 
@@ -418,8 +418,8 @@ export function handleAuthConfig(
 }
 
 export type HandleUpdatePasswordResponse = {
-  body: UpdatePasswordResponses[200];
-  status?: 200;
+  body: DefaultBodyType;
+  status?: number;
 };
 
 /**
@@ -439,7 +439,7 @@ export function handleUpdatePassword(
       }
       const body = response?.body;
       if (body !== undefined) {
-        return new HttpResponse(body, { status: response?.status ?? 200 });
+        return new HttpResponse(body, { status: response?.status });
       }
       if (options?.responseFallback === 'passthrough') {
         return;
@@ -489,22 +489,22 @@ export function handleStartEmailChange(
   );
 }
 
-export type HandleUpdateAccountResponse = {
-  body: UpdateAccountResponses[200];
+export type HandleConfirmEmailChangeResponse = {
+  body: ConfirmEmailChangeResponses[200];
   status?: 200;
 };
 
 /**
- * Handler for the `POST /api/user/account/update` operation.
+ * Handler for the `POST /api/user/account/email_change_confirm` operation.
  */
-export function handleUpdateAccount(
+export function handleConfirmEmailChange(
   response?:
-    | HandleUpdateAccountResponse
-    | HttpResponseResolver<never, UpdateAccountData['body']>,
+    | HandleConfirmEmailChangeResponse
+    | HttpResponseResolver<never, ConfirmEmailChangeData['body']>,
   options?: RequestHandlerOptions
 ): HttpHandler {
-  return http.post<never, UpdateAccountData['body']>(
-    `${options?.baseUrl ?? '*'}/api/user/account/update`,
+  return http.post<never, ConfirmEmailChangeData['body']>(
+    `${options?.baseUrl ?? '*'}/api/user/account/email_change_confirm`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -525,22 +525,22 @@ export function handleUpdateAccount(
   );
 }
 
-export type HandleConfirmEmailChangeResponse = {
-  body: ConfirmEmailChangeResponses[200];
+export type HandleUpdateAccountResponse = {
+  body: UpdateAccountResponses[200];
   status?: 200;
 };
 
 /**
- * Handler for the `POST /api/user/account/email_change_confirm` operation.
+ * Handler for the `POST /api/user/account/update` operation.
  */
-export function handleConfirmEmailChange(
+export function handleUpdateAccount(
   response?:
-    | HandleConfirmEmailChangeResponse
-    | HttpResponseResolver<never, ConfirmEmailChangeData['body']>,
+    | HandleUpdateAccountResponse
+    | HttpResponseResolver<never, UpdateAccountData['body']>,
   options?: RequestHandlerOptions
 ): HttpHandler {
-  return http.post<never, ConfirmEmailChangeData['body']>(
-    `${options?.baseUrl ?? '*'}/api/user/account/email_change_confirm`,
+  return http.post<never, UpdateAccountData['body']>(
+    `${options?.baseUrl ?? '*'}/api/user/account/update`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -632,8 +632,8 @@ export function handleInfo(
 }
 
 export type HandleAvatarByIdResponse = {
-  body: AvatarByIdResponses[200];
-  status?: 200;
+  body: DefaultBodyType;
+  status?: number;
 };
 
 /**
@@ -663,7 +663,7 @@ export function handleAvatarById(
       }
       const body = response?.body;
       if (body !== undefined) {
-        return new HttpResponse(body, { status: response?.status ?? 200 });
+        return new HttpResponse(body, { status: response?.status });
       }
       if (options?.responseFallback === 'passthrough') {
         return;
@@ -1617,22 +1617,22 @@ export function handleListApps(
   );
 }
 
-export type HandleListRecentDeploysResponse = {
-  body: ListRecentDeploysResponses[200];
+export type HandleCreateAppResponse = {
+  body: CreateAppResponses[200];
   status?: 200;
 };
 
 /**
- * Handler for the `GET /api/apps/deploys` operation.
+ * Handler for the `POST /api/apps` operation.
  */
-export function handleListRecentDeploys(
+export function handleCreateApp(
   response?:
-    | HandleListRecentDeploysResponse
-    | HttpResponseResolver<never, never>,
+    | HandleCreateAppResponse
+    | HttpResponseResolver<never, CreateAppData['body']>,
   options?: RequestHandlerOptions
 ): HttpHandler {
-  return http.get<never, never>(
-    `${options?.baseUrl ?? '*'}/api/apps/deploys`,
+  return http.post<never, CreateAppData['body']>(
+    `${options?.baseUrl ?? '*'}/api/apps`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -1653,22 +1653,22 @@ export function handleListRecentDeploys(
   );
 }
 
-export type HandleCreateAppResponse = {
-  body: CreateAppResponses[200];
+export type HandleListRecentDeploysResponse = {
+  body: ListRecentDeploysResponses[200];
   status?: 200;
 };
 
 /**
- * Handler for the `POST /api/apps` operation.
+ * Handler for the `GET /api/apps/deploys` operation.
  */
-export function handleCreateApp(
+export function handleListRecentDeploys(
   response?:
-    | HandleCreateAppResponse
-    | HttpResponseResolver<never, CreateAppData['body']>,
+    | HandleListRecentDeploysResponse
+    | HttpResponseResolver<never, never>,
   options?: RequestHandlerOptions
 ): HttpHandler {
-  return http.post<never, CreateAppData['body']>(
-    `${options?.baseUrl ?? '*'}/api/apps`,
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/apps/deploys`,
     (info) => {
       if (typeof response === 'function') {
         return response(info);
@@ -2241,52 +2241,6 @@ export function handleGetAppWebhook(
   );
 }
 
-export type HandleRegenerateAppWebhookResponse = {
-  body: RegenerateAppWebhookResponses[200];
-  status?: 200;
-};
-
-/**
- * Handler for the `POST /api/apps/{name}/webhook` operation.
- */
-export function handleRegenerateAppWebhook(
-  response?:
-    | HandleRegenerateAppWebhookResponse
-    | HttpResponseResolver<
-        {
-          name: string;
-        },
-        never
-      >,
-  options?: RequestHandlerOptions
-): HttpHandler {
-  return http.post<
-    {
-      name: string;
-    },
-    never
-  >(
-    `${options?.baseUrl ?? '*'}/api/apps/:name/webhook`,
-    (info) => {
-      if (typeof response === 'function') {
-        return response(info);
-      }
-      const body = response?.body;
-      if (body !== undefined) {
-        return HttpResponse.json(body, { status: response?.status ?? 200 });
-      }
-      if (options?.responseFallback === 'passthrough') {
-        return;
-      }
-      return new Response('Not Implemented', {
-        status: 501,
-        statusText: 'Not Implemented'
-      });
-    },
-    options
-  );
-}
-
 export type HandleTriggerWebhookResponse = {
   body: DefaultBodyType;
   status?: number;
@@ -2302,7 +2256,7 @@ export function handleTriggerWebhook(
         {
           name: string;
         },
-        never
+        TriggerWebhookData['body']
       >,
   options?: RequestHandlerOptions
 ): HttpHandler {
@@ -2310,7 +2264,7 @@ export function handleTriggerWebhook(
     {
       name: string;
     },
-    never
+    TriggerWebhookData['body']
   >(
     `${options?.baseUrl ?? '*'}/api/webhook/:name`,
     (info) => {
@@ -2463,6 +2417,52 @@ export function handleDeleteAccessToken(
       id: string;
     },
     never
+  >(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens/:id`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleUpdateAccessTokenResponse = {
+  body: UpdateAccessTokenResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/registry/tokens/{id}` operation.
+ */
+export function handleUpdateAccessToken(
+  response?:
+    | HandleUpdateAccessTokenResponse
+    | HttpResponseResolver<
+        {
+          id: string;
+        },
+        UpdateAccessTokenData['body']
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.put<
+    {
+      id: string;
+    },
+    UpdateAccessTokenData['body']
   >(
     `${options?.baseUrl ?? '*'}/api/registry/tokens/:id`,
     (info) => {
@@ -2639,13 +2639,13 @@ export type MswHandlerFactories = {
    */
   startEmailChange: typeof handleStartEmailChange;
   /**
-   * Handler for the `POST /api/user/account/update` operation.
-   */
-  updateAccount: typeof handleUpdateAccount;
-  /**
    * Handler for the `POST /api/user/account/email_change_confirm` operation.
    */
   confirmEmailChange: typeof handleConfirmEmailChange;
+  /**
+   * Handler for the `POST /api/user/account/update` operation.
+   */
+  updateAccount: typeof handleUpdateAccount;
   /**
    * Handler for the `POST /api/user/account/avatar` operation.
    */
@@ -2763,13 +2763,13 @@ export type MswHandlerFactories = {
    */
   listApps: typeof handleListApps;
   /**
-   * Handler for the `GET /api/apps/deploys` operation.
-   */
-  listRecentDeploys: typeof handleListRecentDeploys;
-  /**
    * Handler for the `POST /api/apps` operation.
    */
   createApp: typeof handleCreateApp;
+  /**
+   * Handler for the `GET /api/apps/deploys` operation.
+   */
+  listRecentDeploys: typeof handleListRecentDeploys;
   /**
    * Handler for the `GET /api/apps/principals` operation.
    */
@@ -2823,10 +2823,6 @@ export type MswHandlerFactories = {
    */
   getAppWebhook: typeof handleGetAppWebhook;
   /**
-   * Handler for the `POST /api/apps/{name}/webhook` operation.
-   */
-  regenerateAppWebhook: typeof handleRegenerateAppWebhook;
-  /**
    * Handler for the `POST /api/webhook/{name}` operation.
    */
   triggerWebhook: typeof handleTriggerWebhook;
@@ -2846,6 +2842,10 @@ export type MswHandlerFactories = {
    * Handler for the `DELETE /api/registry/tokens/{id}` operation.
    */
   deleteAccessToken: typeof handleDeleteAccessToken;
+  /**
+   * Handler for the `PUT /api/registry/tokens/{id}` operation.
+   */
+  updateAccessToken: typeof handleUpdateAccessToken;
   /**
    * Handler for the `DELETE /api/registry/images` operation.
    */
@@ -2893,8 +2893,8 @@ export function createMswHandlers(
     authConfig: wrap(handleAuthConfig),
     updatePassword: wrap(handleUpdatePassword),
     startEmailChange: wrap(handleStartEmailChange),
-    updateAccount: wrap(handleUpdateAccount),
     confirmEmailChange: wrap(handleConfirmEmailChange),
+    updateAccount: wrap(handleUpdateAccount),
     updateAvatar: wrap(handleUpdateAvatar),
     info: wrap(handleInfo),
     avatarById: wrap(handleAvatarById),
@@ -2924,8 +2924,8 @@ export function createMswHandlers(
     groupInfo: wrap(handleGroupInfo),
     listUsersSimple: wrap(handleListUsersSimple),
     listApps: wrap(handleListApps),
-    listRecentDeploys: wrap(handleListRecentDeploys),
     createApp: wrap(handleCreateApp),
+    listRecentDeploys: wrap(handleListRecentDeploys),
     listPrincipals: wrap(handleListPrincipals),
     listProviders: wrap(handleListProviders),
     listStorageClasses: wrap(handleListStorageClasses),
@@ -2939,12 +2939,12 @@ export function createMswHandlers(
     listAppEvents: wrap(handleListAppEvents),
     redeployApp: wrap(handleRedeployApp),
     getAppWebhook: wrap(handleGetAppWebhook),
-    regenerateAppWebhook: wrap(handleRegenerateAppWebhook),
     triggerWebhook: wrap(handleTriggerWebhook),
     registryInfo: wrap(handleRegistryInfo),
     listAccessTokens: wrap(handleListAccessTokens),
     createAccessToken: wrap(handleCreateAccessToken),
     deleteAccessToken: wrap(handleDeleteAccessToken),
+    updateAccessToken: wrap(handleUpdateAccessToken),
     deleteRegistryImage: wrap(handleDeleteRegistryImage),
     listRegistryImages: wrap(handleListRegistryImages),
     releaseReservation: wrap(handleReleaseReservation)
@@ -2962,8 +2962,8 @@ export function createMswHandlers(
       invoke(pick.avatarById, overrides.avatarById),
       invoke(pick.updatePassword, overrides.updatePassword),
       invoke(pick.startEmailChange, overrides.startEmailChange),
-      invoke(pick.updateAccount, overrides.updateAccount),
       invoke(pick.confirmEmailChange, overrides.confirmEmailChange),
+      invoke(pick.updateAccount, overrides.updateAccount),
       invoke(pick.updateAvatar, overrides.updateAvatar),
       invoke(pick.resetUserAvatar, overrides.resetUserAvatar),
       invoke(pick.mailActive, overrides.mailActive),
@@ -2975,13 +2975,13 @@ export function createMswHandlers(
       invoke(pick.resetPassword, overrides.resetPassword),
       invoke(pick.userInfo, overrides.userInfo),
       invoke(pick.deleteAccessToken, overrides.deleteAccessToken),
+      invoke(pick.updateAccessToken, overrides.updateAccessToken),
       invoke(pick.getAppSecrets, overrides.getAppSecrets),
       invoke(pick.setAppSecrets, overrides.setAppSecrets),
       invoke(pick.listAppPods, overrides.listAppPods),
       invoke(pick.listAppEvents, overrides.listAppEvents),
       invoke(pick.redeployApp, overrides.redeployApp),
       invoke(pick.getAppWebhook, overrides.getAppWebhook),
-      invoke(pick.regenerateAppWebhook, overrides.regenerateAppWebhook),
       invoke(pick.getOidcSettings, overrides.getOidcSettings),
       invoke(pick.initOidc, overrides.initOidc),
       invoke(pick.key, overrides.key),
@@ -3001,6 +3001,7 @@ export function createMswHandlers(
       invoke(pick.saveMailSettings, overrides.saveMailSettings),
       invoke(pick.testMail, overrides.testMail),
       invoke(pick.listUsersSimple, overrides.listUsersSimple),
+      invoke(pick.listRecentDeploys, overrides.listRecentDeploys),
       invoke(pick.listPrincipals, overrides.listPrincipals),
       invoke(pick.listProviders, overrides.listProviders),
       invoke(pick.listStorageClasses, overrides.listStorageClasses),

@@ -325,7 +325,7 @@ export const events = [
 ];
 
 export const webhook = {
-  token: 'hook-token',
+  registry: 'registry.example.com',
   url: 'https://kuiper.example/api/webhook/web'
 };
 
@@ -386,13 +386,17 @@ export const accessTokens = [
     expires_at: undefined,
     id: '00000000-0000-0000-0000-0000000000aa',
     last_used_at: undefined,
-    name: 'laptop'
+    name: 'laptop',
+    rules: null
   },
   {
     created_at: '2026-01-02T00:00:00Z',
     expires_at: '2027-01-01T00:00:00Z',
     id: '00000000-0000-0000-0000-0000000000ab',
     last_used_at: '2026-01-03T00:00:00Z',
-    name: 'ci'
+    name: 'ci',
+    rules: [
+      { app: 'web', delete: false, pull: true, push: true, redeploy: true }
+    ]
   }
 ];

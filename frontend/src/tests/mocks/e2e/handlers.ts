@@ -127,9 +127,7 @@ export const handlers = [
     j({ info: data.accessTokens[0], token: 'kpr_newtoken' })
   ),
   gen.handleDeleteAccessToken(() => new HttpResponse(null) as never),
-  gen.handleRegenerateAppWebhook(() =>
-    j({ ...data.webhook, token: 'new-token' })
-  ),
+  gen.handleUpdateAccessToken(() => new HttpResponse(null) as never),
   gen.handleCreateApp(async ({ request }) => {
     const body = (await request.json()) as { name: string };
     return body.name === 'taken'

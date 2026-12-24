@@ -1,12 +1,9 @@
 <script lang="ts">
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-  import FormDialog from '@profidev/pleiades/components/form/form-dialog.svelte';
   import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
   import { Input } from '@profidev/pleiades/components/ui/input';
-  import { toast } from '@profidev/pleiades/components/util/general';
-  import { invalidate } from '$app/navigation';
-  import z from 'zod';
-  import { type Webhook, regenerateAppWebhook } from '#lib/client/index.ts';
+  import { Textarea } from '@profidev/pleiades/components/ui/textarea';
+  import type { Webhook } from '#lib/client/index.ts';
+  import { curl, workflow } from './webhook';
 
   interface Props {
     path: { name: string };
@@ -15,23 +12,16 @@
 
   const { path, webhook }: Props = $props();
 
-  let curl = $derived(
-    webhook
-      ? `curl -X POST -H "Authorization: Bearer ${webhook.token}" ${webhook.url}`
-      : ''
-  );
-
-  const regenerate = async () => {
-    const res = await regenerateAppWebhook({ path });
-    if (res.error) return { error: 'Failed to regenerate the token' };
-    toast.success('New token generated, the old one no longer works.');
-    await invalidate(`/api/apps/${path.name}/webhook`);
-  };
+  let steps = $derived(webhook ? workflow(webhook, path.name) : '');
+  let command = $derived(webhook ? curl(webhook) : '');
 </script>
 
 <p class="text-muted-foreground mb-4 text-sm">
   A POST to the webhook pulls the image tag again and redeploys the app if the
-  image changed, e.g. as the last step of a CI pipeline.
+  image changed, e.g. as the last step of a CI pipeline. It logs in with an
+  <a class="underline" href="/registry/tokens">access token</a> that may
+  redeploy this app. A JSON body <code>{'{ "tag": "v2" }'}</code> deploys that tag
+  of the app's registry image.
 </p>
 {#if webhook}
   <div class="grid max-w-3xl gap-3">
@@ -40,36 +30,26 @@
       <Input id="webhook-url" readonly value={webhook.url} class="font-mono" />
       <CopyButton text={webhook.url} />
     </div>
-    <label class="text-sm" for="webhook-token">Token</label>
-    <div class="flex min-w-0 gap-2">
-      <Input
-        id="webhook-token"
+    <label class="text-sm" for="webhook-workflow">
+      GitHub Actions steps, with the token in the secret
+      <code>KUIPER_TOKEN</code>
+    </label>
+    <div class="flex min-w-0 items-start gap-2">
+      <Textarea
+        id="webhook-workflow"
         readonly
-        type="password"
-        value={webhook.token}
+        value={steps}
+        rows={steps.split('\n').length}
         class="font-mono"
       />
-      <CopyButton text={webhook.token} />
+      <CopyButton text={steps} />
     </div>
     <label class="text-sm" for="webhook-curl">Example</label>
     <div class="flex min-w-0 gap-2">
-      <Input id="webhook-curl" readonly value={curl} class="font-mono" />
-      <CopyButton text={curl} />
-    </div>
-    <div>
-      <FormDialog
-        title="Regenerate Token"
-        description="The current token stops working immediately."
-        confirm="Regenerate"
-        confirmVariant="destructive"
-        trigger={{ text: 'Regenerate token', variant: 'outline' }}
-        triggerInner={undefined}
-        onsubmit={regenerate}
-        schema={z.object({})}
-        confirmIcon={RotateCcw}
-      />
+      <Input id="webhook-curl" readonly value={command} class="font-mono" />
+      <CopyButton text={command} />
     </div>
   </div>
 {:else}
-  <p>The webhook token is not created yet.</p>
+  <p>The webhook is not available.</p>
 {/if}
