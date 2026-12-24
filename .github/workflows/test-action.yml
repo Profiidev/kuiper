@@ -68,7 +68,9 @@ jobs:
           tags: ${{ steps.kuiper.outputs.image }}
 
       - name: Verify the push
-        run: curl -sf "http://localhost:5000/v2/web/manifests/${{ github.sha }}" -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json'
+        run: |
+          curl -sf "http://localhost:5000/v2/web/manifests/${{ github.sha }}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json'
       # the post step of the action redeploys; the mock answers 400 to a wrong request, which
       # fails the job
 
