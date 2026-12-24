@@ -14,11 +14,15 @@
   const { data } = $props();
 
   let host = $state('');
+  let appNames: string[] = $state([]);
   let releasing: RepositoryInfo | undefined = $state();
   let releaseOpen = $state(false);
 
   $effect(() => {
     data.registry.then((h) => (host = h));
+  });
+  $effect(() => {
+    data.apps.then((a) => (appNames = a.map((app) => app.name)));
   });
 
   let rows = $derived(data.images.then(repositoryRows));
@@ -49,6 +53,7 @@
     <PushButton
       {host}
       name="<app>"
+      names={appNames}
       class="ml-auto shrink-0"
       description="Log in with an access token as the password, then push to the name of your app. Without an app the name is reserved for you until you create it."
     />

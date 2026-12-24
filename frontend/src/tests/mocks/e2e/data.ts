@@ -234,6 +234,25 @@ export const appDetails = {
   uid: 'app-web'
 };
 
+export const recentDeploys = {
+  default: [
+    {
+      app: 'web',
+      at: '2026-01-02T00:00:00Z',
+      digest: `sha256:${'a'.repeat(64)}`,
+      image: 'registry.example.com/web:1',
+      reason: 'Redeploy'
+    },
+    {
+      app: 'broken',
+      at: '2026-01-01T00:00:00Z',
+      image: 'nginx:1',
+      reason: 'Created'
+    }
+  ],
+  empty: [] as unknown[]
+};
+
 export const providers = [
   {
     default: true,

@@ -4,6 +4,7 @@ import {
   getAppWebhook,
   listAppEvents,
   listAppPods,
+  listApps,
   listPrincipals,
   listProviders,
   listPullSecrets,
@@ -22,6 +23,7 @@ export const load: PageLoad = ({ fetch, params }) => {
   const path = { name: params.name };
   return {
     app: getApp({ fetch, path }),
+    apps: listApps({ fetch }).then(({ data }) => data ?? []),
     events: listAppEvents({ fetch, path }).then(({ data }) => data ?? []),
     images: listRegistryImages({ fetch }).then(
       ({ data }) => data?.find((r) => r.name === params.name)?.images ?? []

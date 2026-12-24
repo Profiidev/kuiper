@@ -101,6 +101,9 @@ export const handlers = [
   // Apps.
   gen.handleListApps(({ cookies }) => j(data.apps[scn(cookies)])),
   // Before getApp: its `{name}` matches these paths too.
+  gen.handleListRecentDeploys(({ cookies }) =>
+    j(data.recentDeploys[scn(cookies)])
+  ),
   gen.handleListProviders(() => j(data.providers)),
   gen.handleListStorageClasses(() => j(data.storageClasses)),
   gen.handleListPullSecrets(() => j(data.pullSecrets)),

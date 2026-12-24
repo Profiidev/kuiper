@@ -485,6 +485,17 @@ export type ProviderInfo = {
   variant: string;
 };
 
+export type RecentDeploy = {
+  app: string;
+  /**
+   * RFC 3339 time of the deploy.
+   */
+  at: string;
+  digest?: string | null;
+  image: string;
+  reason: string;
+};
+
 export type RegistryInfo = {
   /**
    * Host of the registry for image names, `None` if it is disabled.
@@ -2084,6 +2095,31 @@ export type ListAppsResponses = {
 };
 
 export type ListAppsResponse = ListAppsResponses[keyof ListAppsResponses];
+
+export type ListRecentDeploysData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/apps/deploys';
+};
+
+export type ListRecentDeploysErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type ListRecentDeploysResponses = {
+  200: Array<RecentDeploy>;
+};
+
+export type ListRecentDeploysResponse =
+  ListRecentDeploysResponses[keyof ListRecentDeploysResponses];
 
 export type CreateAppData = {
   body: CreateApp;

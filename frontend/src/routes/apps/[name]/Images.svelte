@@ -1,20 +1,25 @@
 <script lang="ts">
-  import type { ImageInfo } from '#lib/client/index.ts';
+  import type { AppInfo, ImageInfo } from '#lib/client/index.ts';
   import ImageList from '#routes/registry/ImageList.svelte';
   import PushButton from '#routes/registry/PushButton.svelte';
 
   interface Props {
     name: string;
+    apps: Promise<AppInfo[]>;
     images: Promise<ImageInfo[]>;
     registry: Promise<string>;
   }
 
-  const { name, images, registry }: Props = $props();
+  const { name, apps, images, registry }: Props = $props();
 
   let host = $state('');
+  let appNames: string[] = $state([]);
 
   $effect(() => {
     registry.then((h) => (host = h));
+  });
+  $effect(() => {
+    apps.then((a) => (appNames = a.map((app) => app.name)));
   });
 </script>
 
@@ -27,6 +32,7 @@
     <PushButton
       {host}
       {name}
+      names={appNames}
       class="ml-auto shrink-0"
       description={`Log in with an access token as the password, then push to ${host}/${name}.`}
     />
