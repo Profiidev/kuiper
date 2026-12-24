@@ -11,9 +11,10 @@
   import { ago } from '../spec';
 
   interface Props {
-    app: AppDetails;
-    pods: PodInfo[];
-    events: EventInfo[];
+    /** Undefined while loading, like the lists. */
+    app?: AppDetails;
+    pods?: PodInfo[];
+    events?: EventInfo[];
   }
 
   const { app, pods, events }: Props = $props();
@@ -32,14 +33,14 @@
       <ScrollArea class="h-full">
         <div class="space-y-2 text-sm">
           <p class="break-all">
-            Image: <span class="font-mono">{app.spec.image}</span>
+            Image: <span class="font-mono">{app?.spec.image ?? '-'}</span>
           </p>
           <p class="break-all">
-            Digest: <span class="font-mono">{app.status.digest ?? '-'}</span>
+            Digest: <span class="font-mono">{app?.status.digest ?? '-'}</span>
           </p>
           <div>
             URLs:
-            {#each app.status.urls ?? [] as url (url)}
+            {#each app?.status.urls ?? [] as url (url)}
               <a
                 class="ml-1 underline"
                 href={url}
@@ -64,7 +65,7 @@
       <ScrollArea class="h-full">
         <div>
           <ul class="divide-y text-sm">
-            {#each app.status.conditions ?? [] as condition (condition.type)}
+            {#each app?.status.conditions ?? [] as condition (condition.type)}
               {@const ok = condition.status === 'True'}
               <li
                 class="flex gap-3 py-2.5 first:pt-0 last:pb-0"
@@ -95,7 +96,9 @@
                 </div>
               </li>
             {:else}
-              <li class="text-muted-foreground">Not reconciled yet</li>
+              <li class="text-muted-foreground">
+                {app ? 'Not reconciled yet' : 'Loading...'}
+              </li>
             {/each}
           </ul>
         </div>
@@ -119,7 +122,7 @@
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {#each pods as pod (pod.name)}
+              {#each pods ?? [] as pod (pod.name)}
                 <Table.Row>
                   <Table.Cell class="font-mono">{pod.name}</Table.Cell>
                   <Table.Cell>{pod.phase}</Table.Cell>
@@ -129,7 +132,7 @@
               {:else}
                 <Table.Row>
                   <Table.Cell colspan={4} class="text-muted-foreground">
-                    No pods
+                    {pods ? 'No pods' : 'Loading...'}
                   </Table.Cell>
                 </Table.Row>
               {/each}
@@ -147,7 +150,7 @@
       <ScrollArea class="h-full">
         <div>
           <ul class="divide-y text-sm">
-            {#each events as event, i (i)}
+            {#each events ?? [] as event, i (i)}
               {@const warning = event.type === 'Warning'}
               <li
                 class="flex gap-3 py-2.5 first:pt-0 last:pb-0"
@@ -181,7 +184,9 @@
                 </div>
               </li>
             {:else}
-              <li class="text-muted-foreground">No events</li>
+              <li class="text-muted-foreground">
+                {events ? 'No events' : 'Loading...'}
+              </li>
             {/each}
           </ul>
         </div>

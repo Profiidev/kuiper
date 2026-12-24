@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
-  import { Input } from '@profidev/pleiades/components/ui/input';
+  import { Snippet } from '@profidev/pleiades/components/ui-extra/snippet';
   import * as Select from '@profidev/pleiades/components/ui/select';
   import { PLACEHOLDER, pushCommands } from './format';
 
@@ -40,9 +39,8 @@
     </div>
   {/if}
   {#each pushCommands(host, selected) as command (command)}
-    <div class="flex min-w-0 items-center gap-2">
-      <Input readonly value={command} class="font-mono" aria-label="Command" />
-      <CopyButton text={command} />
+    <div class="min-w-0" role="group" aria-label="Command">
+      <Snippet class="h-8 justify-center rounded-lg py-0" text={command} />
     </div>
   {/each}
 </div>

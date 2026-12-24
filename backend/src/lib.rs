@@ -96,7 +96,8 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
   router = mail::state(router, &db, &config).await;
   let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;
   let registry = registry::state(&config, &db).await;
-  let (apps_router, kube) = apps::state(router, &config, updater.clone(), registry.clone()).await;
+  let (apps_router, kube) =
+    apps::state(router, &config, updater.clone(), registry.clone(), &db).await;
   router = registry::layer(apps_router, registry, &db, kube);
 
   router

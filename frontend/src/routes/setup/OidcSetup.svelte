@@ -7,7 +7,7 @@
   import FormSwitch from '@profidev/pleiades/components/form/form-switch.svelte';
   import FormInputTooltip from '@profidev/pleiades/components/form/form-input-tooltip.svelte';
   import { Label } from '@profidev/pleiades/components/ui/label';
-  import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
+  import { Snippet } from '@profidev/pleiades/components/ui-extra/snippet';
 
   let {
     initialValue,
@@ -85,14 +85,12 @@
       placeholder="groups"
       disabled={data?.from_env.includes('oidc_group_claim')}
     />
-    <Label for="callback-url">Callback URL</Label>
-    <CopyButton
-      class="my-2 max-h-8 grow justify-start"
-      id="callback-url"
-      text={`${data?.site_url}api/auth/oidc/callback`}
-      variant="outline"
-    >
-      <span class="truncate">{`${data?.site_url}api/auth/oidc/callback`}</span>
-    </CopyButton>
+    <Label id="callback-url">Callback URL</Label>
+    <div class="my-2" role="group" aria-labelledby="callback-url">
+      <Snippet
+        class="h-8 justify-center rounded-lg py-0"
+        text={`${data?.site_url}api/auth/oidc/callback`}
+      />
+    </div>
   {/snippet}
 </BaseForm>

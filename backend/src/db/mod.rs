@@ -1,19 +1,26 @@
 use centaurus::db::init::Connection;
 
 use access_token::AccessTokenTable;
+use app::AppTable;
 use registry::RegistryTable;
 
-mod access_token;
+pub mod access_token;
+mod app;
 mod registry;
 
 pub trait DBTrait {
   fn access_token(&self) -> AccessTokenTable<'_>;
+  fn app(&self) -> AppTable<'_>;
   fn registry(&self) -> RegistryTable<'_>;
 }
 
 impl DBTrait for Connection {
   fn access_token(&self) -> AccessTokenTable<'_> {
     AccessTokenTable::new(self)
+  }
+
+  fn app(&self) -> AppTable<'_> {
+    AppTable::new(self)
   }
 
   fn registry(&self) -> RegistryTable<'_> {
@@ -111,7 +118,7 @@ pub(crate) mod test {
       .unwrap();
     conn
       .access_token()
-      .create(user, "ci".into(), "token-hash".into(), None)
+      .create(user, "ci".into(), "token-hash".into(), None, None)
       .await
       .unwrap();
     assert!(conn.registry().reserve("web", user).await.unwrap());
@@ -199,7 +206,7 @@ pub(crate) mod test {
     let owner = user(&conn, "ci").await;
     conn
       .access_token()
-      .create(owner, "ci".into(), "hash".into(), None)
+      .create(owner, "ci".into(), "hash".into(), None, None)
       .await
       .unwrap();
     let last_used = async || {
@@ -248,6 +255,99 @@ pub(crate) mod test {
     assert!(
       last_used().await.unwrap() > old,
       "not written after 5 minutes"
+    );
+    let _ = std::fs::remove_file(path);
+  }
+
+  #[tokio::test]
+  async fn deleted_apps_take_their_token_rules() {
+    use super::{DBTrait, access_token::AppRule};
+    let (conn, _path) = sqlite_db().await;
+    let alice = user(&conn, "alice").await;
+    let rule = |app: &str| AppRule {
+      app: app.into(),
+      pull: true,
+      push: true,
+      delete: false,
+      redeploy: true,
+    };
+    // adding a known app again changes nothing
+    for app in ["web", "api", "web"] {
+      conn.app().ensure(app).await.unwrap();
+    }
+    assert_eq!(
+      conn
+        .app()
+        .existing(&["web".into(), "gone".into()])
+        .await
+        .unwrap(),
+      vec!["web".to_string()]
+    );
+    // a rule needs its app
+    assert!(
+      conn
+        .access_token()
+        .create(alice, "x".into(), "h0".into(), None, Some(&[rule("gone")]))
+        .await
+        .is_err()
+    );
+    conn
+      .access_token()
+      .create(
+        alice,
+        "ci".into(),
+        "h1".into(),
+        None,
+        Some(&[rule("web"), rule("api")]),
+      )
+      .await
+      .unwrap();
+
+    conn.app().delete("web").await.unwrap();
+    let tokens = conn.access_token().list(alice).await.unwrap();
+    let apps: Vec<String> = tokens[0].1.iter().map(|r| r.app.clone()).collect();
+    assert_eq!(apps, ["api"]);
+  }
+
+  #[tokio::test]
+  async fn delete_expired_removes_only_own_expired_tokens() {
+    use super::DBTrait;
+    let (conn, path) = sqlite_db().await;
+    let (alice, bob) = (user(&conn, "alice").await, user(&conn, "bob").await);
+    let past = Some(chrono::Utc::now().fixed_offset() - chrono::TimeDelta::minutes(1));
+    let future = Some(chrono::Utc::now().fixed_offset() + chrono::TimeDelta::days(1));
+    let tokens = conn.access_token();
+    tokens
+      .create(alice, "old".into(), "a1".into(), past, None)
+      .await
+      .unwrap();
+    tokens
+      .create(alice, "new".into(), "a2".into(), future, None)
+      .await
+      .unwrap();
+    tokens
+      .create(alice, "never".into(), "a3".into(), None, None)
+      .await
+      .unwrap();
+    tokens
+      .create(bob, "old".into(), "b1".into(), past, None)
+      .await
+      .unwrap();
+
+    assert_eq!(tokens.delete_expired(alice).await.unwrap(), 1);
+    let mut left: Vec<String> = tokens
+      .list(alice)
+      .await
+      .unwrap()
+      .into_iter()
+      .map(|(t, _)| t.name)
+      .collect();
+    left.sort();
+    assert_eq!(left, ["never", "new"]);
+    assert_eq!(
+      tokens.list(bob).await.unwrap().len(),
+      1,
+      "other users keep theirs"
     );
     let _ = std::fs::remove_file(path);
   }

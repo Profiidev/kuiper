@@ -64,7 +64,10 @@ test('overview lists images and pushes via the dialog', async ({ page }) => {
 
   await main.getByRole('button', { exact: true, name: 'Push' }).click();
   const dialog = page.getByRole('dialog');
-  const push = dialog.getByRole('textbox', { name: 'Command' }).last();
+  const push = dialog
+    .getByRole('group', { name: 'Command' })
+    .getByRole('textbox')
+    .last();
   await expect(push).toHaveValue(
     'docker push registry.example.com/<app>:latest'
   );

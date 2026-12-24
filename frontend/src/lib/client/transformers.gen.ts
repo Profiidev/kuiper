@@ -2,9 +2,12 @@
 
 import type {
   CreateAccessTokenResponse,
+  GetAccessTokenResponse,
   GetAppResponse,
   ListAccessTokensResponse,
   ListRegistryImagesResponse,
+  RegenerateAccessTokenResponse,
+  UpdateAccessTokenResponse,
   UpdateAppResponse
 } from './types.gen';
 
@@ -79,6 +82,27 @@ const createTokenResSchemaResponseTransformer = (data: any) => {
 export const createAccessTokenResponseTransformer = async (
   data: any
 ): Promise<CreateAccessTokenResponse> => {
+  data = createTokenResSchemaResponseTransformer(data);
+  return data;
+};
+
+export const getAccessTokenResponseTransformer = async (
+  data: any
+): Promise<GetAccessTokenResponse> => {
+  data = tokenInfoSchemaResponseTransformer(data);
+  return data;
+};
+
+export const updateAccessTokenResponseTransformer = async (
+  data: any
+): Promise<UpdateAccessTokenResponse> => {
+  data = tokenInfoSchemaResponseTransformer(data);
+  return data;
+};
+
+export const regenerateAccessTokenResponseTransformer = async (
+  data: any
+): Promise<RegenerateAccessTokenResponse> => {
   data = createTokenResSchemaResponseTransformer(data);
   return data;
 };

@@ -16,6 +16,7 @@ pub struct Model {
   pub created_at: DateTimeWithTimeZone,
   pub expires_at: Option<DateTimeWithTimeZone>,
   pub last_used_at: Option<DateTimeWithTimeZone>,
+  pub restricted: bool,
   #[sea_orm(
     belongs_to,
     from = "user_id",
@@ -24,6 +25,8 @@ pub struct Model {
     on_delete = "Cascade"
   )]
   pub user: BelongsTo<super::user::Entity>,
+  #[sea_orm(has_many)]
+  pub access_token_app_rules: HasMany<super::access_token_app_rule::Entity>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

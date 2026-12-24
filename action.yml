@@ -1,0 +1,35 @@
+name: Kuiper deploy
+description: Log in to the Kuiper registry, name the image of an app and redeploy it
+
+inputs:
+  url:
+    description: The URL of the Kuiper instance, needed to redeploy
+    required: false
+  registry:
+    description: The host of the Kuiper registry, needed to log in and push
+    required: false
+  token:
+    description: An access token of Kuiper that may push and redeploy the app
+    required: false
+  app:
+    description: The name of the app
+    required: false
+  tag:
+    description: The image tag to push and deploy, latest if empty
+    required: false
+  deploy:
+    description: >-
+      When to redeploy: auto (after the job if the registry is given, else right away),
+      main (right away), post (after the job) or false (never)
+    required: false
+    default: auto
+
+outputs:
+  image:
+    description: The image of the app on the Kuiper registry, for docker/build-push-action tags
+
+runs:
+  using: node24
+  main: action/dist/index.cjs
+  post: action/dist/index.cjs
+  post-if: success()

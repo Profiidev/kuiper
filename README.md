@@ -15,6 +15,8 @@ app.
 - `backend/` axum backend with the API, the users/groups/settings of the template and the
   operator in `backend/src/k8s/`
 - `frontend/` SvelteKit UI
+- `action/` the GitHub Action (`action.yml`), its bundle `action/dist/index.cjs` is committed:
+  run `npm run build` in `action/` after changes
 - `backend/tests/k8s-samples.yaml` one provider of every kind and an app that uses them
 
 ## Development
@@ -142,14 +144,41 @@ the bucket.
 ## Redeploy webhook
 
 Kuiper pins the image to its digest. A redeploy resolves the tag again and rolls the pods only
-when the digest changed:
+when the digest changed. It logs in with an access token (see below) that may redeploy the app:
 
 ```sh
-curl -X POST -H "Authorization: Bearer $TOKEN" https://kuiper.example.com/api/webhook/<app>
+curl -X POST -H "Authorization: Bearer $KUIPER_TOKEN" https://kuiper.example.com/api/webhook/<app>
 ```
 
-The token is in the Secret `<app>-webhook` and on the Webhook tab of the app, where it can be
-regenerated. Private registries use the `imagePullSecrets` of the app.
+The body `{ "tag": "v2" }` first points an app whose image is on the built-in registry at that
+tag. The Webhook tab of an app shows the URL and ready workflow steps. Private registries use the
+`imagePullSecrets` of the app.
+
+### GitHub Action
+
+The action logs in to the built-in registry, names the image of the app for
+`docker/build-push-action` and redeploys after the job succeeded. It only does what its inputs
+allow: without `registry` it only redeploys, right away; without `url` it only logs in.
+
+```yaml
+- uses: profiidev/kuiper@v0
+  id: kuiper
+  with:
+    url: https://kuiper.example.com
+    registry: registry.example.com
+    token: ${{ secrets.KUIPER_TOKEN }}
+    app: web
+    tag: ${{ github.sha }} # latest if empty
+- uses: docker/setup-buildx-action@v4
+- uses: docker/build-push-action@v7
+  with:
+    push: true
+    tags: ${{ steps.kuiper.outputs.image }}
+```
+
+`deploy` picks when to redeploy: `auto` (default: after the job with a registry, else right
+away), `main`, `post` or `false`. The action does not log out again, like `docker/login-action`
+with `logout: false`; use ephemeral runners or log out yourself on shared ones.
 
 ## Built-in registry
 
@@ -158,7 +187,9 @@ the images (in S3 with the Helm chart), Kuiper hands out the tokens Zot checks:
 
 - Users log in with a personal access token from the Registry page, never with their password:
   `docker login registry.example.com -u token` with the token as the password. A token can pull,
-  push and delete the images of every app its user can access.
+  push, delete and redeploy every app its user can access, or be limited to some apps with a
+  rule per app that allows each of these actions. Rules name existing apps and are removed with
+  their app, so a limited token can not reserve a new name. The same tokens log in to the webhook.
 - App `web` owns only the repository `web` and may only use that image of the registry. Apps with
   an image of the registry get the pull secret `<app>-registry` by themselves, it can only pull
   their own image.

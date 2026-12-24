@@ -10,9 +10,12 @@ import type {
 import { client } from './client.gen';
 import {
   createAccessTokenResponseTransformer,
+  getAccessTokenResponseTransformer,
   getAppResponseTransformer,
   listAccessTokensResponseTransformer,
   listRegistryImagesResponseTransformer,
+  regenerateAccessTokenResponseTransformer,
+  updateAccessTokenResponseTransformer,
   updateAppResponseTransformer
 } from './transformers.gen';
 import type {
@@ -23,7 +26,6 @@ import type {
   AuthenticateErrors,
   AvatarByIdData,
   AvatarByIdErrors,
-  AvatarByIdResponses,
   ChangeUserEmailData,
   ChangeUserEmailErrors,
   ChangeUserEmailResponses,
@@ -53,6 +55,9 @@ import type {
   DeleteAppData,
   DeleteAppErrors,
   DeleteAppResponses,
+  DeleteExpiredAccessTokensData,
+  DeleteExpiredAccessTokensErrors,
+  DeleteExpiredAccessTokensResponses,
   DeleteGroupData,
   DeleteGroupErrors,
   DeleteGroupResponses,
@@ -68,6 +73,9 @@ import type {
   EditUserData,
   EditUserErrors,
   EditUserResponses,
+  GetAccessTokenData,
+  GetAccessTokenErrors,
+  GetAccessTokenResponses,
   GetAppData,
   GetAppErrors,
   GetAppResponses,
@@ -115,9 +123,6 @@ import type {
   ListAppsData,
   ListAppsErrors,
   ListAppsResponses,
-  ListRecentDeploysData,
-  ListRecentDeploysErrors,
-  ListRecentDeploysResponses,
   ListGroupsData,
   ListGroupsErrors,
   ListGroupsResponses,
@@ -133,6 +138,9 @@ import type {
   ListPullSecretsData,
   ListPullSecretsErrors,
   ListPullSecretsResponses,
+  ListRecentDeploysData,
+  ListRecentDeploysErrors,
+  ListRecentDeploysResponses,
   ListRegistryImagesData,
   ListRegistryImagesErrors,
   ListRegistryImagesResponses,
@@ -153,9 +161,9 @@ import type {
   RedeployAppData,
   RedeployAppErrors,
   RedeployAppResponses,
-  RegenerateAppWebhookData,
-  RegenerateAppWebhookErrors,
-  RegenerateAppWebhookResponses,
+  RegenerateAccessTokenData,
+  RegenerateAccessTokenErrors,
+  RegenerateAccessTokenResponses,
   RegistryInfoData,
   RegistryInfoResponses,
   ReleaseReservationData,
@@ -191,6 +199,9 @@ import type {
   TestTokenData,
   TriggerWebhookData,
   TriggerWebhookErrors,
+  UpdateAccessTokenData,
+  UpdateAccessTokenErrors,
+  UpdateAccessTokenResponses,
   UpdateAccountData,
   UpdateAccountErrors,
   UpdateAccountResponses,
@@ -202,7 +213,6 @@ import type {
   UpdateAvatarResponses,
   UpdatePasswordData,
   UpdatePasswordErrors,
-  UpdatePasswordResponses,
   UserInfoData,
   UserInfoErrors,
   UserInfoResponses
@@ -323,12 +333,8 @@ export const authConfig = <ThrowOnError extends boolean = false>(
 
 export const updatePassword = <ThrowOnError extends boolean = false>(
   options: Options<UpdatePasswordData, ThrowOnError>
-): RequestResult<UpdatePasswordResponses, UpdatePasswordErrors, ThrowOnError> =>
-  (options.client ?? client).post<
-    UpdatePasswordResponses,
-    UpdatePasswordErrors,
-    ThrowOnError
-  >({
+): RequestResult<unknown, UpdatePasswordErrors, ThrowOnError> =>
+  (options.client ?? client).post<unknown, UpdatePasswordErrors, ThrowOnError>({
     url: '/api/user/account/password',
     ...options,
     headers: {
@@ -357,22 +363,6 @@ export const startEmailChange = <ThrowOnError extends boolean = false>(
     }
   });
 
-export const updateAccount = <ThrowOnError extends boolean = false>(
-  options: Options<UpdateAccountData, ThrowOnError>
-): RequestResult<UpdateAccountResponses, UpdateAccountErrors, ThrowOnError> =>
-  (options.client ?? client).post<
-    UpdateAccountResponses,
-    UpdateAccountErrors,
-    ThrowOnError
-  >({
-    url: '/api/user/account/update',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...options.headers
-    }
-  });
-
 export const confirmEmailChange = <ThrowOnError extends boolean = false>(
   options: Options<ConfirmEmailChangeData, ThrowOnError>
 ): RequestResult<
@@ -386,6 +376,22 @@ export const confirmEmailChange = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({
     url: '/api/user/account/email_change_confirm',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const updateAccount = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccountData, ThrowOnError>
+): RequestResult<UpdateAccountResponses, UpdateAccountErrors, ThrowOnError> =>
+  (options.client ?? client).post<
+    UpdateAccountResponses,
+    UpdateAccountErrors,
+    ThrowOnError
+  >({
+    url: '/api/user/account/update',
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -419,12 +425,11 @@ export const info = <ThrowOnError extends boolean = false>(
 
 export const avatarById = <ThrowOnError extends boolean = false>(
   options: Options<AvatarByIdData, ThrowOnError>
-): RequestResult<AvatarByIdResponses, AvatarByIdErrors, ThrowOnError> =>
-  (options.client ?? client).get<
-    AvatarByIdResponses,
-    AvatarByIdErrors,
-    ThrowOnError
-  >({ url: '/api/user/info/avatar/{uuid}', ...options });
+): RequestResult<unknown, AvatarByIdErrors, ThrowOnError> =>
+  (options.client ?? client).get<unknown, AvatarByIdErrors, ThrowOnError>({
+    url: '/api/user/info/avatar/{uuid}',
+    ...options
+  });
 
 export const resetUserAvatar = <ThrowOnError extends boolean = false>(
   options: Options<ResetUserAvatarData, ThrowOnError>
@@ -802,19 +807,6 @@ export const listApps = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({ url: '/api/apps', ...options });
 
-export const listRecentDeploys = <ThrowOnError extends boolean = false>(
-  options?: Options<ListRecentDeploysData, ThrowOnError>
-): RequestResult<
-  ListRecentDeploysResponses,
-  ListRecentDeploysErrors,
-  ThrowOnError
-> =>
-  (options?.client ?? client).get<
-    ListRecentDeploysResponses,
-    ListRecentDeploysErrors,
-    ThrowOnError
-  >({ url: '/api/apps/deploys', ...options });
-
 export const createApp = <ThrowOnError extends boolean = false>(
   options: Options<CreateAppData, ThrowOnError>
 ): RequestResult<CreateAppResponses, CreateAppErrors, ThrowOnError> =>
@@ -830,6 +822,19 @@ export const createApp = <ThrowOnError extends boolean = false>(
       ...options.headers
     }
   });
+
+export const listRecentDeploys = <ThrowOnError extends boolean = false>(
+  options?: Options<ListRecentDeploysData, ThrowOnError>
+): RequestResult<
+  ListRecentDeploysResponses,
+  ListRecentDeploysErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListRecentDeploysResponses,
+    ListRecentDeploysErrors,
+    ThrowOnError
+  >({ url: '/api/apps/deploys', ...options });
 
 export const listPrincipals = <ThrowOnError extends boolean = false>(
   options?: Options<ListPrincipalsData, ThrowOnError>
@@ -971,25 +976,16 @@ export const getAppWebhook = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({ url: '/api/apps/{name}/webhook', ...options });
 
-export const regenerateAppWebhook = <ThrowOnError extends boolean = false>(
-  options: Options<RegenerateAppWebhookData, ThrowOnError>
-): RequestResult<
-  RegenerateAppWebhookResponses,
-  RegenerateAppWebhookErrors,
-  ThrowOnError
-> =>
-  (options.client ?? client).post<
-    RegenerateAppWebhookResponses,
-    RegenerateAppWebhookErrors,
-    ThrowOnError
-  >({ url: '/api/apps/{name}/webhook', ...options });
-
 export const triggerWebhook = <ThrowOnError extends boolean = false>(
   options: Options<TriggerWebhookData, ThrowOnError>
 ): RequestResult<unknown, TriggerWebhookErrors, ThrowOnError> =>
   (options.client ?? client).post<unknown, TriggerWebhookErrors, ThrowOnError>({
     url: '/api/webhook/{name}',
-    ...options
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
   });
 
 export const registryInfo = <ThrowOnError extends boolean = false>(
@@ -1037,6 +1033,19 @@ export const createAccessToken = <ThrowOnError extends boolean = false>(
     }
   });
 
+export const deleteExpiredAccessTokens = <ThrowOnError extends boolean = false>(
+  options?: Options<DeleteExpiredAccessTokensData, ThrowOnError>
+): RequestResult<
+  DeleteExpiredAccessTokensResponses,
+  DeleteExpiredAccessTokensErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).delete<
+    DeleteExpiredAccessTokensResponses,
+    DeleteExpiredAccessTokensErrors,
+    ThrowOnError
+  >({ url: '/api/registry/tokens/expired', ...options });
+
 export const deleteAccessToken = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAccessTokenData, ThrowOnError>
 ): RequestResult<
@@ -1049,6 +1058,57 @@ export const deleteAccessToken = <ThrowOnError extends boolean = false>(
     DeleteAccessTokenErrors,
     ThrowOnError
   >({ url: '/api/registry/tokens/{id}', ...options });
+
+export const getAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<GetAccessTokenData, ThrowOnError>
+): RequestResult<GetAccessTokenResponses, GetAccessTokenErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetAccessTokenResponses,
+    GetAccessTokenErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getAccessTokenResponseTransformer,
+    url: '/api/registry/tokens/{id}',
+    ...options
+  });
+
+export const updateAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<UpdateAccessTokenData, ThrowOnError>
+): RequestResult<
+  UpdateAccessTokenResponses,
+  UpdateAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).put<
+    UpdateAccessTokenResponses,
+    UpdateAccessTokenErrors,
+    ThrowOnError
+  >({
+    responseTransformer: updateAccessTokenResponseTransformer,
+    url: '/api/registry/tokens/{id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
+    }
+  });
+
+export const regenerateAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<RegenerateAccessTokenData, ThrowOnError>
+): RequestResult<
+  RegenerateAccessTokenResponses,
+  RegenerateAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RegenerateAccessTokenResponses,
+    RegenerateAccessTokenErrors,
+    ThrowOnError
+  >({
+    responseTransformer: regenerateAccessTokenResponseTransformer,
+    url: '/api/registry/tokens/{id}/regenerate',
+    ...options
+  });
 
 export const deleteRegistryImage = <ThrowOnError extends boolean = false>(
   options: Options<DeleteRegistryImageData, ThrowOnError>

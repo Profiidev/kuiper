@@ -1,75 +1,52 @@
 <script lang="ts">
-  import RotateCcw from '@lucide/svelte/icons/rotate-ccw';
-  import FormDialog from '@profidev/pleiades/components/form/form-dialog.svelte';
-  import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
-  import { Input } from '@profidev/pleiades/components/ui/input';
-  import { toast } from '@profidev/pleiades/components/util/general';
-  import { invalidate } from '$app/navigation';
-  import z from 'zod';
-  import { type Webhook, regenerateAppWebhook } from '#lib/client/index.ts';
+  import { Snippet } from '@profidev/pleiades/components/ui-extra/snippet';
+  import type { Webhook } from '#lib/client/index.ts';
+  import InfoTip from '../fields/InfoTip.svelte';
+  import { curl, workflow } from './webhook';
 
   interface Props {
     path: { name: string };
-    webhook?: Webhook;
+    /** Undefined while loading, null if it is not available. */
+    webhook?: Webhook | null;
   }
 
   const { path, webhook }: Props = $props();
 
-  let curl = $derived(
-    webhook
-      ? `curl -X POST -H "Authorization: Bearer ${webhook.token}" ${webhook.url}`
-      : ''
-  );
-
-  const regenerate = async () => {
-    const res = await regenerateAppWebhook({ path });
-    if (res.error) return { error: 'Failed to regenerate the token' };
-    toast.success('New token generated, the old one no longer works.');
-    await invalidate(`/api/apps/${path.name}/webhook`);
-  };
+  let steps = $derived(webhook ? workflow(webhook, path.name) : 'Loading...');
+  let command = $derived(webhook ? curl(webhook) : 'Loading...');
 </script>
 
-<p class="text-muted-foreground mb-4 text-sm">
-  A POST to the webhook pulls the image tag again and redeploys the app if the
-  image changed, e.g. as the last step of a CI pipeline.
-</p>
-{#if webhook}
+{#if webhook !== null}
   <div class="grid max-w-3xl gap-3">
-    <label class="text-sm" for="webhook-url">URL</label>
-    <div class="flex min-w-0 gap-2">
-      <Input id="webhook-url" readonly value={webhook.url} class="font-mono" />
-      <CopyButton text={webhook.url} />
-    </div>
-    <label class="text-sm" for="webhook-token">Token</label>
-    <div class="flex min-w-0 gap-2">
-      <Input
-        id="webhook-token"
-        readonly
-        type="password"
-        value={webhook.token}
-        class="font-mono"
+    <div class="flex items-center gap-2">
+      <span class="text-sm" id="webhook-url">URL</span>
+      <InfoTip
+        label="the webhook"
+        text={'A POST to the webhook pulls the image tag again and redeploys the app if the image changed, e.g. as the last step of a CI pipeline. It logs in with an access token that may redeploy this app. A JSON body { "tag": "v2" } deploys that tag of the app\'s registry image.'}
       />
-      <CopyButton text={webhook.token} />
     </div>
-    <label class="text-sm" for="webhook-curl">Example</label>
-    <div class="flex min-w-0 gap-2">
-      <Input id="webhook-curl" readonly value={curl} class="font-mono" />
-      <CopyButton text={curl} />
-    </div>
-    <div>
-      <FormDialog
-        title="Regenerate Token"
-        description="The current token stops working immediately."
-        confirm="Regenerate"
-        confirmVariant="destructive"
-        trigger={{ text: 'Regenerate token', variant: 'outline' }}
-        triggerInner={undefined}
-        onsubmit={regenerate}
-        schema={z.object({})}
-        confirmIcon={RotateCcw}
+    <div class="min-w-0" role="group" aria-labelledby="webhook-url">
+      <Snippet
+        class="h-8 justify-center rounded-lg py-0"
+        text={webhook?.url ?? 'Loading...'}
       />
+    </div>
+    <span class="text-sm" id="webhook-workflow">
+      GitHub Actions steps, with an
+      <a class="underline" href="/registry/tokens">access token</a> in the
+      secret <code>KUIPER_TOKEN</code>
+    </span>
+    <div class="min-w-0" role="group" aria-labelledby="webhook-workflow">
+      <Snippet
+        class="rounded-lg py-1.5 [&>button]:top-0.5 [&>button]:bottom-auto [&>button]:my-0"
+        text={steps.split('\n')}
+      />
+    </div>
+    <span class="text-sm" id="webhook-curl">Example</span>
+    <div class="min-w-0" role="group" aria-labelledby="webhook-curl">
+      <Snippet class="h-8 justify-center rounded-lg py-0" text={command} />
     </div>
   </div>
 {:else}
-  <p>The webhook token is not created yet.</p>
+  <p>The webhook is not available.</p>
 {/if}

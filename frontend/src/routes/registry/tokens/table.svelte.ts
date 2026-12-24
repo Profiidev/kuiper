@@ -4,7 +4,8 @@ import {
 } from '@profidev/pleiades/components/table/helpers.svelte';
 import { renderComponent } from '@tanstack/svelte-table';
 import type { TokenInfo } from '#lib/client/index.ts';
-import DeleteAction from '../DeleteAction.svelte';
+import TokenActions from './TokenActions.svelte';
+import { scope } from './schema.svelte';
 
 export const columns = ({
   deleteToken
@@ -12,6 +13,7 @@ export const columns = ({
   deleteToken: (token: TokenInfo) => void;
 }): TableColumnDef<TokenInfo>[] => [
   createColumn('name', 'Name'),
+  createColumn('rules', 'Apps', scope),
   createColumn('created_at', 'Created', (date: Date) => date.toLocaleString()),
   createColumn(
     'last_used_at',
@@ -26,8 +28,9 @@ export const columns = ({
   {
     accessorKey: 'actions',
     cell: ({ row }) =>
-      renderComponent(DeleteAction, {
-        label: `Delete ${row.original.name}`,
+      renderComponent(TokenActions, {
+        edit: `/registry/tokens/${row.original.id}`,
+        name: row.original.name,
         remove: () => deleteToken(row.original)
       }),
     enableHiding: false,

@@ -2,7 +2,8 @@
   import * as Table from '@profidev/pleiades/components/ui/table';
   import type { Deploy } from '#lib/client/index.ts';
 
-  const { history }: { history: Deploy[] } = $props();
+  // Undefined while loading
+  const { history }: { history?: Deploy[] } = $props();
 </script>
 
 <Table.Root>
@@ -15,7 +16,7 @@
     </Table.Row>
   </Table.Header>
   <Table.Body>
-    {#each history as deploy, i (i)}
+    {#each history ?? [] as deploy, i (i)}
       <Table.Row>
         <Table.Cell>{new Date(deploy.at).toLocaleString()}</Table.Cell>
         <Table.Cell>{deploy.reason}</Table.Cell>
@@ -27,7 +28,7 @@
     {:else}
       <Table.Row>
         <Table.Cell colspan={4} class="text-muted-foreground">
-          No deploys yet
+          {history ? 'No deploys yet' : 'Loading...'}
         </Table.Cell>
       </Table.Row>
     {/each}

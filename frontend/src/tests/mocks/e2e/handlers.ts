@@ -68,6 +68,10 @@ export const handlers = [
 
   gen.handleIsSetup(({ cookies }) => j(data.isSetupOf(cookies))),
   gen.handleGetOidcSettings(() => j(data.oidcSettings)),
+  gen.handleGetUserSettings(() => j({ from_env: [], settings: {} })),
+  gen.handleGetGeneralSettings(() =>
+    j({ site_url: 'https://kuiper.example/' })
+  ),
   gen.handleInfo(({ cookies }) =>
     data.isAnonymous(cookies)
       ? (new HttpResponse(null, { status: 401 }) as never)
@@ -126,9 +130,26 @@ export const handlers = [
   gen.handleCreateAccessToken(() =>
     j({ info: data.accessTokens[0], token: 'kpr_newtoken' })
   ),
+  // Before the delete of one token, whose `:id` would match `expired`
+  gen.handleDeleteExpiredAccessTokens(() => j({ deleted: 1 })),
   gen.handleDeleteAccessToken(() => new HttpResponse(null) as never),
-  gen.handleRegenerateAppWebhook(() =>
-    j({ ...data.webhook, token: 'new-token' })
+  gen.handleGetAccessToken(({ params }) => {
+    const token = data.accessTokens.find((t) => t.id === params.id);
+    return token
+      ? j(token)
+      : (new HttpResponse(null, { status: 404 }) as never);
+  }),
+  gen.handleUpdateAccessToken(async ({ params, request }) =>
+    j({
+      ...data.accessTokens.find((t) => t.id === params.id),
+      ...((await request.json()) as object)
+    })
+  ),
+  gen.handleRegenerateAccessToken(({ params }) =>
+    j({
+      info: data.accessTokens.find((t) => t.id === params.id),
+      token: 'kpr_regenerated'
+    })
   ),
   gen.handleCreateApp(async ({ request }) => {
     const body = (await request.json()) as { name: string };

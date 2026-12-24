@@ -58,3 +58,7 @@ export const expectPageFits = async (
   await expect(ready).toBeVisible();
   await expectNoHorizontalOverflow(page);
 };
+
+/** The text field of a labelled group, e.g. a copyable snippet. */
+export const field = (page: Page, name: string) =>
+  page.getByRole('group', { name }).getByRole('textbox');

@@ -23,7 +23,7 @@ use crate::{apps::Kube, config::Config};
 pub mod cleanup;
 mod images;
 mod key;
-mod token;
+pub mod token;
 mod tokens;
 pub mod zot;
 

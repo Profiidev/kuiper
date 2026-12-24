@@ -46,7 +46,7 @@ use crate::{
   k8s::{
     self, ProviderKind, REDEPLOY_ANNOTATION, Stores,
     crd::{App, AppSpec, AppStatus},
-    render::{APP_LABEL, RESTART_ANNOTATION, values_secret, webhook_secret},
+    render::{APP_LABEL, RESTART_ANNOTATION, values_secret},
     secrets,
   },
   registry::{RegistryState, foreign_image},
@@ -107,10 +107,6 @@ pub fn router() -> ApiRouter {
     .api_route(
       "/{name}/webhook",
       get_with(get_webhook, |op| op.id("getAppWebhook")),
-    )
-    .api_route(
-      "/{name}/webhook",
-      post_with(regenerate_webhook, |op| op.id("regenerateAppWebhook")),
     )
     .route("/{name}/logs", get(logs))
 }
@@ -427,6 +423,8 @@ async fn create_app(
   if reserved.is_some() {
     db.registry().clear_owner(&req.name).await?;
   }
+  // the operator adds it too, here so token rules can name the app right away
+  db.app().ensure(&req.name).await?;
   Ok(Json(Created { name: req.name }))
 }
 
@@ -472,6 +470,7 @@ async fn delete_app(
     .delete(&path.name, &DeleteParams::default())
     .await
     .map_err(kube_error)?;
+  db.app().delete(&path.name).await?;
   // the operator triggers it too, but only for apps it already put its finalizer on
   if let Some(registry) = registry.0 {
     registry.trigger_cleanup();
@@ -688,22 +687,8 @@ async fn list_events(
 #[derive(Serialize, JsonSchema)]
 struct Webhook {
   url: String,
-  token: String,
-}
-
-async fn webhook_info(kube: &Kube, app: &App, config: &Config) -> Result<Webhook> {
-  let values = secrets::read(kube.client()?, app, &webhook_secret(app)).await?;
-  let Some(token) = values.get(secrets::WEBHOOK_KEY) else {
-    bail!(SERVICE_UNAVAILABLE, "the webhook is not ready yet");
-  };
-  let url = config
-    .site
-    .site_url
-    .join(&format!("api/webhook/{}", app.name_any()))?;
-  Ok(Webhook {
-    url: url.to_string(),
-    token: token.clone(),
-  })
+  /// Host of the built-in registry, `None` if it is off.
+  registry: Option<String>,
 }
 
 async fn get_webhook(
@@ -711,23 +696,18 @@ async fn get_webhook(
   db: Connection,
   kube: Kube,
   config: Config,
+  registry: RegistryState,
   Path(path): Path<AppPath>,
 ) -> Result<Json<Webhook>> {
   let (app, _) = load(&kube, &db, auth.user_id, &path).await?;
-  Ok(Json(webhook_info(&kube, &app, &config).await?))
-}
-
-async fn regenerate_webhook(
-  auth: JwtAuth,
-  db: Connection,
-  kube: Kube,
-  config: Config,
-  Path(path): Path<AppPath>,
-) -> Result<Json<Webhook>> {
-  let (app, _) = load(&kube, &db, auth.user_id, &path).await?;
-  let values = BTreeMap::from([(secrets::WEBHOOK_KEY.to_string(), secrets::random(40))]);
-  secrets::write(kube.client()?, &app, &webhook_secret(&app), values).await?;
-  Ok(Json(webhook_info(&kube, &app, &config).await?))
+  let url = config
+    .site
+    .site_url
+    .join(&format!("api/webhook/{}", app.name_any()))?;
+  Ok(Json(Webhook {
+    url: url.to_string(),
+    registry: registry.0.as_ref().map(|r| r.host().to_string()),
+  }))
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -946,6 +926,7 @@ pub async fn state(
   config: &Config,
   updater: Updater,
   registry: Option<crate::registry::Registry>,
+  db: &Connection,
 ) -> (ApiRouter, Kube) {
   let client = if config.k8s_disabled() {
     None
@@ -963,6 +944,7 @@ pub async fn state(
       config.insecure_registries(),
       config.apps_namespace.clone(),
       registry,
+      db.clone(),
     )
   });
   let kube = Kube {

@@ -11,7 +11,7 @@
   import FormInput from '@profidev/pleiades/components/form/form-input.svelte';
   import { Label } from '@profidev/pleiades/components/ui/label';
   import FormInputPassword from '@profidev/pleiades/components/form/form-input-password.svelte';
-  import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
+  import { Snippet } from '@profidev/pleiades/components/ui-extra/snippet';
   import { Permission } from '#lib/permissions.svelte.ts';
   import { Separator } from '@profidev/pleiades/components/ui/separator';
   import {
@@ -149,17 +149,13 @@
           placeholder="groups"
           disabled={readonly || settings?.from_env.includes('oidc_group_claim')}
         />
-        <Label for="callback-url">Callback URL</Label>
-        <CopyButton
-          class="my-2 max-h-8 grow justify-start"
-          id="callback-url"
-          text={`${generalSettings?.site_url}api/auth/oidc/callback`}
-          variant="outline"
-        >
-          <span class="truncate">
-            {`${generalSettings?.site_url}api/auth/oidc/callback`}
-          </span>
-        </CopyButton>
+        <Label id="callback-url">Callback URL</Label>
+        <div class="my-2" role="group" aria-labelledby="callback-url">
+          <Snippet
+            class="h-8 justify-center rounded-lg py-0"
+            text={`${generalSettings?.site_url}api/auth/oidc/callback`}
+          />
+        </div>
       </div>
       <Separator orientation="vertical" class="hidden lg:block" />
       <div class="flex flex-col gap-1">

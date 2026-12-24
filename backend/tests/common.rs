@@ -102,6 +102,31 @@ impl TestServer {
     TestServer::boot(vec![Box::new(container)]).await
   }
 
+  /// Boot a server on a sqlite file and add `apps` to the app table, which without a cluster
+  /// nothing else fills, so token rules can name them.
+  #[allow(dead_code)]
+  pub async fn start_with_apps(apps: &[&str]) -> TestServer {
+    prepare_env();
+    let path = std::env::temp_dir().join(format!("kuiper-test-{}.sqlite", Uuid::new_v4()));
+    let url = format!("sqlite://{}?mode=rwc", path.display());
+    unsafe {
+      std::env::set_var("DB_URL", &url);
+    }
+    let server = TestServer::boot(Vec::new()).await;
+    let db = sea_orm::Database::connect(&url).await.unwrap();
+    for app in apps {
+      sea_orm::ConnectionTrait::execute_unprepared(
+        &db,
+        &format!(
+          "INSERT INTO app (name, created_at) VALUES ('{app}', '2026-01-01T00:00:00+00:00')"
+        ),
+      )
+      .await
+      .unwrap();
+    }
+    server
+  }
+
   /// Boot a server with the environment already prepared, keeping `containers` alive.
   pub async fn boot(containers: Vec<Box<dyn std::any::Any + Send + Sync>>) -> TestServer {
     let app = App::new().await;
@@ -236,6 +261,18 @@ impl TestServer {
       .client
       .post(self.url(path))
       .bearer_auth(token)
+      .send()
+      .await
+      .expect("request failed")
+  }
+
+  /// [`Self::post_bearer`] with a JSON body.
+  pub async fn post_bearer_json(&self, path: &str, token: &str, body: Value) -> Response {
+    self
+      .client
+      .post(self.url(path))
+      .bearer_auth(token)
+      .json(&body)
       .send()
       .await
       .expect("request failed")

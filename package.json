@@ -1,6 +1,7 @@
 {
   "workspaces": [
-    "frontend"
+    "frontend",
+    "action"
   ],
   "devDependencies": {
     "@sveltejs/kit": "3.5.3",

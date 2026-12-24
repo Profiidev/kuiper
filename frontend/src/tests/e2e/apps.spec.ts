@@ -1,7 +1,11 @@
 import { type Page, expect } from '@playwright/test';
 import { test } from '#test_helpers/e2e-fixture.ts';
 import { setupSession } from '#test_helpers/session.ts';
-import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
+import {
+  expectNoHorizontalOverflow,
+  field,
+  gotoReady
+} from '#test_helpers/layout.ts';
 
 test('redirects to /login when unauthenticated', async ({ page }) => {
   await gotoReady(page, '/apps');
@@ -702,6 +706,64 @@ test.describe('app detail', () => {
     expect(deployment?.height ?? 0).toBeLessThan(grown?.height ?? 0);
   });
 
+  test('shows the page with disabled fields while the app loads', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/apps/web', async (route) => {
+      await held;
+      // On to the mock api
+      await route.fallback();
+    });
+    // The edit link of the row
+    await page.getByRole('row', { name: /web/ }).getByRole('link').click();
+    const nav = page.getByTestId('app-nav');
+    await expect(nav).toBeVisible();
+    // The lists of the overview load on their own
+    await expect(page.getByText('Loading...').first()).toBeVisible();
+    await nav.getByRole('link', { exact: true, name: 'Settings' }).click();
+
+    // No page wide skeleton: the tabs and the disabled form show right away
+    await expect(page.getByRole('tab', { name: 'Routing' })).toBeVisible();
+    await expect(page.getByLabel('Image')).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'Save Changes' })
+    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Redeploy' })).toBeDisabled();
+
+    release();
+    await expect(page.getByLabel('Image')).toBeEnabled();
+    await expect(page.getByLabel('Image')).toHaveValue(
+      'traefik/whoami:v1.10.4'
+    );
+  });
+
+  test('lists show loading while the app loads', async ({ page }) => {
+    await gotoReady(page, '/apps');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/apps/web', async (route) => {
+      await held;
+      // On to the mock api
+      await route.fallback();
+    });
+    // The edit link of the row
+    await page.getByRole('row', { name: /web/ }).getByRole('link').click();
+    await page
+      .getByTestId('app-nav')
+      .getByRole('link', { exact: true, name: 'Deploys' })
+      .click();
+    await expect(page.getByRole('cell', { name: 'Loading...' })).toBeVisible();
+    release();
+    await expect(page.getByRole('cell', { name: 'Loading...' })).toHaveCount(0);
+  });
+
   test('edits the settings', async ({ page }) => {
     await gotoReady(page, '/apps/web/settings');
     await expect(page.getByLabel('Image')).toHaveValue(
@@ -909,19 +971,36 @@ test.describe('app detail', () => {
     await expect(page.getByRole('cell', { name: 'Redeploy' })).toBeVisible();
   });
 
-  test('shows and regenerates the webhook', async ({ page }) => {
+  test('shows the webhook with a workflow', async ({ page }) => {
     await gotoReady(page, '/apps/web/webhook');
 
-    await expect(page.getByLabel('URL')).toHaveValue(
+    await expect(field(page, 'URL')).toHaveValue(
       'https://kuiper.example/api/webhook/web'
     );
-    await expect(page.getByLabel('Example')).toHaveValue(/Bearer hook-token/);
-    await page.getByRole('button', { name: 'Regenerate token' }).click();
-    await page
-      .getByRole('dialog')
-      .getByRole('button', { name: 'Regenerate' })
-      .click();
-    await expect(page.getByText('New token generated')).toBeVisible();
+    await expect(field(page, 'Example')).toHaveValue(/Bearer \$KUIPER_TOKEN/);
+    const steps = field(page, 'GitHub Actions steps');
+    await expect(steps).toHaveValue(/registry: registry\.example\.com/);
+    await expect(steps).toHaveValue(/app: web/);
+    // The copy button of the long workflow sits at its top, not in the middle
+    const box = await page
+      .getByRole('group', { name: 'GitHub Actions steps' })
+      .boundingBox();
+    const copy = await page
+      .getByRole('group', { name: 'GitHub Actions steps' })
+      .getByRole('button')
+      .boundingBox();
+    expect((copy?.y ?? 0) - (box?.y ?? 0)).toBeLessThan(10);
+    await expect(
+      page.getByRole('link', { exact: true, name: 'access token' })
+    ).toHaveAttribute('href', '/registry/tokens');
+    await expect(page.getByText('pulls the image tag again')).toHaveCount(0);
+    await page.getByRole('button', { name: 'About the webhook' }).hover();
+    await expect(
+      page.getByText(/pulls the image tag again/).first()
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Regenerate token' })
+    ).toHaveCount(0);
   });
 
   test('requests a redeploy', async ({ page }) => {

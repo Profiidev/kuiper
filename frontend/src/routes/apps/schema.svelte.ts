@@ -10,7 +10,7 @@ import {
   STORAGE_KEYS
 } from './spec';
 
-const dnsName = z
+export const dnsName = z
   .string()
   .min(1, 'Required')
   .max(63, 'At most 63 characters')
