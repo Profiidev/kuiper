@@ -137,6 +137,10 @@ async fn k8s_app_lifecycle() {
   assert_eq!(apps[0]["ready"], true);
   let pods: Value = server.get("/apps/whoami/pods").await.json().await.unwrap();
   assert!(!pods.as_array().unwrap().is_empty());
+  // the overview lists the first deploy
+  let deploys: Value = server.get("/apps/deploys").await.json().await.unwrap();
+  assert_eq!(deploys[0]["app"], "whoami");
+  assert_eq!(deploys[0]["reason"], "Created");
   let details: Value = server.get("/apps/whoami").await.json().await.unwrap();
   assert_eq!(details["name"], "whoami");
   let keys: Value = server

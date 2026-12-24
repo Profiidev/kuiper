@@ -1,13 +1,42 @@
 <script lang="ts">
   import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
   import { Input } from '@profidev/pleiades/components/ui/input';
-  import { pushCommands } from './format';
+  import * as Select from '@profidev/pleiades/components/ui/select';
+  import { PLACEHOLDER, pushCommands } from './format';
 
-  const { host, name }: { host: string; name: string } = $props();
+  interface Props {
+    host: string;
+    /** The repository selected first, `<app>` for the generic commands. */
+    name: string;
+    /** Apps the user can pick to fill in the commands. */
+    names?: string[];
+  }
+
+  const { host, name, names = [] }: Props = $props();
+
+  let selected = $derived(name);
+  let options = $derived([
+    PLACEHOLDER,
+    ...names.filter((n) => n !== PLACEHOLDER)
+  ]);
 </script>
 
 <div class="grid gap-2">
-  {#each pushCommands(host, name) as command (command)}
+  {#if names.length}
+    <Select.Root type="single" bind:value={selected}>
+      <Select.Trigger class="w-full" aria-label="App">
+        {selected === PLACEHOLDER ? 'Any app' : selected}
+      </Select.Trigger>
+      <Select.Content>
+        {#each options as option (option)}
+          <Select.Item value={option}>
+            {option === PLACEHOLDER ? 'Any app' : option}
+          </Select.Item>
+        {/each}
+      </Select.Content>
+    </Select.Root>
+  {/if}
+  {#each pushCommands(host, selected) as command (command)}
     <div class="flex min-w-0 gap-2">
       <Input readonly value={command} class="font-mono" aria-label="Command" />
       <CopyButton text={command} />

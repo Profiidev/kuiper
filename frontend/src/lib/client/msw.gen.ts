@@ -57,6 +57,7 @@ import type {
   ListAppEventsResponses,
   ListAppPodsResponses,
   ListAppsResponses,
+  ListRecentDeploysResponses,
   ListGroupsResponses,
   ListGroupsSimpleResponses,
   ListPrincipalsResponses,
@@ -1616,6 +1617,42 @@ export function handleListApps(
   );
 }
 
+export type HandleListRecentDeploysResponse = {
+  body: ListRecentDeploysResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/apps/deploys` operation.
+ */
+export function handleListRecentDeploys(
+  response?:
+    | HandleListRecentDeploysResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<never, never>(
+    `${options?.baseUrl ?? '*'}/api/apps/deploys`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type HandleCreateAppResponse = {
   body: CreateAppResponses[200];
   status?: 200;
@@ -2726,6 +2763,10 @@ export type MswHandlerFactories = {
    */
   listApps: typeof handleListApps;
   /**
+   * Handler for the `GET /api/apps/deploys` operation.
+   */
+  listRecentDeploys: typeof handleListRecentDeploys;
+  /**
    * Handler for the `POST /api/apps` operation.
    */
   createApp: typeof handleCreateApp;
@@ -2883,6 +2924,7 @@ export function createMswHandlers(
     groupInfo: wrap(handleGroupInfo),
     listUsersSimple: wrap(handleListUsersSimple),
     listApps: wrap(handleListApps),
+    listRecentDeploys: wrap(handleListRecentDeploys),
     createApp: wrap(handleCreateApp),
     listPrincipals: wrap(handleListPrincipals),
     listProviders: wrap(handleListProviders),

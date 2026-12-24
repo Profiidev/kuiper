@@ -115,6 +115,9 @@ import type {
   ListAppsData,
   ListAppsErrors,
   ListAppsResponses,
+  ListRecentDeploysData,
+  ListRecentDeploysErrors,
+  ListRecentDeploysResponses,
   ListGroupsData,
   ListGroupsErrors,
   ListGroupsResponses,
@@ -798,6 +801,19 @@ export const listApps = <ThrowOnError extends boolean = false>(
     ListAppsErrors,
     ThrowOnError
   >({ url: '/api/apps', ...options });
+
+export const listRecentDeploys = <ThrowOnError extends boolean = false>(
+  options?: Options<ListRecentDeploysData, ThrowOnError>
+): RequestResult<
+  ListRecentDeploysResponses,
+  ListRecentDeploysErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).get<
+    ListRecentDeploysResponses,
+    ListRecentDeploysErrors,
+    ThrowOnError
+  >({ url: '/api/apps/deploys', ...options });
 
 export const createApp = <ThrowOnError extends boolean = false>(
   options: Options<CreateAppData, ThrowOnError>

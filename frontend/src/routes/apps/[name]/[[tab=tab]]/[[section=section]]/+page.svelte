@@ -180,6 +180,7 @@
         {:else if tab === 'images'}
           <Images
             name={data.path.name}
+            apps={data.apps}
             images={data.images}
             registry={data.registry}
           />

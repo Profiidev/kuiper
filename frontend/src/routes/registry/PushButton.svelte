@@ -8,11 +8,13 @@
     host: string;
     /** The repository to push to, `<app>` for the generic commands. */
     name: string;
+    /** Apps the user can pick in the commands. */
+    names?: string[];
     description: string;
     class?: string;
   }
 
-  const { host, name, description, class: className }: Props = $props();
+  const { host, name, names, description, class: className }: Props = $props();
 
   let open = $state(false);
 </script>
@@ -27,6 +29,6 @@
       <Dialog.Title>Push an image</Dialog.Title>
       <Dialog.Description>{description}</Dialog.Description>
     </Dialog.Header>
-    <PushHelp {host} {name} />
+    <PushHelp {host} {name} {names} />
   </Dialog.Content>
 </Dialog.Root>

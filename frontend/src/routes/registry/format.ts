@@ -14,6 +14,9 @@ export const formatSize = (bytes: number): string => {
 export const shortDigest = (digest: string): string =>
   digest.replace(/^sha256:/, '').slice(0, 12);
 
+/** Stands for any app name in the push commands. */
+export const PLACEHOLDER = '<app>';
+
 /** The commands to log in and push an image of `app`. */
 export const pushCommands = (host: string, app: string): string[] => [
   `docker login ${host} -u token`,

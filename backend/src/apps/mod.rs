@@ -62,6 +62,10 @@ pub fn router() -> ApiRouter {
     .api_route("/", get_with(list_apps, |op| op.id("listApps")))
     .api_route("/", post_with(create_app, |op| op.id("createApp")))
     .api_route(
+      "/deploys",
+      get_with(list_recent_deploys, |op| op.id("listRecentDeploys")),
+    )
+    .api_route(
       "/principals",
       get_with(list_principals, |op| op.id("listPrincipals")),
     )
@@ -248,6 +252,59 @@ async fn list_apps(auth: JwtAuth, db: Connection, kube: Kube) -> Result<Json<Vec
   ))
 }
 
+/// Deploys the overview lists.
+const RECENT_DEPLOYS: usize = 10;
+
+#[derive(Serialize, JsonSchema, Debug, PartialEq)]
+struct RecentDeploy {
+  app: String,
+  image: String,
+  digest: Option<String>,
+  /// RFC 3339 time of the deploy.
+  at: String,
+  reason: String,
+}
+
+/// The latest `limit` deploys of `apps`, newest first.
+fn recent_deploys<'a>(apps: impl Iterator<Item = &'a App>, limit: usize) -> Vec<RecentDeploy> {
+  let mut deploys: Vec<_> = apps
+    .flat_map(|app| {
+      let name = app.name_any();
+      app
+        .status
+        .iter()
+        .flat_map(|s| s.history.iter())
+        .map(move |d| RecentDeploy {
+          app: name.clone(),
+          image: d.image.clone(),
+          digest: d.digest.clone(),
+          at: d.at.clone(),
+          reason: d.reason.clone(),
+        })
+    })
+    .collect();
+  // RFC 3339 times in UTC sort as text
+  deploys.sort_by(|a, b| b.at.cmp(&a.at));
+  deploys.truncate(limit);
+  deploys
+}
+
+async fn list_recent_deploys(
+  auth: JwtAuth,
+  db: Connection,
+  kube: Kube,
+) -> Result<Json<Vec<RecentDeploy>>> {
+  let caller = Caller::load(&db, auth.user_id).await?;
+  let apps = k8s::cached(&kube.stores()?.apps).await?;
+  Ok(Json(recent_deploys(
+    apps
+      .iter()
+      .filter(|app| caller.can_access(&app.spec.access))
+      .map(|app| &**app),
+    RECENT_DEPLOYS,
+  )))
+}
+
 async fn get_app(
   auth: JwtAuth,
   db: Connection,
@@ -260,7 +317,13 @@ async fn get_app(
 
 /// A DNS label, the format of app names.
 /// Names of the static routes next to `/{name}`, an app with one would be unreachable.
-const RESERVED: [&str; 4] = ["principals", "providers", "pull-secrets", "storage-classes"];
+const RESERVED: [&str; 5] = [
+  "deploys",
+  "principals",
+  "providers",
+  "pull-secrets",
+  "storage-classes",
+];
 
 pub fn valid_name(name: &str) -> bool {
   !RESERVED.contains(&name)
@@ -944,6 +1007,48 @@ mod test {
     assert_eq!(next["A"], "1");
     assert_eq!(next["C"], "3");
     assert!(merge_secrets(current, BTreeMap::from([("D".to_string(), None)])).is_err());
+  }
+
+  fn app_with_history(name: &str, history: &[(&str, &str)]) -> App {
+    serde_json::from_value(json!({
+      "apiVersion": "kuiper.profidev.io/v1alpha1",
+      "kind": "App",
+      "metadata": { "name": name },
+      "spec": { "image": "web:1" },
+      "status": {
+        "history": history.iter().map(|(at, reason)| json!({
+          "image": "web:1", "at": at, "reason": reason
+        })).collect::<Vec<_>>()
+      }
+    }))
+    .unwrap()
+  }
+
+  #[test]
+  fn recent_deploys_are_newest_first_and_limited() {
+    let a = app_with_history(
+      "a",
+      &[
+        ("2026-12-23T10:00:00+00:00", "Redeploy"),
+        ("2026-12-20T10:00:00+00:00", "Created"),
+      ],
+    );
+    let b = app_with_history("b", &[("2026-12-22T10:00:00+00:00", "Created")]);
+    let mut c = app_with_history("c", &[]);
+    c.status = None;
+
+    let deploys = recent_deploys([&a, &b, &c].into_iter(), 2);
+    let got: Vec<_> = deploys
+      .iter()
+      .map(|d| (d.app.as_str(), d.reason.as_str()))
+      .collect();
+    assert_eq!(got, [("a", "Redeploy"), ("b", "Created")]);
+    assert_eq!(recent_deploys([&a, &b, &c].into_iter(), 10).len(), 3);
+  }
+
+  #[test]
+  fn deploys_route_is_no_app_name() {
+    assert!(!valid_name("deploys"));
   }
 
   #[test]

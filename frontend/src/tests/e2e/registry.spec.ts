@@ -35,6 +35,11 @@ test.describe('registry', () => {
     await expect(dialog.getByRole('textbox').last()).toHaveValue(
       'docker push registry.example.com/<app>:latest'
     );
+    await dialog.getByRole('combobox', { name: 'App' }).click();
+    await page.getByRole('option', { name: 'web' }).click();
+    await expect(dialog.getByRole('textbox').last()).toHaveValue(
+      'docker push registry.example.com/web:latest'
+    );
     await expectNoHorizontalOverflow(page);
   });
 
@@ -110,6 +115,14 @@ test.describe('registry', () => {
     await expect(
       page.getByRole('dialog').getByRole('textbox', { name: 'Command' }).last()
     ).toHaveValue('docker push registry.example.com/web:latest');
+    await page
+      .getByRole('dialog')
+      .getByRole('combobox', { name: 'App' })
+      .click();
+    await page.getByRole('option', { name: 'broken' }).click();
+    await expect(
+      page.getByRole('dialog').getByRole('textbox', { name: 'Command' }).last()
+    ).toHaveValue('docker push registry.example.com/broken:latest');
     await page.keyboard.press('Escape');
     await expect(row(page, '1')).toContainText('In use');
     await expect(
