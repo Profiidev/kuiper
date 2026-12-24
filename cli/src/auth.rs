@@ -1,59 +1,43 @@
 //! Browser login: the frontend at `/auth/cli` sends a one-time code to a server on localhost,
 //! which exchanges it for an access token. The code can also be pasted.
-use std::io::Write;
 use std::time::Duration;
 
-use centaurus::{error::Result, eyre::ContextCompat};
-use tokio::io::{self, AsyncBufReadExt, AsyncWriteExt, BufReader};
+use centaurus::{bail, error::Result, eyre::ContextCompat};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
+use tokio::spawn;
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
-use tokio::{select, spawn};
 use url::Url;
 
-use crate::{api::Api, ui::Ui};
+use crate::{
+  api::Api,
+  prompt::{self, Field},
+  ui::Ui,
+};
 
 /// Port the frontend sends the login code to (`http://localhost:47391?code=...`)
 pub const CODE_SERVER_PORT: u16 = 47391;
 
-pub async fn read_line(prompt: &str) -> Option<String> {
-  print!("{prompt}");
-  std::io::stdout().flush().ok()?;
-  let mut lines = BufReader::new(io::stdin()).lines();
-  lines
-    .next_line()
-    .await
-    .ok()
-    .flatten()
-    .map(|l| l.trim().to_string())
-}
-
-pub async fn ask_url(ui: Ui) -> Url {
-  ui.info("Enter the URL of the Kuiper instance.");
-  loop {
-    if let Some(input) = read_line("URL: ").await
-      && let Ok(url) = Url::parse(&input)
-    {
-      return url;
-    }
-    ui.warn("Invalid URL");
-  }
+pub fn ask_url() -> Result<Url> {
+  let url: String = cliclack::input("URL of the Kuiper instance")
+    .placeholder("https://kuiper.example.com")
+    .validate(|s: &String| Url::parse(s).map(|_| ()).map_err(|_| "Enter a valid URL"))
+    .interact()?;
+  Ok(Url::parse(&url)?)
 }
 
 /// Logs in through the browser and returns the new access token.
-pub async fn browser_login(ui: Ui, url: &Url) -> String {
-  let login = url.join("auth/cli").unwrap_or_else(|_| url.clone());
+pub async fn browser_login(ui: Ui, url: &Url) -> Result<String> {
+  let login = url.join("auth/cli")?;
   ui.info(format!("Opening the browser to log in: {login}"));
   if opener::open(login.as_str()).is_err() {
     ui.warn("Failed to open the browser, open the URL yourself.");
   }
 
   let mut server = match TcpListener::bind(("127.0.0.1", CODE_SERVER_PORT)).await {
-    Ok(listener) => {
-      ui.info("If the login does not finish by itself, paste the code shown in the browser.");
-      CodeServer::new(listener, url.clone())
-    }
+    Ok(listener) => CodeServer::new(listener, url.clone()),
     Err(e) => {
       ui.warn(format!(
         "Failed to wait for the browser ({e}), paste the code shown there."
@@ -61,22 +45,29 @@ pub async fn browser_login(ui: Ui, url: &Url) -> String {
       CodeServer::dummy()
     }
   };
-
-  let token = loop {
-    select! {
-      Some(token) = server.wait_for_code() => break token,
-      Some(code) = read_line("Code: ") => {
-        match Api::request_token(url, &code).await {
-          Ok(token) => break token,
-          Err(_) => ui.warn("Invalid code, try again."),
-        }
-      }
-    }
-  };
-  // the prompt line stays open when the browser finished the login
-  println!();
+  let field = Field::new(
+    "Waiting for the browser, or paste the code shown there",
+    "code",
+  );
+  let token = prompt::input(
+    field,
+    server.wait_for_code(),
+    "Logged in through the browser",
+    async |code| {
+      Api::request_token(url, &code)
+        .await
+        .map_err(|_| "Invalid code")
+    },
+  )
+  .await;
   server.cleanup();
-  token
+  match token {
+    Ok(token) => Ok(token),
+    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {
+      bail!("Login cancelled");
+    }
+    Err(e) => Err(e.into()),
+  }
 }
 
 pub struct CodeServer {

@@ -22,7 +22,13 @@
     }
     ({ code } = res.data);
     status = 'sending';
-    status = (await sendCliCode(code)) ? 'finished' : 'manual';
+    if (await sendCliCode(code)) {
+      status = 'finished';
+      // Browsers only close windows a script opened, the message stays for the others
+      window.close();
+    } else {
+      status = 'manual';
+    }
   };
 
   onMount(login);

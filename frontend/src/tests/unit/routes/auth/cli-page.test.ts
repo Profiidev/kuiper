@@ -17,7 +17,8 @@ afterEach(() => {
 });
 
 describe('cli login page', () => {
-  it('hands the code to the cli', async () => {
+  it('hands the code to the cli and closes the window', async () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {});
     newCliCode.mockResolvedValue({ data: { code: CODE } });
     sendCliCode.mockResolvedValue(true);
     render(Page);
@@ -25,10 +26,12 @@ describe('cli login page', () => {
       await screen.findByText(/The CLI is logged in/u)
     ).toBeInTheDocument();
     expect(sendCliCode).toHaveBeenCalledWith(CODE);
+    expect(close).toHaveBeenCalledOnce();
     expect(screen.queryByDisplayValue(CODE)).not.toBeInTheDocument();
   });
 
   it('shows the code when the cli does not answer', async () => {
+    const close = vi.spyOn(window, 'close').mockImplementation(() => {});
     newCliCode.mockResolvedValue({ data: { code: CODE } });
     sendCliCode.mockResolvedValue(false);
     render(Page);
@@ -36,9 +39,11 @@ describe('cli login page', () => {
       await screen.findByText(/Paste this code into it/u)
     ).toBeInTheDocument();
     expect(screen.getByDisplayValue(CODE)).toBeInTheDocument();
+    expect(close).not.toHaveBeenCalled();
   });
 
   it('retries after a failed code request', async () => {
+    vi.spyOn(window, 'close').mockImplementation(() => {});
     newCliCode.mockResolvedValueOnce({ error: 'nope' });
     render(Page);
     const retry = await screen.findByRole('button', { name: /Try again/u });

@@ -10,6 +10,7 @@ mod cli;
 mod config;
 mod deploy;
 mod docker;
+mod prompt;
 mod ui;
 mod wait;
 

@@ -1,7 +1,8 @@
 //! The browser login of the CLI and access tokens on the app API.
 mod common;
 
-use common::TestServer;
+use chrono::{DateTime, TimeDelta, Utc};
+use common::{TestServer, prepare_env};
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
 
@@ -18,6 +19,21 @@ async fn new_code(server: &TestServer) -> String {
   assert_eq!(resp.status(), StatusCode::OK);
   let body: Value = resp.json().await.unwrap();
   body["code"].as_str().unwrap().to_string()
+}
+
+async fn cli_tokens(server: &TestServer) -> Vec<Value> {
+  let tokens: Value = server.get("/registry/tokens").await.json().await.unwrap();
+  tokens.as_array().unwrap().clone()
+}
+
+/// The token expires `days` from now, give or take a minute.
+fn assert_days(token: &Value, days: i64) {
+  let expires = DateTime::parse_from_rfc3339(token["expires_at"].as_str().unwrap()).unwrap();
+  let left = expires.with_timezone(&Utc) - Utc::now();
+  assert!(
+    (left - TimeDelta::days(days)).num_seconds().abs() < 60,
+    "{token}"
+  );
 }
 
 async fn get(server: &TestServer, path: &str, token: &str) -> StatusCode {
@@ -54,12 +70,11 @@ async fn codes_need_a_session_and_work_once() {
     StatusCode::OK
   );
 
-  // an unrestricted token that expires like a session, revocable like any other
-  let tokens: Value = server.get("/registry/tokens").await.json().await.unwrap();
-  let cli = &tokens.as_array().unwrap()[0];
+  // an unrestricted token that expires after 30 days, revocable like any other
+  let cli = &cli_tokens(&server).await[0];
   assert!(cli["name"].as_str().unwrap().starts_with("CLI-"), "{cli}");
-  assert!(cli["expires_at"].is_string(), "{cli}");
   assert!(cli["rules"].is_null(), "{cli}");
+  assert_days(cli, 30);
 
   server.clear_cookies();
   // centaurus answers a missing session with 400
@@ -167,4 +182,16 @@ async fn tokens_need_the_create_permission() {
     .unwrap()
     .status();
   assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn the_token_lifetime_is_configurable() {
+  prepare_env();
+  unsafe {
+    std::env::set_var("CLI_TOKEN_DAYS", "2");
+  }
+  let (server, _) = TestServer::with_admin(TestServer::boot(Vec::new()).await).await;
+  let resp = exchange(&server, &new_code(&server).await).await;
+  assert_eq!(resp.status(), StatusCode::OK);
+  assert_days(&cli_tokens(&server).await[0], 2);
 }

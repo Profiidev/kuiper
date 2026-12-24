@@ -193,12 +193,14 @@ kuiper apps
 ```
 
 `login` opens `/auth/cli` in the browser, which hands a one-time code to the CLI on
-`localhost:47391`; paste the code if that fails. The CLI gets an access token named `CLI-<time>`
-that expires like a session and can be revoked under Registry > Tokens. `login <token>` saves a
-token without the browser, e.g. in CI. The config lives in `~/.local/share/kuiper/config.json`.
+`localhost:47391`; the code can also be pasted while the CLI waits. The CLI gets an access token
+named `CLI-<time>` that expires after `CLI_TOKEN_DAYS` (30) days and can be revoked under
+Registry > Tokens. `login <token>` saves a token without the browser, e.g. in CI. The config
+lives in `~/.local/share/kuiper/config.json`.
 
-`deploy <app> <image>` tags the image as `<registry>/<app>:<tag>` (the tag of the local image,
-`--tag` to override) and pushes it with a temporary docker config, the token never lands in
+In a terminal every command asks for what is missing (the URL, the app name, the image), without
+one it fails instead. `deploy <app> <image>` tags the image as `<registry>/<app>:<tag>` (the tag
+of the local image, `--tag` to override) and pushes it with a temporary docker config, the token never lands in
 `~/.docker`. A new app takes `--port`, `--host`, `--env`, `--secret` and `--replicas`, and asks
 for a missing port, host and env variables in a terminal; an existing app keeps its settings and
 only gets the new tag. `--no-wait` returns right after the deploy request, `--timeout` (default

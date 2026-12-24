@@ -13,10 +13,10 @@ use crate::{
 
 #[derive(Args, Debug, Default)]
 pub struct DeployArgs {
-  /// Name of the app, also the name of its image on the registry.
-  pub app: String,
-  /// The local image to push, e.g. `myapp:v2`.
-  pub image: String,
+  /// Name of the app, also the name of its image on the registry. Asked for if missing.
+  pub app: Option<String>,
+  /// The local image to push, e.g. `myapp:v2`. Asked for if missing.
+  pub image: Option<String>,
   /// Tag to push and deploy, the tag of the local image by default.
   #[arg(long)]
   pub tag: Option<String>,
@@ -59,6 +59,8 @@ pub fn parse_pair(s: &str) -> std::result::Result<(String, String), String> {
     _ => Err(format!("expected KEY=VALUE, got {s:?}")),
   }
 }
+
+const NAME_RULE: &str = "The app name must be a lowercase DNS label";
 
 /// A lowercase DNS label, like the server checks.
 fn valid_name(name: &str) -> bool {
@@ -124,9 +126,34 @@ pub async fn deploy(
   args: DeployArgs,
   interval: Duration,
 ) -> Result<()> {
-  if !valid_name(&args.app) {
-    bail!("The app name must be a lowercase DNS label");
+  let app = match args.app.clone() {
+    Some(app) => app,
+    None if ui.tty => cliclack::input("Name of the app")
+      .placeholder("my-app")
+      .validate(|s: &String| {
+        if valid_name(s) {
+          Ok(())
+        } else {
+          Err(NAME_RULE)
+        }
+      })
+      .interact()?,
+    None => {
+      bail!("No app name given");
+    }
+  };
+  if !valid_name(&app) {
+    bail!(NAME_RULE);
   }
+  let image = match args.image.clone() {
+    Some(image) => image,
+    None if ui.tty => cliclack::input("Local image to push")
+      .placeholder("my-app:latest")
+      .interact()?,
+    None => {
+      bail!("No image given");
+    }
+  };
   let registry = api
     .registry_host()
     .await?
@@ -134,13 +161,13 @@ pub async fn deploy(
   let tag = args
     .tag
     .clone()
-    .unwrap_or_else(|| tag_of(&args.image).to_string());
-  let target = format!("{registry}/{}:{tag}", args.app);
-  let existing = api.app(&args.app).await?;
+    .unwrap_or_else(|| tag_of(&image).to_string());
+  let target = format!("{registry}/{}:{tag}", app);
+  let existing = api.app(&app).await?;
 
   let new_app = if existing.is_none() {
     let mut app = NewApp {
-      name: args.app.clone(),
+      name: app.clone(),
       image: target.clone(),
       port: args.port,
       host: args.host.clone(),
@@ -160,27 +187,27 @@ pub async fn deploy(
   };
 
   ui.task(
-    format!("Pushing {} as {target}", args.image),
+    format!("Pushing {} as {target}", image),
     format!("Pushed {target}"),
-    docker.push(&registry, token, &args.image, &target),
+    docker.push(&registry, token, &image, &target),
   )
   .await?;
 
   let before = match (&existing, &new_app) {
-    (Some(app), _) => {
+    (Some(details), _) => {
       ui.task(
-        format!("Redeploying {}", args.app),
-        format!("Redeploy of {} requested", args.app),
-        api.redeploy(&args.app, &tag),
+        format!("Redeploying {}", app),
+        format!("Redeploy of {} requested", app),
+        api.redeploy(&app, &tag),
       )
       .await?;
-      Some(app.status.redeploy_at.clone())
+      Some(details.status.redeploy_at.clone())
     }
-    (None, Some(app)) => {
+    (None, Some(new)) => {
       ui.task(
-        format!("Creating {}", args.app),
-        format!("Created {}", args.app),
-        api.create_app(app),
+        format!("Creating {}", app),
+        format!("Created {}", app),
+        api.create_app(new),
       )
       .await?;
       None
@@ -188,21 +215,25 @@ pub async fn deploy(
     (None, None) => unreachable!(),
   };
 
-  let page = api.url.join(&format!("apps/{}", args.app))?;
+  let page = api.url.join(&format!("apps/{}", app))?;
   if args.no_wait {
     ui.info(format!("Follow the rollout at {page}"));
     return Ok(());
   }
   let step = ui.step("Waiting for rollout");
   let timeout = Duration::from_secs(args.timeout);
-  match wait_ready(api, &args.app, before, &step, interval, timeout).await {
-    Ok(app) => {
-      let mut done = format!("{} is ready", args.app);
-      for url in &app.status.urls {
-        done.push_str(&format!("\n{url}"));
-      }
-      step.done(done);
-      ui.info(format!("Details at {page}"));
+  match wait_ready(api, &app, before, &step, interval, timeout).await {
+    Ok(details) => {
+      // a spinner ends on one line, the URLs get their own entry
+      step.done(format!("{app} is ready"));
+      let mut links: Vec<String> = details
+        .status
+        .urls
+        .iter()
+        .map(|u| format!("Open {u}"))
+        .collect();
+      links.push(format!("Details at {page}"));
+      ui.info(links.join("\n"));
       Ok(())
     }
     Err(e) => {
@@ -244,8 +275,8 @@ mod test {
 
   fn args(app: &str, image: &str) -> DeployArgs {
     DeployArgs {
-      app: app.into(),
-      image: image.into(),
+      app: Some(app.into()),
+      image: Some(image.into()),
       timeout: 5,
       ..Default::default()
     }
@@ -429,5 +460,21 @@ mod test {
       .unwrap_err();
     assert!(err.to_string().contains("registry"), "{err}");
     assert!(log(dir.path()).is_empty());
+  }
+
+  #[tokio::test]
+  async fn missing_names_fail_without_a_terminal() {
+    let server = MockServer::start().await;
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake(dir.path(), "none");
+    let mut no_app = args("web", "local");
+    no_app.app = None;
+    let err = run(&server, &docker, no_app).await.unwrap_err();
+    assert!(err.to_string().contains("No app name"), "{err}");
+    let mut no_image = args("web", "local");
+    no_image.image = None;
+    let err = run(&server, &docker, no_image).await.unwrap_err();
+    assert!(err.to_string().contains("No image"), "{err}");
+    assert!(server.received_requests().await.unwrap().is_empty());
   }
 }

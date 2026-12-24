@@ -37,7 +37,7 @@ pub enum Command {
   SetUrl {
     // own id, otherwise clap merges it with the global `--url`
     #[arg(id = "new_url", value_name = "URL")]
-    url: Url,
+    url: Option<Url>,
   },
   /// Log in through the browser, or save the given access token.
   Login {
@@ -59,6 +59,13 @@ impl Cli {
       .or_else(|| config.as_ref().map(|c| c.app_url.clone()));
     match self.command {
       Command::SetUrl { url } => {
+        let url = match url {
+          Some(url) => url,
+          None if ui.tty => auth::ask_url()?,
+          None => {
+            bail!("No URL given");
+          }
+        };
         let mut config = config.unwrap_or_else(|| Config::new(url.clone(), None));
         config.app_url = url;
         config.save(self.config).await?;
@@ -67,7 +74,7 @@ impl Cli {
       Command::Login { token } => {
         let url = match url {
           Some(url) => url,
-          None if ui.tty => auth::ask_url(ui).await,
+          None if ui.tty => auth::ask_url()?,
           None => {
             bail!("No URL given, pass --url or run \"kuiper set-url\" first");
           }
@@ -97,7 +104,7 @@ async fn login(
 ) -> Result<Api> {
   let token = match token {
     Some(token) => token,
-    None if ui.tty => auth::browser_login(ui, &url).await,
+    None if ui.tty => auth::browser_login(ui, &url).await?,
     None => {
       bail!("No token given, pass one or run this in a terminal to log in");
     }
@@ -122,7 +129,7 @@ async fn client(
 ) -> Result<Api> {
   let Some(url) = url else {
     if ui.tty {
-      let url = auth::ask_url(ui).await;
+      let url = auth::ask_url()?;
       return login(ui, url, None, config, path).await;
     }
     bail!("Not set up, run \"kuiper login --url <url>\" first");
@@ -309,6 +316,10 @@ mod test {
     };
     let err = run(&["apps"]).await.unwrap_err();
     assert!(err.to_string().contains("kuiper login --url"), "{err}");
+    let err = run(&["set-url"]).await.unwrap_err();
+    assert!(err.to_string().contains("No URL"), "{err}");
+    // the names of deploy are asked for on a terminal
+    assert!(Cli::try_parse_from(["kuiper", "deploy"]).is_ok());
     let err = run(&["login"]).await.unwrap_err();
     assert!(err.to_string().contains("No URL"), "{err}");
     let err = run(&["--url", "http://a/", "login"]).await.unwrap_err();

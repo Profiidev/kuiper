@@ -18,10 +18,7 @@ use axum::{
   extract::{FromRequestParts, Query},
 };
 use centaurus::{
-  backend::{
-    auth::{jwt_auth::JwtAuth, jwt_state::JwtState},
-    middleware::rate_limiter::RateLimiter,
-  },
+  backend::{auth::jwt_auth::JwtAuth, middleware::rate_limiter::RateLimiter},
   bail,
   db::init::Connection,
   error::Result,
@@ -32,6 +29,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::{
+  config::Config,
   db::DBTrait,
   registry::token::{hash, new_token},
 };
@@ -89,16 +87,17 @@ struct TokenReq {
   code: Uuid,
 }
 
-/// The access token, it expires with the lifetime of a web session.
+/// The access token, it expires after `CLI_TOKEN_DAYS`.
 async fn get_token(
   Query(req): Query<TokenReq>,
   state: CliState,
   db: Connection,
-  jwt: JwtState,
+  config: Config,
 ) -> Result<String> {
   let user = take_code(&state.codes, &req.code)?;
   let now = Utc::now();
-  let Some(exp) = now.checked_add_signed(chrono::Duration::seconds(jwt.exp)) else {
+  let lifetime = chrono::Duration::days(config.cli_token_days.into());
+  let Some(exp) = now.checked_add_signed(lifetime) else {
     bail!(INTERNAL_SERVER_ERROR, "failed to create the token");
   };
   let token = new_token();
