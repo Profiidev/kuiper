@@ -706,6 +706,64 @@ test.describe('app detail', () => {
     expect(deployment?.height ?? 0).toBeLessThan(grown?.height ?? 0);
   });
 
+  test('shows the page with disabled fields while the app loads', async ({
+    page
+  }) => {
+    await gotoReady(page, '/apps');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/apps/web', async (route) => {
+      await held;
+      // On to the mock api
+      await route.fallback();
+    });
+    // The edit link of the row
+    await page.getByRole('row', { name: /web/ }).getByRole('link').click();
+    const nav = page.getByTestId('app-nav');
+    await expect(nav).toBeVisible();
+    // The lists of the overview load on their own
+    await expect(page.getByText('Loading...').first()).toBeVisible();
+    await nav.getByRole('link', { exact: true, name: 'Settings' }).click();
+
+    // No page wide skeleton: the tabs and the disabled form show right away
+    await expect(page.getByRole('tab', { name: 'Routing' })).toBeVisible();
+    await expect(page.getByLabel('Image')).toBeDisabled();
+    await expect(
+      page.getByRole('button', { name: 'Save Changes' })
+    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Redeploy' })).toBeDisabled();
+
+    release();
+    await expect(page.getByLabel('Image')).toBeEnabled();
+    await expect(page.getByLabel('Image')).toHaveValue(
+      'traefik/whoami:v1.10.4'
+    );
+  });
+
+  test('lists show loading while the app loads', async ({ page }) => {
+    await gotoReady(page, '/apps');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/apps/web', async (route) => {
+      await held;
+      // On to the mock api
+      await route.fallback();
+    });
+    // The edit link of the row
+    await page.getByRole('row', { name: /web/ }).getByRole('link').click();
+    await page
+      .getByTestId('app-nav')
+      .getByRole('link', { exact: true, name: 'Deploys' })
+      .click();
+    await expect(page.getByRole('cell', { name: 'Loading...' })).toBeVisible();
+    release();
+    await expect(page.getByRole('cell', { name: 'Loading...' })).toHaveCount(0);
+  });
+
   test('edits the settings', async ({ page }) => {
     await gotoReady(page, '/apps/web/settings');
     await expect(page.getByLabel('Image')).toHaveValue(

@@ -6,16 +6,17 @@
 
   interface Props {
     path: { name: string };
-    webhook?: Webhook;
+    /** Undefined while loading, null if it is not available. */
+    webhook?: Webhook | null;
   }
 
   const { path, webhook }: Props = $props();
 
-  let steps = $derived(webhook ? workflow(webhook, path.name) : '');
-  let command = $derived(webhook ? curl(webhook) : '');
+  let steps = $derived(webhook ? workflow(webhook, path.name) : 'Loading...');
+  let command = $derived(webhook ? curl(webhook) : 'Loading...');
 </script>
 
-{#if webhook}
+{#if webhook !== null}
   <div class="grid max-w-3xl gap-3">
     <div class="flex items-center gap-2">
       <span class="text-sm" id="webhook-url">URL</span>
@@ -25,7 +26,10 @@
       />
     </div>
     <div class="min-w-0" role="group" aria-labelledby="webhook-url">
-      <Snippet class="h-8 justify-center rounded-lg py-0" text={webhook.url} />
+      <Snippet
+        class="h-8 justify-center rounded-lg py-0"
+        text={webhook?.url ?? 'Loading...'}
+      />
     </div>
     <span class="text-sm" id="webhook-workflow">
       GitHub Actions steps, with an

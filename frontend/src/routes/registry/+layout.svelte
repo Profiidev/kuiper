@@ -1,6 +1,5 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { Skeleton } from '@profidev/pleiades/components/ui/skeleton';
 
   const { data, children } = $props();
 
@@ -12,11 +11,8 @@
   });
 </script>
 
-{#if host === undefined}
-  <div class="p-4">
-    <Skeleton class="h-64 w-full" />
-  </div>
-{:else if !host && !page.url.pathname.startsWith('/registry/tokens')}
+<!-- while loading the pages show, their tables load themselves -->
+{#if host === '' && !page.url.pathname.startsWith('/registry/tokens')}
   <!-- tokens also log in to the webhook, which works without the registry -->
   <div class="p-4">
     <h3 class="ml-7 text-xl font-medium md:m-0">Registry</h3>

@@ -4,7 +4,8 @@ import { setupSession } from '#test_helpers/session.ts';
 import {
   expectNoHorizontalOverflow,
   field,
-  gotoReady
+  gotoReady,
+  openSidebar
 } from '#test_helpers/layout.ts';
 
 const row = (page: Page, name: string) =>
@@ -103,6 +104,27 @@ test.describe('registry', () => {
     await expect(page.getByLabel('Image')).toHaveValue(
       'registry.example.com/mine:latest'
     );
+  });
+
+  test('shows the images table while the registry loads', async ({ page }) => {
+    await gotoReady(page, '/apps');
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/api/registry/info', async (route) => {
+      await held;
+      // On to the mock api
+      await route.fallback();
+    });
+    await openSidebar(page);
+    await page.getByRole('link', { exact: true, name: 'Images' }).click();
+    // No page wide skeleton, the table shows at once
+    await expect(page.getByRole('heading', { name: 'Images' })).toBeVisible();
+    release();
+    await expect(
+      page.getByRole('cell', { exact: true, name: 'web' })
+    ).toBeVisible();
   });
 
   test('redirects /registry to the images', async ({ page }) => {

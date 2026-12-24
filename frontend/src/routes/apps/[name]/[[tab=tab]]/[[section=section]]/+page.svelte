@@ -6,7 +6,6 @@
   import Trash from '@lucide/svelte/icons/trash';
   import { Button } from '@profidev/pleiades/components/ui/button';
   import { Separator } from '@profidev/pleiades/components/ui/separator';
-  import { Skeleton } from '@profidev/pleiades/components/ui/skeleton';
   import SimpleSidebar from '@profidev/pleiades/components/nav/simple-sidebar.svelte';
   import { toast } from '@profidev/pleiades/components/util/general';
   import {
@@ -30,14 +29,16 @@
   const { data } = $props();
 
   let app: AppDetails | undefined = $state();
-  let pods: PodInfo[] = $state([]);
-  let events: EventInfo[] = $state([]);
+  // undefined while loading
+  let pods: PodInfo[] | undefined = $state();
+  let events: EventInfo[] | undefined = $state();
   let providers: ProviderInfo[] = $state([]);
   let principals: Principals | undefined = $state();
   let storageClasses: StorageClassInfo[] = $state([]);
   let pullSecrets: string[] = $state([]);
   let secrets: string[] | undefined = $state();
-  let webhook: WebhookInfo | undefined = $state();
+  // undefined while loading, null if it is not available
+  let webhook: WebhookInfo | null | undefined = $state();
   let registry = $state('');
   let deleteOpen = $state(false);
   let redeploying = $state(false);
@@ -73,7 +74,7 @@
     data.secrets.then((d) => (secrets = d));
   });
   $effect(() => {
-    data.webhook.then((d) => (webhook = d));
+    data.webhook.then((d) => (webhook = d ?? null));
   });
   $effect(() => {
     data.registry.then((h) => (registry = h));
@@ -139,57 +140,54 @@
     </Button>
   </div>
   <Separator class="my-4" />
-  {#if !app}
-    <Skeleton class="h-64 w-full" />
-  {:else}
-    <div class="flex min-h-0 grow flex-col gap-4 lg:flex-row lg:gap-6">
-      <!-- scrolls on narrow screens without showing a scrollbar -->
-      <aside
-        data-testid="app-nav"
-        class="shrink-0 [scrollbar-width:none] overflow-x-auto lg:w-40 lg:overflow-visible"
-      >
-        <SimpleSidebar items={nav} class="" />
-      </aside>
-      <Separator orientation="horizontal" class="lg:hidden" />
-      <Separator orientation="vertical" class="hidden lg:block" />
-      <!-- the padding keeps the card borders inside the scroll box -->
-      <div
-        data-testid="app-tab"
-        class={[
-          '-m-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-1',
-          (tab === 'overview' || tab === 'logs') && 'lg:overflow-visible'
-        ]}
-      >
-        {#if tab === 'overview'}
-          <Overview {app} {pods} {events} />
-        {:else if tab === 'settings'}
-          <Settings
-            {app}
-            section={page.params.section ?? 'app'}
-            {secrets}
-            {providers}
-            {principals}
-            {pullSecrets}
-            {registry}
-            {storageClasses}
-          />
-        {:else if tab === 'logs'}
-          <Logs path={data.path} {pods} />
-        {:else if tab === 'deploys'}
-          <Deploys history={app.status.history ?? []} />
-        {:else if tab === 'images'}
-          <Images
-            name={data.path.name}
-            apps={data.apps}
-            images={data.images}
-            registry={data.registry}
-          />
-        {:else}
-          <Webhook path={data.path} {webhook} />
-        {/if}
-      </div>
+  <div class="flex min-h-0 grow flex-col gap-4 lg:flex-row lg:gap-6">
+    <!-- scrolls on narrow screens without showing a scrollbar -->
+    <aside
+      data-testid="app-nav"
+      class="shrink-0 [scrollbar-width:none] overflow-x-auto lg:w-40 lg:overflow-visible"
+    >
+      <SimpleSidebar items={nav} class="" />
+    </aside>
+    <Separator orientation="horizontal" class="lg:hidden" />
+    <Separator orientation="vertical" class="hidden lg:block" />
+    <!-- the padding keeps the card borders inside the scroll box -->
+    <div
+      data-testid="app-tab"
+      class={[
+        '-m-1 flex min-h-0 min-w-0 flex-1 flex-col overflow-auto p-1',
+        (tab === 'overview' || tab === 'logs') && 'lg:overflow-visible'
+      ]}
+    >
+      {#if tab === 'overview'}
+        <Overview {app} {pods} {events} />
+      {:else if tab === 'settings'}
+        <Settings
+          {app}
+          name={data.path.name}
+          section={page.params.section ?? 'app'}
+          {secrets}
+          {providers}
+          {principals}
+          {pullSecrets}
+          {registry}
+          {storageClasses}
+        />
+      {:else if tab === 'logs'}
+        <Logs path={data.path} pods={pods ?? []} />
+      {:else if tab === 'deploys'}
+        <Deploys history={app ? (app.status.history ?? []) : undefined} />
+      {:else if tab === 'images'}
+        <Images
+          name={data.path.name}
+          apps={data.apps}
+          images={data.images}
+          registry={data.registry}
+        />
+      {:else}
+        <Webhook path={data.path} {webhook} />
+      {/if}
     </div>
-  {/if}
+  </div>
 </div>
 <DeleteApp
   app={data.path}

@@ -59,7 +59,9 @@
   ];
 
   interface Props {
-    app: AppDetails;
+    /** Undefined while loading, the form is disabled until then. */
+    app?: AppDetails;
+    name: string;
     /** Open section, `app` without a url segment. */
     section: string;
     /** Keys of the stored secret values. */
@@ -74,6 +76,7 @@
 
   const {
     app,
+    name,
     registry,
     section,
     secrets,
@@ -93,7 +96,7 @@
     section === 'secrets' ? settingsWithSecrets(stored) : settings
   );
   let initialValue = $derived({
-    ...formatData(app.spec),
+    ...(app ? formatData(app.spec) : {}),
     ...(section === 'secrets'
       ? { secrets: stored.map((key) => ({ key, value: '' })) }
       : {})
@@ -102,13 +105,13 @@
   const onsubmit = async (
     form: SettingsForm & { secrets?: { key: string; value: string }[] }
   ) => {
-    const foreign = foreignImageError(form.image, registry, app.name);
+    const foreign = foreignImageError(form.image, registry, name);
     if (foreign) {
       return { error: foreign };
     }
     const res = await updateApp({
       body: { spec: reformatData(form) },
-      path: { name: app.name }
+      path: { name }
     });
     if (res.error) {
       if (res.response?.status === 409) {
@@ -124,12 +127,12 @@
     if (form.secrets) {
       const secretRes = await setAppSecrets({
         body: { values: secretEdit(form.secrets) },
-        path: { name: app.name }
+        path: { name }
       });
       if (secretRes.error) {
         return { error: `Failed to save secrets: ${String(secretRes.error)}` };
       }
-      await invalidate(`/api/apps/${app.name}/secrets`);
+      await invalidate(`/api/apps/${name}/secrets`);
     }
     toast.success('Saved, the app is being updated.');
     saved += 1;
@@ -144,7 +147,7 @@
   activationMode="manual"
   onValueChange={async (value) => {
     const segment = value === 'app' ? '' : `/${value}`;
-    await goto(`/apps/${app.name}/settings${segment}`, { reset: false });
+    await goto(`/apps/${name}/settings${segment}`, { reset: false });
     active = section;
   }}
 >
@@ -158,7 +161,7 @@
 </Tabs.Root>
 <!-- each section is its own form: switching sections drops unsaved edits -->
 <!-- new stored keys rebuild the form: their values become write only -->
-{#key [section, stored.join()]}
+{#key [section, stored.join(), Boolean(app)]}
   <!-- fills the page height, the lists grow into it as in the create form -->
   <BaseForm
     class="mt-4 flex flex-1 flex-col lg:max-w-3xl"
@@ -166,7 +169,8 @@
     {onsubmit}
     {initialValue}
   >
-    {#snippet children({ props })}
+    {#snippet children({ props: form })}
+      {@const props = { ...form, disabled: form.disabled || !app }}
       <section class="flex grow flex-col gap-3">
         {#if section === 'app'}
           <AppFields {...props} />
@@ -207,7 +211,7 @@
       <Button
         class="mt-4 ml-auto cursor-pointer"
         type="submit"
-        disabled={isLoading}
+        disabled={isLoading || !app}
         variant={isError ? 'destructive' : undefined}
       >
         {#if isLoading}
