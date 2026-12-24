@@ -161,12 +161,12 @@
           <Card.Header>
             <Card.Title>Apps</Card.Title>
             <Card.Description>Not ready first</Card.Description>
-            <Card.Action class="flex items-center gap-2">
+            <Card.Action class="flex items-center gap-4">
               <Button size="sm" variant="link" class="px-0" href="/apps">
                 View all
               </Button>
               {#if canCreate}
-                <Button size="sm" variant="outline" href="/apps/create">
+                <Button size="sm" href="/apps/create">
                   <Plus />
                   New
                 </Button>
@@ -320,7 +320,7 @@
           <Card.Header>
             <Card.Title>Images</Card.Title>
             <Card.Description>Last pushed first</Card.Description>
-            <Card.Action class="flex items-center gap-2">
+            <Card.Action class="flex items-center gap-4">
               <Button
                 size="sm"
                 variant="link"
