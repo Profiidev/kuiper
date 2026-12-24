@@ -7,7 +7,7 @@
     edit,
     name,
     remove
-  }: { edit: () => void; name: string; remove: () => void } = $props();
+  }: { edit: string; name: string; remove: () => void } = $props();
 </script>
 
 <div class="mr-1 flex w-full justify-end gap-2">
@@ -16,7 +16,7 @@
     variant="outline"
     class="cursor-pointer"
     aria-label="Edit {name}"
-    onclick={edit}
+    href={edit}
   >
     <Pencil />
   </Button>

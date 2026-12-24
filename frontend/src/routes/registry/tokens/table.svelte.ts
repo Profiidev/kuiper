@@ -8,11 +8,9 @@ import TokenActions from './TokenActions.svelte';
 import { scope } from './schema.svelte';
 
 export const columns = ({
-  deleteToken,
-  editToken
+  deleteToken
 }: {
   deleteToken: (token: TokenInfo) => void;
-  editToken: (token: TokenInfo) => void;
 }): TableColumnDef<TokenInfo>[] => [
   createColumn('name', 'Name'),
   createColumn('rules', 'Apps', scope),
@@ -31,7 +29,7 @@ export const columns = ({
     accessorKey: 'actions',
     cell: ({ row }) =>
       renderComponent(TokenActions, {
-        edit: () => editToken(row.original),
+        edit: `/registry/tokens/${row.original.id}`,
         name: row.original.name,
         remove: () => deleteToken(row.original)
       }),

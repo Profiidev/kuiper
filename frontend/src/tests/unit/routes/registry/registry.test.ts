@@ -13,12 +13,15 @@ import {
   totalSize
 } from '#routes/registry/format.ts';
 import {
-  createTokenSchema,
+  formatData,
   fromRules,
+  information,
   newRule,
+  reformatData,
   rulesSchema,
   scope,
-  toRules
+  toRules,
+  tokenSettings
 } from '#routes/registry/tokens/schema.svelte.ts';
 
 describe('registry format helpers', () => {
@@ -114,27 +117,27 @@ describe('reservations', () => {
 describe('create token schema', () => {
   it('needs a name and allows an empty expiry', () => {
     expect(
-      createTokenSchema.safeParse({ expires: undefined, name: 'ci' }).success
+      tokenSettings.safeParse({ expires: undefined, name: 'ci' }).success
     ).toBe(true);
     expect(
-      createTokenSchema.safeParse({ expires: undefined, name: '  ' }).success
+      tokenSettings.safeParse({ expires: undefined, name: '  ' }).success
     ).toBe(false);
   });
 
   it('refuses an expiry in the past', () => {
     expect(
-      createTokenSchema.safeParse({ expires: new Date(2000, 0, 1), name: 'ci' })
+      tokenSettings.safeParse({ expires: new Date(2000, 0, 1), name: 'ci' })
         .success
     ).toBe(false);
     expect(
-      createTokenSchema.safeParse({ expires: new Date(2999, 0, 1), name: 'ci' })
+      tokenSettings.safeParse({ expires: new Date(2999, 0, 1), name: 'ci' })
         .success
     ).toBe(true);
   });
 
   it('allows today as the last day', () => {
     expect(
-      createTokenSchema.safeParse({ expires: new Date(), name: 'ci' }).success
+      tokenSettings.safeParse({ expires: new Date(), name: 'ci' }).success
     ).toBe(true);
   });
 });
@@ -184,5 +187,47 @@ describe('token rules', () => {
       push: true,
       redeploy: true
     });
+  });
+});
+
+describe('token form', () => {
+  const rule = { ...newRule(), app: 'web' };
+  const token = {
+    created_at: new Date(2026, 0, 1),
+    expires_at: new Date(2999, 0, 1, 12),
+    id: 'id',
+    last_used_at: undefined,
+    name: 'ci',
+    rules: [rule]
+  };
+
+  it('reads a token into the form', () => {
+    expect(formatData(token)).toEqual({
+      expires: token.expires_at,
+      name: 'ci',
+      restricted: true,
+      rules: [rule]
+    });
+    expect(formatData({ ...token, expires_at: null, rules: null })).toEqual({
+      expires: undefined,
+      name: 'ci',
+      restricted: false,
+      rules: []
+    });
+  });
+
+  it('sends the end of the expiry day and the rules', () => {
+    const body = reformatData(formatData(token));
+    expect(body.name).toBe('ci');
+    expect(body.rules).toEqual([rule]);
+    expect(body.expires_at?.getHours()).toBe(23);
+    expect(
+      reformatData({ name: 'ci', restricted: false, rules: [rule] })
+    ).toEqual({ expires_at: undefined, name: 'ci', rules: undefined });
+  });
+
+  it('checks name and expiry on the first step', () => {
+    expect(information.safeParse({ name: 'ci' }).success).toBe(true);
+    expect(information.safeParse({ name: '' }).success).toBe(false);
   });
 });

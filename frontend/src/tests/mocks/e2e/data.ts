@@ -398,5 +398,13 @@ export const accessTokens = [
     rules: [
       { app: 'web', delete: false, pull: true, push: true, redeploy: true }
     ]
+  },
+  {
+    created_at: '2025-01-01T00:00:00Z',
+    expires_at: '2025-06-01T00:00:00Z',
+    id: '00000000-0000-0000-0000-0000000000ac',
+    last_used_at: undefined,
+    name: 'old',
+    rules: null
   }
 ];

@@ -30,6 +30,7 @@ import type {
   CreateUserResponses,
   DeleteAccessTokenResponses,
   DeleteAppResponses,
+  DeleteExpiredAccessTokensResponses,
   DeleteGroupData,
   DeleteGroupResponses,
   DeleteRegistryImageResponses,
@@ -39,6 +40,7 @@ import type {
   EditGroupResponses,
   EditUserData,
   EditUserResponses,
+  GetAccessTokenResponses,
   GetAppResponses,
   GetAppSecretsResponses,
   GetAppWebhookResponses,
@@ -68,6 +70,7 @@ import type {
   ListUsersSimpleResponses,
   MailActiveResponses,
   RedeployAppResponses,
+  RegenerateAccessTokenResponses,
   RegistryInfoResponses,
   ReleaseReservationResponses,
   ResetPasswordData,
@@ -2393,6 +2396,42 @@ export function handleCreateAccessToken(
   );
 }
 
+export type HandleDeleteExpiredAccessTokensResponse = {
+  body: DeleteExpiredAccessTokensResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `DELETE /api/registry/tokens/expired` operation.
+ */
+export function handleDeleteExpiredAccessTokens(
+  response?:
+    | HandleDeleteExpiredAccessTokensResponse
+    | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.delete<never, never>(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens/expired`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type HandleDeleteAccessTokenResponse = {
   body: DeleteAccessTokenResponses[200];
   status?: 200;
@@ -2439,6 +2478,52 @@ export function handleDeleteAccessToken(
   );
 }
 
+export type HandleGetAccessTokenResponse = {
+  body: GetAccessTokenResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `GET /api/registry/tokens/{id}` operation.
+ */
+export function handleGetAccessToken(
+  response?:
+    | HandleGetAccessTokenResponse
+    | HttpResponseResolver<
+        {
+          id: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.get<
+    {
+      id: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens/:id`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type HandleUpdateAccessTokenResponse = {
   body: UpdateAccessTokenResponses[200];
   status?: 200;
@@ -2471,7 +2556,53 @@ export function handleUpdateAccessToken(
       }
       const body = response?.body;
       if (body !== undefined) {
-        return new HttpResponse(body, { status: response?.status ?? 200 });
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleRegenerateAccessTokenResponse = {
+  body: RegenerateAccessTokenResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/registry/tokens/{id}/regenerate` operation.
+ */
+export function handleRegenerateAccessToken(
+  response?:
+    | HandleRegenerateAccessTokenResponse
+    | HttpResponseResolver<
+        {
+          id: string;
+        },
+        never
+      >,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<
+    {
+      id: string;
+    },
+    never
+  >(
+    `${options?.baseUrl ?? '*'}/api/registry/tokens/:id/regenerate`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
       }
       if (options?.responseFallback === 'passthrough') {
         return;
@@ -2839,13 +2970,25 @@ export type MswHandlerFactories = {
    */
   createAccessToken: typeof handleCreateAccessToken;
   /**
+   * Handler for the `DELETE /api/registry/tokens/expired` operation.
+   */
+  deleteExpiredAccessTokens: typeof handleDeleteExpiredAccessTokens;
+  /**
    * Handler for the `DELETE /api/registry/tokens/{id}` operation.
    */
   deleteAccessToken: typeof handleDeleteAccessToken;
   /**
+   * Handler for the `GET /api/registry/tokens/{id}` operation.
+   */
+  getAccessToken: typeof handleGetAccessToken;
+  /**
    * Handler for the `PUT /api/registry/tokens/{id}` operation.
    */
   updateAccessToken: typeof handleUpdateAccessToken;
+  /**
+   * Handler for the `POST /api/registry/tokens/{id}/regenerate` operation.
+   */
+  regenerateAccessToken: typeof handleRegenerateAccessToken;
   /**
    * Handler for the `DELETE /api/registry/images` operation.
    */
@@ -2943,8 +3086,11 @@ export function createMswHandlers(
     registryInfo: wrap(handleRegistryInfo),
     listAccessTokens: wrap(handleListAccessTokens),
     createAccessToken: wrap(handleCreateAccessToken),
+    deleteExpiredAccessTokens: wrap(handleDeleteExpiredAccessTokens),
     deleteAccessToken: wrap(handleDeleteAccessToken),
+    getAccessToken: wrap(handleGetAccessToken),
     updateAccessToken: wrap(handleUpdateAccessToken),
+    regenerateAccessToken: wrap(handleRegenerateAccessToken),
     deleteRegistryImage: wrap(handleDeleteRegistryImage),
     listRegistryImages: wrap(handleListRegistryImages),
     releaseReservation: wrap(handleReleaseReservation)
@@ -2960,6 +3106,7 @@ export function createMswHandlers(
     const overrides = options.pick ?? {};
     return [
       invoke(pick.avatarById, overrides.avatarById),
+      invoke(pick.regenerateAccessToken, overrides.regenerateAccessToken),
       invoke(pick.updatePassword, overrides.updatePassword),
       invoke(pick.startEmailChange, overrides.startEmailChange),
       invoke(pick.confirmEmailChange, overrides.confirmEmailChange),
@@ -2973,8 +3120,13 @@ export function createMswHandlers(
       invoke(pick.convertOidcUser, overrides.convertOidcUser),
       invoke(pick.sendResetLink, overrides.sendResetLink),
       invoke(pick.resetPassword, overrides.resetPassword),
+      invoke(
+        pick.deleteExpiredAccessTokens,
+        overrides.deleteExpiredAccessTokens
+      ),
       invoke(pick.userInfo, overrides.userInfo),
       invoke(pick.deleteAccessToken, overrides.deleteAccessToken),
+      invoke(pick.getAccessToken, overrides.getAccessToken),
       invoke(pick.updateAccessToken, overrides.updateAccessToken),
       invoke(pick.getAppSecrets, overrides.getAppSecrets),
       invoke(pick.setAppSecrets, overrides.setAppSecrets),

@@ -10,9 +10,11 @@
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     formData: SuperForm<any>;
     disabled: boolean;
+    /** Height class of the box the app cards scroll in. */
+    height?: string;
   }
 
-  const props: Props = $props();
+  const { height = 'h-64', ...props }: Props = $props();
   // the form of one dialog never changes
   // svelte-ignore state_referenced_locally
   const { form } = props.formData;
@@ -33,7 +35,7 @@
     label="Apps"
     item="App"
     addLabel="Add app"
-    height="h-64"
+    {height}
     newItem={newRule}
   >
     {#snippet head(i)}
@@ -47,9 +49,18 @@
     {#snippet body(i)}
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {#each ACTIONS as [action, label] (action)}
-          <FormCheckbox {...props} key="rules[{i}].{action}" {label} />
+          <FormCheckbox
+            {...props}
+            key="rules[{i}].{action}"
+            {label}
+            switchOrder
+          />
         {/each}
       </div>
     {/snippet}
   </CardList>
+{:else}
+  <p class="text-muted-foreground text-sm">
+    The token may do everything your account may do with every app.
+  </p>
 {/if}

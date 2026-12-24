@@ -25,7 +25,16 @@ pub fn router() -> ApiRouter {
   ApiRouter::new()
     .api_route("/", get_with(list, |op| op.id("listAccessTokens")))
     .api_route("/", post_with(create, |op| op.id("createAccessToken")))
+    .api_route(
+      "/expired",
+      delete_with(delete_expired, |op| op.id("deleteExpiredAccessTokens")),
+    )
+    .api_route("/{id}", get_with(get, |op| op.id("getAccessToken")))
     .api_route("/{id}", put_with(update, |op| op.id("updateAccessToken")))
+    .api_route(
+      "/{id}/regenerate",
+      post_with(regenerate, |op| op.id("regenerateAccessToken")),
+    )
     .api_route(
       "/{id}",
       delete_with(delete, |op| op.id("deleteAccessToken")),
@@ -102,25 +111,39 @@ struct CreateTokenRes {
   info: TokenInfo,
 }
 
+/// The trimmed name of a valid token.
+fn check_token(
+  name: &str,
+  expires_at: Option<DateTime<FixedOffset>>,
+  rules: Option<&[AppRule]>,
+) -> Result<String> {
+  let name = name.trim();
+  if name.is_empty() || name.len() > 100 {
+    bail!(BAD_REQUEST, "the name must have 1 to 100 characters");
+  }
+  if expires_at.is_some_and(|exp| exp <= Utc::now()) {
+    bail!(BAD_REQUEST, "the expiry must be in the future");
+  }
+  check_rules(rules)?;
+  Ok(name.into())
+}
+
+fn new_token() -> String {
+  format!("{TOKEN_PREFIX}{}", secrets::random(40))
+}
+
 async fn create(
   auth: JwtAuth,
   db: Connection,
   Json(req): Json<CreateTokenReq>,
 ) -> Result<Json<CreateTokenRes>> {
-  let name = req.name.trim();
-  if name.is_empty() || name.len() > 100 {
-    bail!(BAD_REQUEST, "the name must have 1 to 100 characters");
-  }
-  if req.expires_at.is_some_and(|exp| exp <= Utc::now()) {
-    bail!(BAD_REQUEST, "the expiry must be in the future");
-  }
-  check_rules(req.rules.as_deref())?;
-  let token = format!("{TOKEN_PREFIX}{}", secrets::random(40));
+  let name = check_token(&req.name, req.expires_at, req.rules.as_deref())?;
+  let token = new_token();
   let info = db
     .access_token()
     .create(
       auth.user_id,
-      name.into(),
+      name,
       hash(&token),
       req.expires_at,
       req.rules.as_deref(),
@@ -132,8 +155,23 @@ async fn create(
   }))
 }
 
+async fn get(
+  auth: JwtAuth,
+  db: Connection,
+  Path(path): Path<TokenPath>,
+) -> Result<Json<TokenInfo>> {
+  let Some((token, rules)) = db.access_token().get(auth.user_id, path.id).await? else {
+    bail!(NOT_FOUND, "token not found");
+  };
+  Ok(Json(TokenInfo::new(token, rules)))
+}
+
+/// Replaces name, expiry and rules.
 #[derive(Deserialize, JsonSchema)]
 struct UpdateTokenReq {
+  name: String,
+  /// The token stops working at this time, never if empty.
+  expires_at: Option<DateTime<FixedOffset>>,
   /// Limits the token to these apps, unrestricted if empty.
   rules: Option<Vec<AppRule>>,
 }
@@ -143,16 +181,53 @@ async fn update(
   db: Connection,
   Path(path): Path<TokenPath>,
   Json(req): Json<UpdateTokenReq>,
-) -> Result<()> {
-  check_rules(req.rules.as_deref())?;
-  if !db
+) -> Result<Json<TokenInfo>> {
+  let name = check_token(&req.name, req.expires_at, req.rules.as_deref())?;
+  let Some(token) = db
     .access_token()
-    .set_rules(auth.user_id, path.id, req.rules.as_deref())
+    .update(
+      auth.user_id,
+      path.id,
+      name,
+      req.expires_at,
+      req.rules.as_deref(),
+    )
     .await?
-  {
+  else {
     bail!(NOT_FOUND, "token not found");
-  }
-  Ok(())
+  };
+  Ok(Json(TokenInfo::new(token, req.rules.unwrap_or_default())))
+}
+
+/// A new secret for the token, the old one stops working.
+async fn regenerate(
+  auth: JwtAuth,
+  db: Connection,
+  Path(path): Path<TokenPath>,
+) -> Result<Json<CreateTokenRes>> {
+  let token = new_token();
+  let Some(info) = db
+    .access_token()
+    .set_hash(auth.user_id, path.id, hash(&token))
+    .await?
+  else {
+    bail!(NOT_FOUND, "token not found");
+  };
+  let rules = db.access_token().rules(info.id).await?;
+  Ok(Json(CreateTokenRes {
+    token,
+    info: TokenInfo::new(info, rules),
+  }))
+}
+
+#[derive(Serialize, JsonSchema)]
+struct DeleteExpiredRes {
+  deleted: u64,
+}
+
+async fn delete_expired(auth: JwtAuth, db: Connection) -> Result<Json<DeleteExpiredRes>> {
+  let deleted = db.access_token().delete_expired(auth.user_id).await?;
+  Ok(Json(DeleteExpiredRes { deleted }))
 }
 
 #[derive(Deserialize, JsonSchema)]

@@ -94,26 +94,82 @@ impl<'db> AccessTokenTable<'db> {
     Ok(model)
   }
 
-  /// Replaces the restriction of a token of the user, false if the user has no token with this id.
-  pub async fn set_rules(&self, user: Uuid, id: Uuid, rules: Option<&[AppRule]>) -> Result<bool> {
+  /// A token of the user with its rules.
+  pub async fn get(
+    &self,
+    user: Uuid,
+    id: Uuid,
+  ) -> Result<Option<(access_token::Model, Vec<AppRule>)>> {
+    let Some(token) = AccessToken::find_by_id(id)
+      .filter(access_token::Column::UserId.eq(user))
+      .one(self.db)
+      .await?
+    else {
+      return Ok(None);
+    };
+    let rules = self.rules(id).await?;
+    Ok(Some((token, rules)))
+  }
+
+  /// Replaces name, expiry and restriction of a token of the user, `None` if the user has no token
+  /// with this id.
+  pub async fn update(
+    &self,
+    user: Uuid,
+    id: Uuid,
+    name: String,
+    expires_at: Option<DateTime<FixedOffset>>,
+    rules: Option<&[AppRule]>,
+  ) -> Result<Option<access_token::Model>> {
     let txn = self.db.begin().await?;
     let Some(token) = AccessToken::find_by_id(id)
       .filter(access_token::Column::UserId.eq(user))
       .one(&txn)
       .await?
     else {
-      return Ok(false);
+      return Ok(None);
     };
     let mut active: access_token::ActiveModel = token.into();
+    active.name = Set(name);
+    active.expires_at = Set(expires_at);
     active.restricted = Set(rules.is_some());
-    active.update(&txn).await?;
+    let token = active.update(&txn).await?;
     AccessTokenAppRule::delete_many()
       .filter(access_token_app_rule::Column::TokenId.eq(id))
       .exec(&txn)
       .await?;
     insert_rules(&txn, id, rules.unwrap_or_default()).await?;
     txn.commit().await?;
-    Ok(true)
+    Ok(Some(token))
+  }
+
+  /// Gives a token of the user a new secret, `None` if the user has no token with this id.
+  pub async fn set_hash(
+    &self,
+    user: Uuid,
+    id: Uuid,
+    token_hash: String,
+  ) -> Result<Option<access_token::Model>> {
+    let Some(token) = AccessToken::find_by_id(id)
+      .filter(access_token::Column::UserId.eq(user))
+      .one(self.db)
+      .await?
+    else {
+      return Ok(None);
+    };
+    let mut active: access_token::ActiveModel = token.into();
+    active.token_hash = Set(token_hash);
+    Ok(Some(active.update(self.db).await?))
+  }
+
+  /// Deletes the expired tokens of the user, returns how many.
+  pub async fn delete_expired(&self, user: Uuid) -> Result<u64> {
+    let res = AccessToken::delete_many()
+      .filter(access_token::Column::UserId.eq(user))
+      .filter(access_token::Column::ExpiresAt.lte(Utc::now().fixed_offset()))
+      .exec(self.db)
+      .await?;
+    Ok(res.rows_affected)
   }
 
   /// Deletes a token of the user, false if the user has no token with this id.

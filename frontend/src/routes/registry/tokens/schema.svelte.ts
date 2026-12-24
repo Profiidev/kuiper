@@ -1,7 +1,10 @@
 import z from 'zod';
-import type { AppRule } from '#lib/client/index.ts';
+import type { AppRule, TokenInfo } from '#lib/client/index.ts';
 import { dnsName } from '../../apps/schema.svelte';
 import { endOfDay } from '../format';
+
+/** The session storage key that hands a new token to its page. */
+export const NEW_TOKEN_KEY = 'newAccessToken';
 
 const appRule = z.object({
   app: dnsName,
@@ -25,7 +28,7 @@ const rulesFields = {
 
 export const rulesSchema = z.object(rulesFields);
 
-export const createTokenSchema = z.object({
+export const information = z.object({
   /** The last day the token works, empty for never. */
   expires: z
     .date()
@@ -34,8 +37,25 @@ export const createTokenSchema = z.object({
       (value) => !value || endOfDay(value) > new Date(),
       'The expiry must be in the future'
     ),
-  name: z.string().trim().min(1, 'Enter a name').max(100).default(''),
-  ...rulesFields
+  name: z.string().trim().min(1, 'Enter a name').max(100).default('')
+});
+
+/** Everything of a token: the create steps together and the detail page. */
+export const tokenSettings = information.extend(rulesFields);
+
+type TokenForm = z.infer<typeof tokenSettings>;
+
+/** The body of a create or update request. */
+export const reformatData = (form: TokenForm) => ({
+  expires_at: form.expires && endOfDay(form.expires),
+  name: form.name,
+  rules: toRules(form)
+});
+
+export const formatData = (token: TokenInfo): TokenForm => ({
+  expires: token.expires_at ?? undefined,
+  name: token.name,
+  ...fromRules(token.rules)
 });
 
 export const newRule = (): AppRule => ({

@@ -10,9 +10,12 @@ import type {
 import { client } from './client.gen';
 import {
   createAccessTokenResponseTransformer,
+  getAccessTokenResponseTransformer,
   getAppResponseTransformer,
   listAccessTokensResponseTransformer,
   listRegistryImagesResponseTransformer,
+  regenerateAccessTokenResponseTransformer,
+  updateAccessTokenResponseTransformer,
   updateAppResponseTransformer
 } from './transformers.gen';
 import type {
@@ -52,6 +55,9 @@ import type {
   DeleteAppData,
   DeleteAppErrors,
   DeleteAppResponses,
+  DeleteExpiredAccessTokensData,
+  DeleteExpiredAccessTokensErrors,
+  DeleteExpiredAccessTokensResponses,
   DeleteGroupData,
   DeleteGroupErrors,
   DeleteGroupResponses,
@@ -67,6 +73,9 @@ import type {
   EditUserData,
   EditUserErrors,
   EditUserResponses,
+  GetAccessTokenData,
+  GetAccessTokenErrors,
+  GetAccessTokenResponses,
   GetAppData,
   GetAppErrors,
   GetAppResponses,
@@ -152,6 +161,9 @@ import type {
   RedeployAppData,
   RedeployAppErrors,
   RedeployAppResponses,
+  RegenerateAccessTokenData,
+  RegenerateAccessTokenErrors,
+  RegenerateAccessTokenResponses,
   RegistryInfoData,
   RegistryInfoResponses,
   ReleaseReservationData,
@@ -1021,6 +1033,19 @@ export const createAccessToken = <ThrowOnError extends boolean = false>(
     }
   });
 
+export const deleteExpiredAccessTokens = <ThrowOnError extends boolean = false>(
+  options?: Options<DeleteExpiredAccessTokensData, ThrowOnError>
+): RequestResult<
+  DeleteExpiredAccessTokensResponses,
+  DeleteExpiredAccessTokensErrors,
+  ThrowOnError
+> =>
+  (options?.client ?? client).delete<
+    DeleteExpiredAccessTokensResponses,
+    DeleteExpiredAccessTokensErrors,
+    ThrowOnError
+  >({ url: '/api/registry/tokens/expired', ...options });
+
 export const deleteAccessToken = <ThrowOnError extends boolean = false>(
   options: Options<DeleteAccessTokenData, ThrowOnError>
 ): RequestResult<
@@ -1034,6 +1059,19 @@ export const deleteAccessToken = <ThrowOnError extends boolean = false>(
     ThrowOnError
   >({ url: '/api/registry/tokens/{id}', ...options });
 
+export const getAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<GetAccessTokenData, ThrowOnError>
+): RequestResult<GetAccessTokenResponses, GetAccessTokenErrors, ThrowOnError> =>
+  (options.client ?? client).get<
+    GetAccessTokenResponses,
+    GetAccessTokenErrors,
+    ThrowOnError
+  >({
+    responseTransformer: getAccessTokenResponseTransformer,
+    url: '/api/registry/tokens/{id}',
+    ...options
+  });
+
 export const updateAccessToken = <ThrowOnError extends boolean = false>(
   options: Options<UpdateAccessTokenData, ThrowOnError>
 ): RequestResult<
@@ -1046,12 +1084,30 @@ export const updateAccessToken = <ThrowOnError extends boolean = false>(
     UpdateAccessTokenErrors,
     ThrowOnError
   >({
+    responseTransformer: updateAccessTokenResponseTransformer,
     url: '/api/registry/tokens/{id}',
     ...options,
     headers: {
       'Content-Type': 'application/json',
       ...options.headers
     }
+  });
+
+export const regenerateAccessToken = <ThrowOnError extends boolean = false>(
+  options: Options<RegenerateAccessTokenData, ThrowOnError>
+): RequestResult<
+  RegenerateAccessTokenResponses,
+  RegenerateAccessTokenErrors,
+  ThrowOnError
+> =>
+  (options.client ?? client).post<
+    RegenerateAccessTokenResponses,
+    RegenerateAccessTokenErrors,
+    ThrowOnError
+  >({
+    responseTransformer: regenerateAccessTokenResponseTransformer,
+    url: '/api/registry/tokens/{id}/regenerate',
+    ...options
   });
 
 export const deleteRegistryImage = <ThrowOnError extends boolean = false>(

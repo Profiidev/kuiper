@@ -197,6 +197,10 @@ export type DatabaseClaim = {
   provider?: string | null;
 };
 
+export type DeleteExpiredRes = {
+  deleted: number;
+};
+
 export type DeleteGroupRequest = {
   uuid: string;
 };
@@ -635,7 +639,15 @@ export type UpdateApp = {
   spec: AppSpec;
 };
 
+/**
+ * Replaces name, expiry and rules.
+ */
 export type UpdateTokenReq = {
+  /**
+   * The token stops working at this time, never if empty.
+   */
+  expires_at?: Date | null;
+  name: string;
   /**
    * Limits the token to these apps, unrestricted if empty.
    */
@@ -2658,6 +2670,31 @@ export type CreateAccessTokenResponses = {
 export type CreateAccessTokenResponse =
   CreateAccessTokenResponses[keyof CreateAccessTokenResponses];
 
+export type DeleteExpiredAccessTokensData = {
+  body?: never;
+  path?: never;
+  query?: never;
+  url: '/api/registry/tokens/expired';
+};
+
+export type DeleteExpiredAccessTokensErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type DeleteExpiredAccessTokensResponses = {
+  200: DeleteExpiredRes;
+};
+
+export type DeleteExpiredAccessTokensResponse =
+  DeleteExpiredAccessTokensResponses[keyof DeleteExpiredAccessTokensResponses];
+
 export type DeleteAccessTokenData = {
   body?: never;
   path: {
@@ -2685,7 +2722,37 @@ export type DeleteAccessTokenResponses = {
   200: unknown;
 };
 
+export type GetAccessTokenData = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/api/registry/tokens/{id}';
+};
+
+export type GetAccessTokenErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type GetAccessTokenResponses = {
+  200: TokenInfo;
+};
+
+export type GetAccessTokenResponse =
+  GetAccessTokenResponses[keyof GetAccessTokenResponses];
+
 export type UpdateAccessTokenData = {
+  /**
+   * Replaces name, expiry and rules.
+   */
   body: UpdateTokenReq;
   path: {
     id: string;
@@ -2721,11 +2788,38 @@ export type UpdateAccessTokenError =
   UpdateAccessTokenErrors[keyof UpdateAccessTokenErrors];
 
 export type UpdateAccessTokenResponses = {
-  /**
-   * no content
-   */
-  200: unknown;
+  200: TokenInfo;
 };
+
+export type UpdateAccessTokenResponse =
+  UpdateAccessTokenResponses[keyof UpdateAccessTokenResponses];
+
+export type RegenerateAccessTokenData = {
+  body?: never;
+  path: {
+    id: string;
+  };
+  query?: never;
+  url: '/api/registry/tokens/{id}/regenerate';
+};
+
+export type RegenerateAccessTokenErrors = {
+  /**
+   * An error occurred
+   */
+  '4XX': unknown;
+  /**
+   * An error occurred
+   */
+  '5XX': unknown;
+};
+
+export type RegenerateAccessTokenResponses = {
+  200: CreateTokenRes;
+};
+
+export type RegenerateAccessTokenResponse =
+  RegenerateAccessTokenResponses[keyof RegenerateAccessTokenResponses];
 
 export type DeleteRegistryImageData = {
   body?: never;

@@ -251,4 +251,47 @@ pub(crate) mod test {
     );
     let _ = std::fs::remove_file(path);
   }
+
+  #[tokio::test]
+  async fn delete_expired_removes_only_own_expired_tokens() {
+    use super::DBTrait;
+    let (conn, path) = sqlite_db().await;
+    let (alice, bob) = (user(&conn, "alice").await, user(&conn, "bob").await);
+    let past = Some(chrono::Utc::now().fixed_offset() - chrono::TimeDelta::minutes(1));
+    let future = Some(chrono::Utc::now().fixed_offset() + chrono::TimeDelta::days(1));
+    let tokens = conn.access_token();
+    tokens
+      .create(alice, "old".into(), "a1".into(), past, None)
+      .await
+      .unwrap();
+    tokens
+      .create(alice, "new".into(), "a2".into(), future, None)
+      .await
+      .unwrap();
+    tokens
+      .create(alice, "never".into(), "a3".into(), None, None)
+      .await
+      .unwrap();
+    tokens
+      .create(bob, "old".into(), "b1".into(), past, None)
+      .await
+      .unwrap();
+
+    assert_eq!(tokens.delete_expired(alice).await.unwrap(), 1);
+    let mut left: Vec<String> = tokens
+      .list(alice)
+      .await
+      .unwrap()
+      .into_iter()
+      .map(|(t, _)| t.name)
+      .collect();
+    left.sort();
+    assert_eq!(left, ["never", "new"]);
+    assert_eq!(
+      tokens.list(bob).await.unwrap().len(),
+      1,
+      "other users keep theirs"
+    );
+    let _ = std::fs::remove_file(path);
+  }
 }

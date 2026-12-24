@@ -47,7 +47,7 @@
 </script>
 
 <!-- in a flex column with spare height the scroll box grows into it -->
-<div class="flex grow flex-col gap-3" role="group" aria-label={label}>
+<div class="flex min-h-0 grow flex-col gap-3" role="group" aria-label={label}>
   <div class="flex items-center gap-2">
     <span class="text-sm font-medium">{label}</span>
     <Badge variant="secondary">{$values.length}</Badge>
