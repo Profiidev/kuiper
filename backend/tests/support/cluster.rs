@@ -135,18 +135,26 @@ pub async fn start(options: Options) -> (Cluster, Keep) {
     std::env::set_var("APPS_NAMESPACE", NS);
   }
 
-  // nextest sets the variable if the tests run from an archive
-  let bin = std::env::var("NEXTEST_BIN_EXE_backend")
-    .unwrap_or_else(|_| env!("CARGO_BIN_EXE_backend").to_string());
-  let status = std::process::Command::new(bin)
-    .args(["crds", "--apply"])
-    .status()
-    .expect("run crds command");
-  assert!(status.success(), "crds --apply failed");
-
   rustls::crypto::aws_lc_rs::default_provider()
     .install_default()
     .ok();
+  // nextest sets the variable if the tests run from an archive. Crates other than the backend
+  // (the CLI e2e test) have no backend binary and apply the CRDs in-process.
+  let bin = std::env::var("NEXTEST_BIN_EXE_backend")
+    .ok()
+    .or(option_env!("CARGO_BIN_EXE_backend").map(String::from));
+  match bin {
+    Some(bin) => {
+      let status = std::process::Command::new(bin)
+        .args(["crds", "--apply"])
+        .status()
+        .expect("run crds command");
+      assert!(status.success(), "crds --apply failed");
+    }
+    None => backend::k8s::crds(true)
+      .await
+      .unwrap_or_else(|e| panic!("crds --apply failed: {}", e.error)),
+  }
   let client = Client::try_default().await.unwrap();
   let cluster = Cluster {
     client,

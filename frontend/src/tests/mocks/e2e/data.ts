@@ -408,3 +408,6 @@ export const accessTokens = [
     rules: null
   }
 ];
+
+/** The login code the CLI login page hands to the CLI. */
+export const cliCode = '6f1c2a5e-0000-4000-8000-000000000000';

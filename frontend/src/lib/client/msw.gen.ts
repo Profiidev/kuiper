@@ -44,6 +44,7 @@ import type {
   GetAppResponses,
   GetAppSecretsResponses,
   GetAppWebhookResponses,
+  GetCliTokenResponses,
   GetGeneralSettingsResponses,
   GetMailSettingsResponses,
   GetOidcSettingsResponses,
@@ -69,6 +70,7 @@ import type {
   ListUsersResponses,
   ListUsersSimpleResponses,
   MailActiveResponses,
+  NewCliCodeResponses,
   RedeployAppResponses,
   RegenerateAccessTokenResponses,
   RegistryInfoResponses,
@@ -2244,6 +2246,74 @@ export function handleGetAppWebhook(
   );
 }
 
+export type HandleNewCliCodeResponse = {
+  body: NewCliCodeResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `POST /api/cli` operation.
+ */
+export function handleNewCliCode(
+  response?: HandleNewCliCodeResponse | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.post<never, never>(
+    `${options?.baseUrl ?? '*'}/api/cli`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return HttpResponse.json(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
+export type HandleGetCliTokenResponse = {
+  body: GetCliTokenResponses[200];
+  status?: 200;
+};
+
+/**
+ * Handler for the `PUT /api/cli` operation.
+ */
+export function handleGetCliToken(
+  response?: HandleGetCliTokenResponse | HttpResponseResolver<never, never>,
+  options?: RequestHandlerOptions
+): HttpHandler {
+  return http.put<never, never>(
+    `${options?.baseUrl ?? '*'}/api/cli`,
+    (info) => {
+      if (typeof response === 'function') {
+        return response(info);
+      }
+      const body = response?.body;
+      if (body !== undefined) {
+        return new HttpResponse(body, { status: response?.status ?? 200 });
+      }
+      if (options?.responseFallback === 'passthrough') {
+        return;
+      }
+      return new Response('Not Implemented', {
+        status: 501,
+        statusText: 'Not Implemented'
+      });
+    },
+    options
+  );
+}
+
 export type HandleTriggerWebhookResponse = {
   body: DefaultBodyType;
   status?: number;
@@ -2954,6 +3024,14 @@ export type MswHandlerFactories = {
    */
   getAppWebhook: typeof handleGetAppWebhook;
   /**
+   * Handler for the `POST /api/cli` operation.
+   */
+  newCliCode: typeof handleNewCliCode;
+  /**
+   * Handler for the `PUT /api/cli` operation.
+   */
+  getCliToken: typeof handleGetCliToken;
+  /**
    * Handler for the `POST /api/webhook/{name}` operation.
    */
   triggerWebhook: typeof handleTriggerWebhook;
@@ -3082,6 +3160,8 @@ export function createMswHandlers(
     listAppEvents: wrap(handleListAppEvents),
     redeployApp: wrap(handleRedeployApp),
     getAppWebhook: wrap(handleGetAppWebhook),
+    newCliCode: wrap(handleNewCliCode),
+    getCliToken: wrap(handleGetCliToken),
     triggerWebhook: wrap(handleTriggerWebhook),
     registryInfo: wrap(handleRegistryInfo),
     listAccessTokens: wrap(handleListAccessTokens),
@@ -3176,7 +3256,9 @@ export function createMswHandlers(
       invoke(pick.createGroup, overrides.createGroup),
       invoke(pick.editGroup, overrides.editGroup),
       invoke(pick.listApps, overrides.listApps),
-      invoke(pick.createApp, overrides.createApp)
+      invoke(pick.createApp, overrides.createApp),
+      invoke(pick.newCliCode, overrides.newCliCode),
+      invoke(pick.getCliToken, overrides.getCliToken)
     ];
   };
   return { all, pick };

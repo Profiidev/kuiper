@@ -21,6 +21,7 @@ use tracing::info;
 use crate::{config::Config, utils::UpdateMessage};
 
 mod apps;
+mod cli;
 mod config;
 mod db;
 pub mod k8s;
@@ -77,6 +78,7 @@ fn api_router(rate_limiter: &mut RateLimiter) -> ApiRouter {
     .nest("/mail", mail::router(rate_limiter))
     .nest("/group", group::router::<UpdateMessage>())
     .nest("/apps", apps::router())
+    .nest("/cli", cli::router(rate_limiter))
     .nest("/webhook", apps::webhook_router(rate_limiter))
     .nest("/registry", registry::router(rate_limiter))
 }
@@ -92,6 +94,7 @@ async fn state(mut router: ApiRouter, config: Config) -> ApiRouter {
   .expect("Failed to create admin group");
 
   router = endpoints::user::state(router);
+  router = cli::state(router);
   router = auth::state(router, &config, &db).await;
   router = mail::state(router, &db, &config).await;
   let (update_state, updater) = UpdateState::<UpdateMessage>::init().await;

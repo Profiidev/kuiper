@@ -17,6 +17,7 @@ app.
 - `frontend/` SvelteKit UI
 - `action/` the GitHub Action (`action.yml`), its bundle `action/dist/index.cjs` is committed:
   run `npm run build` in `action/` after changes
+- `cli/` the `kuiper` CLI, built by `nix build` (`flake.nix`)
 - `backend/tests/k8s-samples.yaml` one provider of every kind and an app that uses them
 
 ## Development
@@ -179,6 +180,32 @@ allow: without `registry` it only redeploys, right away; without `url` it only l
 `deploy` picks when to redeploy: `auto` (default: after the job with a registry, else right
 away), `main`, `post` or `false`. The action does not log out again, like `docker/login-action`
 with `logout: false`; use ephemeral runners or log out yourself on shared ones.
+
+## CLI
+
+`kuiper` pushes a local image to the built-in registry and creates the app, or redeploys it if
+it exists, then waits until the rollout is ready. It needs the `docker` CLI.
+
+```sh
+nix run github:profiidev/kuiper -- login --url https://kuiper.example.com
+kuiper deploy web myapp:v2 --port 8080 --host web.example.com --env LOG=info
+kuiper apps
+```
+
+`login` opens `/auth/cli` in the browser, which hands a one-time code to the CLI on
+`localhost:47391`; paste the code if that fails. The CLI gets an access token named `CLI-<time>`
+that expires like a session and can be revoked under Registry > Tokens. `login <token>` saves a
+token without the browser, e.g. in CI. The config lives in `~/.local/share/kuiper/config.json`.
+
+`deploy <app> <image>` tags the image as `<registry>/<app>:<tag>` (the tag of the local image,
+`--tag` to override) and pushes it with a temporary docker config, the token never lands in
+`~/.docker`. A new app takes `--port`, `--host`, `--env`, `--secret` and `--replicas`, and asks
+for a missing port, host and env variables in a terminal; an existing app keeps its settings and
+only gets the new tag. `--no-wait` returns right after the deploy request, `--timeout` (default
+300 seconds) bounds the wait.
+
+The app API takes access tokens as `Authorization: Bearer`: tokens limited to apps list and read
+only their apps and create none.
 
 ## Built-in registry
 

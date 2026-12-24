@@ -9,16 +9,16 @@ use aide::{
 };
 use axum::{Extension, Json, extract::FromRequestParts};
 use centaurus::{
-  backend::{auth::jwt_auth::JwtAuth, middleware::rate_limiter::RateLimiter},
-  bail,
-  db::init::Connection,
-  error::Result,
+  backend::middleware::rate_limiter::RateLimiter, bail, db::init::Connection, error::Result,
 };
 use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::sync::Notify;
 
-use crate::{apps::Kube, config::Config};
+use crate::{
+  apps::{Kube, access::UserAuth},
+  config::Config,
+};
 
 pub mod cleanup;
 mod images;
@@ -197,7 +197,7 @@ struct RegistryInfo {
   host: Option<String>,
 }
 
-async fn info(_auth: JwtAuth, registry: RegistryState) -> Json<RegistryInfo> {
+async fn info(_auth: UserAuth, registry: RegistryState) -> Json<RegistryInfo> {
   Json(RegistryInfo {
     host: registry.0.map(|r| r.host().to_string()),
   })
