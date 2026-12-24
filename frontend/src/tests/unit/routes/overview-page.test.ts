@@ -6,6 +6,7 @@ import {
   DISABLED,
   activeTokens,
   byHealth,
+  byPush,
   expiresSoon,
   listOf,
   removedSoon,
@@ -79,6 +80,15 @@ describe('overview helpers', () => {
       false
     );
     expect(expiresSoon(token('never'), NOW)).toBe(false);
+  });
+
+  it('lists the latest pushed repository first', () => {
+    const repos = [
+      { name: 'none' },
+      { name: 'old', pushed: new Date('2026-01-01T00:00:00Z') },
+      { name: 'new', pushed: new Date('2026-02-01T00:00:00Z') }
+    ];
+    expect(byPush(repos).map((r) => r.name)).toEqual(['new', 'old', 'none']);
   });
 
   it('shortens images to their last part', () => {

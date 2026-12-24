@@ -21,7 +21,7 @@
   ]);
 </script>
 
-<div class="grid gap-2">
+<div class="grid gap-4">
   {#if names.length}
     <Select.Root type="single" bind:value={selected}>
       <Select.Trigger class="w-full" aria-label="App">
@@ -36,10 +36,17 @@
       </Select.Content>
     </Select.Root>
   {/if}
-  {#each pushCommands(host, selected) as command (command)}
-    <div class="flex min-w-0 gap-2">
-      <Input readonly value={command} class="font-mono" aria-label="Command" />
-      <CopyButton text={command} />
-    </div>
-  {/each}
+  <div class="grid gap-2">
+    {#each pushCommands(host, selected) as command (command)}
+      <div class="flex min-w-0 gap-2">
+        <Input
+          readonly
+          value={command}
+          class="font-mono"
+          aria-label="Command"
+        />
+        <CopyButton text={command} />
+      </div>
+    {/each}
+  </div>
 </div>

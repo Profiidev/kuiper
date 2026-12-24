@@ -16,7 +16,8 @@
   import { Permission } from '#lib/permissions.svelte.ts';
   import { ago } from './apps/spec';
   import { status } from './apps/table.svelte';
-  import PushHelp from './registry/PushHelp.svelte';
+  import PushButton from './registry/PushButton.svelte';
+  import { repositoryRows } from './registry/images/table.svelte';
   import {
     PLACEHOLDER,
     formatSize,
@@ -27,6 +28,7 @@
     DISABLED,
     activeTokens,
     byHealth,
+    byPush,
     expiresSoon,
     removedSoon,
     shortImage
@@ -316,22 +318,59 @@
 
         <Card.Root>
           <Card.Header>
-            <Card.Title>Push an image</Card.Title>
-            <Card.Description>
-              Log in with an access token as the password.
-            </Card.Description>
+            <Card.Title>Images</Card.Title>
+            <Card.Description>Last pushed first</Card.Description>
+            <Card.Action class="flex items-center gap-2">
+              <Button
+                size="sm"
+                variant="link"
+                class="px-0"
+                href="/registry/images"
+              >
+                View all
+              </Button>
+              {#if host}
+                <PushButton
+                  {host}
+                  name={PLACEHOLDER}
+                  names={sortedApps.map((a) => a.name)}
+                  class="h-8"
+                  description="Log in with an access token as the password, then push to the name of your app."
+                />
+              {/if}
+            </Card.Action>
           </Card.Header>
           <Card.Content>
-            {#if registryOff}
-              <p class="text-muted-foreground text-sm">Registry is disabled.</p>
-            {:else if host}
-              <PushHelp
-                {host}
-                name={PLACEHOLDER}
-                names={sortedApps.map((a) => a.name)}
-              />
+            {#if !isList(repos)}
+              {@render listState(repos, 'images', 'Registry is disabled.')}
             {:else}
-              <Skeleton class="h-24 w-full" />
+              <ul class="flex flex-col gap-1">
+                {#each byPush(repositoryRows(repos)) as repo (repo.name)}
+                  <li class="flex min-w-0 items-center gap-2 p-2">
+                    <a
+                      class="min-w-0 truncate font-medium hover:underline"
+                      href={repo.reservation
+                        ? '/registry/images'
+                        : `/apps/${repo.name}/images`}
+                    >
+                      {repo.name}
+                    </a>
+                    <Badge variant="secondary">{repo.status}</Badge>
+                    <span
+                      class="text-muted-foreground ml-auto shrink-0 text-xs"
+                      title={repo.pushed?.toLocaleString()}
+                    >
+                      {repo.count} images · {formatSize(repo.size)}{repo.pushed
+                        ? ` · ${ago(repo.pushed)}`
+                        : ''}
+                    </span>
+                  </li>
+                {:else}
+                  <li class="text-muted-foreground p-2 text-sm">
+                    No images yet.
+                  </li>
+                {/each}
+              </ul>
             {/if}
           </Card.Content>
         </Card.Root>

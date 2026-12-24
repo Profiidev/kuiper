@@ -49,3 +49,9 @@ export const expiresSoon = (token: TokenInfo, now = Date.now()): boolean =>
 /** The last part of an image for a short list, e.g. `r.io/team/web:1` is `web:1`. */
 export const shortImage = (image: string): string =>
   image.split('/').pop() ?? image;
+
+/** Repositories with the latest push first, those without images last. */
+export const byPush = <T extends { pushed?: Date }>(repos: T[]): T[] =>
+  repos.toSorted(
+    (a, b) => (b.pushed?.getTime() ?? 0) - (a.pushed?.getTime() ?? 0)
+  );

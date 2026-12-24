@@ -47,15 +47,28 @@ test('overview shows apps, deploys, registry and tokens', async ({ page }) => {
   await expectNoHorizontalOverflow(page);
 });
 
-test('overview push help fills in the picked app', async ({ page }) => {
+test('overview lists images and pushes via the dialog', async ({ page }) => {
   await gotoReady(page, '/');
   const main = page.getByRole('main');
-  const push = main.getByRole('textbox', { name: 'Command' }).last();
 
+  // Mine was pushed last, docs has no images
+  const repos = main
+    .locator('li')
+    .filter({ has: page.locator('a[href*="images"]') });
+  await expect(repos.first()).toContainText('mine');
+  await expect(repos.first()).toContainText('Reserved by Ada Admin');
+  await expect(main.getByRole('link', { name: 'web' }).last()).toHaveAttribute(
+    'href',
+    '/apps/web/images'
+  );
+
+  await main.getByRole('button', { exact: true, name: 'Push' }).click();
+  const dialog = page.getByRole('dialog');
+  const push = dialog.getByRole('textbox', { name: 'Command' }).last();
   await expect(push).toHaveValue(
     'docker push registry.example.com/<app>:latest'
   );
-  await main.getByRole('combobox', { name: 'App' }).click();
+  await dialog.getByRole('combobox', { name: 'App' }).click();
   await page.getByRole('option', { name: 'web' }).click();
   await expect(push).toHaveValue('docker push registry.example.com/web:latest');
 });
