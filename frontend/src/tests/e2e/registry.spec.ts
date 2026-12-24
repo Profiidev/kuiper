@@ -1,7 +1,11 @@
 import { type Page, expect } from '@playwright/test';
 import { test } from '#test_helpers/e2e-fixture.ts';
 import { setupSession } from '#test_helpers/session.ts';
-import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
+import {
+  expectNoHorizontalOverflow,
+  field,
+  gotoReady
+} from '#test_helpers/layout.ts';
 
 const row = (page: Page, name: string) =>
   page.getByRole('row', { name: new RegExp(`^${name} `) });
@@ -64,6 +68,19 @@ test.describe('registry', () => {
     );
   });
 
+  test('the actions of a reserved name are equally high', async ({ page }) => {
+    await gotoReady(page, '/registry/images');
+    const create = await page
+      .getByRole('link', { name: 'Create app' })
+      .first()
+      .boundingBox();
+    const release = await page
+      .getByRole('button', { name: /^Release / })
+      .first()
+      .boundingBox();
+    expect(create?.height).toBe(release?.height);
+  });
+
   test('releases a reserved name', async ({ page }) => {
     await gotoReady(page, '/registry/images');
 
@@ -114,10 +131,16 @@ test.describe('registry', () => {
   test('shows the images of an app on its page', async ({ page }) => {
     await gotoReady(page, '/apps/web/images');
 
-    await expect(page.getByRole('textbox', { name: 'Command' })).toHaveCount(0);
+    await expect(
+      page.getByRole('group', { name: 'Command' }).getByRole('textbox')
+    ).toHaveCount(0);
     await page.getByRole('button', { exact: true, name: 'Push' }).click();
     await expect(
-      page.getByRole('dialog').getByRole('textbox', { name: 'Command' }).last()
+      page
+        .getByRole('dialog')
+        .getByRole('group', { name: 'Command' })
+        .getByRole('textbox')
+        .last()
     ).toHaveValue('docker push registry.example.com/web:latest');
     await page
       .getByRole('dialog')
@@ -125,7 +148,11 @@ test.describe('registry', () => {
       .click();
     await page.getByRole('option', { name: 'broken' }).click();
     await expect(
-      page.getByRole('dialog').getByRole('textbox', { name: 'Command' }).last()
+      page
+        .getByRole('dialog')
+        .getByRole('group', { name: 'Command' })
+        .getByRole('textbox')
+        .last()
     ).toHaveValue('docker push registry.example.com/broken:latest');
     await page.keyboard.press('Escape');
     await expect(row(page, '1')).toContainText('In use');
@@ -187,14 +214,10 @@ test.describe('registry', () => {
     await expect(page).toHaveURL(
       /\/registry\/tokens\/00000000-0000-0000-0000-0000000000aa$/
     );
-    await expect(page.getByLabel('Token', { exact: true })).toHaveValue(
-      'kpr_newtoken'
-    );
+    await expect(field(page, 'Token')).toHaveValue('kpr_newtoken');
     await expect(page.getByText('Can not be viewed again!')).toBeVisible();
     await page.reload();
-    await expect(page.getByLabel('Token', { exact: true })).toHaveValue(
-      'Can not be viewed.'
-    );
+    await expect(field(page, 'Token')).toHaveValue('Can not be viewed.');
   });
 
   test('picks and clears the token expiry with the calendar', async ({
@@ -250,9 +273,7 @@ test.describe('registry', () => {
     ).toBeVisible();
     await expect(page.getByLabel('Name')).toHaveValue('ci');
     await expect(appSelect(page)).toHaveText('web');
-    await expect(page.getByLabel('Token', { exact: true })).toHaveValue(
-      'Can not be viewed.'
-    );
+    await expect(field(page, 'Token')).toHaveValue('Can not be viewed.');
 
     await page.getByLabel('Name').fill('deploy');
     await page.getByRole('switch', { name: 'Limit to some apps' }).click();
@@ -280,9 +301,7 @@ test.describe('registry', () => {
       .getByRole('dialog')
       .getByRole('button', { name: 'Regenerate' })
       .click();
-    await expect(page.getByLabel('Token', { exact: true })).toHaveValue(
-      'kpr_regenerated'
-    );
+    await expect(field(page, 'Token')).toHaveValue('kpr_regenerated');
     await expect(page.getByText('the old one no longer works')).toBeVisible();
   });
 

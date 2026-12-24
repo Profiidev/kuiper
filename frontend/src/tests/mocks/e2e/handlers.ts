@@ -68,6 +68,10 @@ export const handlers = [
 
   gen.handleIsSetup(({ cookies }) => j(data.isSetupOf(cookies))),
   gen.handleGetOidcSettings(() => j(data.oidcSettings)),
+  gen.handleGetUserSettings(() => j({ from_env: [], settings: {} })),
+  gen.handleGetGeneralSettings(() =>
+    j({ site_url: 'https://kuiper.example/' })
+  ),
   gen.handleInfo(({ cookies }) =>
     data.isAnonymous(cookies)
       ? (new HttpResponse(null, { status: 401 }) as never)

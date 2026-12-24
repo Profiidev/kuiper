@@ -13,7 +13,7 @@
   import { Separator } from '@profidev/pleiades/components/ui/separator';
   import { Skeleton } from '@profidev/pleiades/components/ui/skeleton';
   import { Spinner } from '@profidev/pleiades/components/ui/spinner';
-  import { CopyButton } from '@profidev/pleiades/components/ui-extra/copy-button';
+  import { Snippet } from '@profidev/pleiades/components/ui-extra/snippet';
   import { toast } from '@profidev/pleiades/components/util/general';
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
@@ -163,25 +163,24 @@
               label="Expires"
               disabled={readonly}
             />
-            <Label class="mt-2" for="token-secret">
+            <Label class="mt-2" id="token-secret">
               Token
               {#if token}
                 <span class="text-destructive">(Can not be viewed again!)</span>
               {/if}
             </Label>
-            <div class="mt-2 flex gap-2">
+            <div
+              class="mt-2 flex gap-2"
+              role="group"
+              aria-labelledby="token-secret"
+            >
               {#if token}
-                <Input
-                  id="token-secret"
-                  aria-label="Token"
-                  readonly
-                  value={token}
-                  class="font-mono"
+                <Snippet
+                  class="h-8 justify-center rounded-lg py-0"
+                  text={token}
                 />
-                <CopyButton text={token} />
               {:else}
                 <Input
-                  id="token-secret"
                   aria-label="Token"
                   readonly
                   value="Can not be viewed."

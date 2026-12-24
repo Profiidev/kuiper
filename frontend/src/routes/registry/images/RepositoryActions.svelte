@@ -14,7 +14,6 @@
 <div class="mr-1 flex w-full justify-end gap-2">
   {#if repository.reservation}
     <Button
-      size="sm"
       variant="outline"
       class="cursor-pointer"
       href={`/apps/create?reserved=${repository.name}`}
@@ -33,7 +32,6 @@
     </Button>
   {:else}
     <Button
-      size="sm"
       variant="outline"
       class="cursor-pointer"
       href={`/apps/${repository.name}/images`}

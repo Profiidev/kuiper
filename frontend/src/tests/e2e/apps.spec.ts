@@ -1,7 +1,11 @@
 import { type Page, expect } from '@playwright/test';
 import { test } from '#test_helpers/e2e-fixture.ts';
 import { setupSession } from '#test_helpers/session.ts';
-import { expectNoHorizontalOverflow, gotoReady } from '#test_helpers/layout.ts';
+import {
+  expectNoHorizontalOverflow,
+  field,
+  gotoReady
+} from '#test_helpers/layout.ts';
 
 test('redirects to /login when unauthenticated', async ({ page }) => {
   await gotoReady(page, '/apps');
@@ -912,15 +916,22 @@ test.describe('app detail', () => {
   test('shows the webhook with a workflow', async ({ page }) => {
     await gotoReady(page, '/apps/web/webhook');
 
-    await expect(page.getByLabel('URL')).toHaveValue(
+    await expect(field(page, 'URL')).toHaveValue(
       'https://kuiper.example/api/webhook/web'
     );
-    await expect(page.getByLabel('Example')).toHaveValue(
-      /Bearer \$KUIPER_TOKEN/
-    );
-    const steps = page.getByLabel('GitHub Actions steps');
+    await expect(field(page, 'Example')).toHaveValue(/Bearer \$KUIPER_TOKEN/);
+    const steps = field(page, 'GitHub Actions steps');
     await expect(steps).toHaveValue(/registry: registry\.example\.com/);
     await expect(steps).toHaveValue(/app: web/);
+    // The copy button of the long workflow sits at its top, not in the middle
+    const box = await page
+      .getByRole('group', { name: 'GitHub Actions steps' })
+      .boundingBox();
+    const copy = await page
+      .getByRole('group', { name: 'GitHub Actions steps' })
+      .getByRole('button')
+      .boundingBox();
+    expect((copy?.y ?? 0) - (box?.y ?? 0)).toBeLessThan(10);
     await expect(
       page.getByRole('link', { exact: true, name: 'access token' })
     ).toHaveAttribute('href', '/registry/tokens');
