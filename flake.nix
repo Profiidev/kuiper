@@ -19,7 +19,7 @@
         pkgs:
         pkgs.rustPlatform.buildRustPackage {
           pname = "kuiper";
-          version = "0.1.2";
+          version = "0.1.3";
 
           # Only the CLI, the other workspace members are needed for their manifests
           src = nix-filter {
@@ -45,7 +45,7 @@
           # reqwest refuses to build a client without CA certificates, the sandbox has none
           nativeCheckInputs = [ pkgs.cacert ];
 
-          cargoHash = "sha256-yFIWqT376O5dM66ySdthqG5/hWiVeYoNSrDp82t2Y/w=";
+          cargoHash = "sha256-eHdHE6Ca6Ixj287lKmCPNTns5qBYtzWDlSuOBLyCSWg=";
 
           meta = {
             description = "A CLI to push images to Kuiper and deploy them as apps";
