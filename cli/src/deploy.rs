@@ -221,12 +221,30 @@ fn comma_list(s: &str) -> Vec<String> {
     .collect()
 }
 
-fn ask_list(prompt: &str) -> Result<Vec<String>> {
+fn ask_list(
+  prompt: &str,
+  hint: &str,
+  check: impl Fn(&[String]) -> std::result::Result<(), &'static str> + 'static,
+) -> Result<Vec<String>> {
   let input: String = cliclack::input(prompt)
-    .placeholder("comma separated, empty for none")
+    .placeholder(&format!("comma separated, {hint}"))
     .required(false)
+    .validate(move |s: &String| check(&comma_list(s)))
     .interact()?;
   Ok(comma_list(&input))
+}
+
+/// A hostname as the server takes it: lowercase DNS labels with at least one dot.
+fn valid_host(host: &str) -> bool {
+  host.contains('.')
+    && host.split('.').all(|label| {
+      !label.is_empty()
+        && label
+          .chars()
+          .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !label.starts_with('-')
+        && !label.ends_with('-')
+    })
 }
 
 /// The checks the server would fail the app with later.
@@ -338,6 +356,13 @@ fn ask_missing(
       let host: String = cliclack::input("Hostname to expose it on")
         .placeholder("none, only inside the cluster")
         .required(false)
+        .validate(|s: &String| {
+          if s.is_empty() || valid_host(s) {
+            Ok(())
+          } else {
+            Err("Enter a lowercase hostname like app.example.com")
+          }
+        })
         .interact()?;
       app.host = Some(host).filter(|h| !h.is_empty());
     }
@@ -389,83 +414,118 @@ fn ask_missing(
       app.env.insert(k, v);
     }
   }
+  // each integration asks its settings right after its provider
   for kind in [DATABASE, STORAGE, OIDC, NETWORK] {
-    if !picked(kind) {
-      continue;
+    if picked(kind) {
+      let prompt = match kind {
+        DATABASE => "Database provider",
+        STORAGE => "S3 storage provider",
+        OIDC => "OIDC provider",
+        _ => "Network policy provider",
+      };
+      let provider = pick(prompt, providers, kind, false)?.unwrap_or_default();
+      match kind {
+        DATABASE => app.database = Some(provider),
+        STORAGE => app.storage = Some(provider),
+        OIDC => {
+          app.oidc = Some(Oidc {
+            provider,
+            ..Default::default()
+          })
+        }
+        _ => {
+          app.network = Some(Network {
+            provider,
+            ..Default::default()
+          })
+        }
+      }
     }
-    let prompt = match kind {
-      DATABASE => "Database provider",
-      STORAGE => "S3 storage provider",
-      OIDC => "OIDC provider",
-      _ => "Network policy provider",
-    };
-    let provider = pick(prompt, providers, kind, false)?.unwrap_or_default();
     match kind {
-      DATABASE => app.database = Some(provider),
-      STORAGE => app.storage = Some(provider),
-      OIDC => {
-        app.oidc = Some(Oidc {
-          provider,
-          ..Default::default()
-        })
-      }
-      _ => {
-        app.network = Some(Network {
-          provider,
-          ..Default::default()
-        })
-      }
+      OIDC => ask_oidc(app, args)?,
+      NETWORK => ask_network(app, args)?,
+      _ => {}
     }
   }
-  if let Some(oidc) = &mut app.oidc {
-    if args.oidc_group.is_empty() {
-      oidc.groups = ask_list("Groups that may log in")?;
-    }
-    if args.oidc_user.is_empty() {
-      oidc.users = ask_list("Emails of users that may log in")?;
-    }
-    if args.oidc_redirect.is_none() {
-      let path: String = cliclack::input("Callback path of the app's own OIDC login")
-        .placeholder("none, e.g. /auth/callback")
-        .required(false)
-        .validate(|s: &String| {
-          if s.is_empty() || s.starts_with('/') {
-            Ok(())
-          } else {
-            Err("The path starts with /")
-          }
-        })
-        .interact()?;
-      oidc.redirect_path = Some(path).filter(|p| !p.is_empty());
-    }
-    if !args.forward_auth && app.host.is_some() {
-      oidc.forward_auth = cliclack::confirm("Put a login in front of the host?")
-        .initial_value(false)
-        .interact()?;
-    }
+  Ok(())
+}
+
+fn ask_oidc(app: &mut NewApp, args: &DeployArgs) -> Result<()> {
+  let has_host = app.host.is_some();
+  let Some(oidc) = &mut app.oidc else {
+    return Ok(());
+  };
+  if args.oidc_group.is_empty() {
+    oidc.groups = ask_list("Groups that may log in", "empty for none", |_| Ok(()))?;
   }
-  if let Some(network) = &mut app.network
-    && args.egress_port.is_empty()
-  {
-    let ports: String = cliclack::input("Extra TCP ports the app may reach on the internet")
-      .placeholder("comma separated, empty for none")
+  if args.oidc_user.is_empty() {
+    // someone has to be able to log in, asked here instead of failing at the end
+    let need_one = oidc.groups.is_empty();
+    oidc.users = ask_list(
+      "Emails of users that may log in",
+      if need_one {
+        "at least one without groups"
+      } else {
+        "empty for none"
+      },
+      move |users| {
+        if users.is_empty() && need_one {
+          Err("Enter at least one user, no group may log in")
+        } else if users.iter().any(|u| !u.contains('@')) {
+          Err("Enter emails, e.g. me@example.com")
+        } else {
+          Ok(())
+        }
+      },
+    )?;
+  }
+  if args.oidc_redirect.is_none() {
+    let path: String = cliclack::input("Callback path of the app's own OIDC login")
+      .placeholder("none, e.g. /auth/callback")
       .required(false)
       .validate(|s: &String| {
-        if comma_list(s)
-          .iter()
-          .all(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
-        {
+        if s.is_empty() || s.starts_with('/') {
           Ok(())
         } else {
-          Err("Enter ports from 1 to 65535")
+          Err("The path starts with /")
         }
       })
       .interact()?;
-    network.egress_ports = comma_list(&ports)
-      .iter()
-      .filter_map(|p| p.parse().ok())
-      .collect();
+    oidc.redirect_path = Some(path).filter(|p| !p.is_empty());
   }
+  if !args.forward_auth && has_host {
+    oidc.forward_auth = cliclack::confirm("Put a login in front of the host?")
+      .initial_value(false)
+      .interact()?;
+  }
+  Ok(())
+}
+
+fn ask_network(app: &mut NewApp, args: &DeployArgs) -> Result<()> {
+  let Some(network) = &mut app.network else {
+    return Ok(());
+  };
+  if !args.egress_port.is_empty() {
+    return Ok(());
+  }
+  let ports: String = cliclack::input("Extra TCP ports the app may reach on the internet")
+    .placeholder("comma separated, empty for none")
+    .required(false)
+    .validate(|s: &String| {
+      if comma_list(s)
+        .iter()
+        .all(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
+      {
+        Ok(())
+      } else {
+        Err("Enter ports from 1 to 65535")
+      }
+    })
+    .interact()?;
+  network.egress_ports = comma_list(&ports)
+    .iter()
+    .filter_map(|p| p.parse().ok())
+    .collect();
   Ok(())
 }
 
@@ -950,6 +1010,12 @@ mod test {
     );
     assert!(chosen_provider(&providers, "DnsProvider", &Choice::Off).is_none());
     assert_eq!(comma_list(" a, ,b "), ["a", "b"]);
+    for host in ["app.example.com", "a-1.b.io"] {
+      assert!(valid_host(host), "{host}");
+    }
+    for host in ["app", "App.com", "a..b", "-a.com", "a_b.com", ""] {
+      assert!(!valid_host(host), "{host}");
+    }
   }
 
   #[derive(clap::Parser)]
