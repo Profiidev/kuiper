@@ -19,7 +19,7 @@
         pkgs:
         pkgs.rustPlatform.buildRustPackage {
           pname = "kuiper";
-          version = "0.1.2";
+          version = "0.1.3";
 
           # Only the CLI, the other workspace members are needed for their manifests
           src = nix-filter {
