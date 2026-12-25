@@ -211,7 +211,7 @@ never lands in `~/.docker`. A new app takes `--port`, `--host`, `--env`, `--secr
 app keeps its settings and only gets the new image. In a terminal, after the name and the image,
 a new app gets one multiselect of what to set up (Expose, env variables, database, S3 storage,
 OIDC login, network policy, the last four only with a ready provider), and only the chosen
-parts ask further: Expose asks the port, an optional host and for a host its ingress, cert and
+parts ask further: Expose asks the port (prefilled with the image's `EXPOSE`), an optional host and for a host its ingress, cert and
 DNS provider (or none), an integration its provider. Flags do the same without prompts: `--ingress`, `--cert`, `--dns` take
 a provider or `none`, `--proxied true|false`, `--database`, `--storage`, `--oidc`, `--network`
 take an optional provider, `--oidc-group`, `--oidc-user`, `--oidc-redirect`, `--forward-auth`

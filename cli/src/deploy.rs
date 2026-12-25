@@ -268,7 +268,12 @@ const OIDC: &str = "OidcProvider";
 const NETWORK: &str = "NetworkPolicyProvider";
 
 /// Asks what to set up beyond the flags, then only for the settings of the chosen parts.
-fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) -> Result<()> {
+fn ask_missing(
+  app: &mut NewApp,
+  args: &DeployArgs,
+  providers: &[ProviderInfo],
+  exposed: Option<u16>,
+) -> Result<()> {
   let ready = |kind| !options(providers, kind, false).is_empty();
   let open: Vec<_> = [
     (
@@ -314,8 +319,11 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) 
 
   if picked(EXPOSE) {
     if app.port.is_none() {
-      let port: String = cliclack::input("Port the app listens on")
-        .placeholder("8080")
+      let mut input = cliclack::input("Port the app listens on").placeholder("8080");
+      if let Some(port) = exposed {
+        input = input.default_input(&port.to_string());
+      }
+      let port: String = input
         .validate(|s: &String| {
           if s.parse::<u16>().is_ok_and(|p| p > 0) {
             Ok(())
@@ -586,7 +594,13 @@ pub async fn deploy(
         ui.warn("This login may not list the providers, the server defaults apply.");
         Vec::new()
       });
-      ask_missing(&mut app, &args, &providers)?;
+      // the port of the image's EXPOSE, so Expose needs no typing
+      let exposed = match &source {
+        Source::Public(pinned) => lookup.exposed_ports(&ImageRef::parse(pinned)).await,
+        Source::Local => docker.exposed_ports(&image).await,
+      };
+      let port = exposed.and_then(|ports| ports.first().copied());
+      ask_missing(&mut app, &args, &providers, port)?;
     }
     check(&app)?;
     Some(app)

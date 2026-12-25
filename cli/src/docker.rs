@@ -82,6 +82,26 @@ impl Docker {
     serde_json::from_str(out.trim()).ok()
   }
 
+  /// The TCP ports a local image declares with `EXPOSE`.
+  pub async fn exposed_ports(&self, image: &str) -> Option<Vec<u16>> {
+    let out = self
+      .run(
+        &[
+          "image",
+          "inspect",
+          "--format",
+          "{{json .Config.ExposedPorts}}",
+          image,
+        ],
+        None,
+      )
+      .await
+      .ok()?;
+    Some(crate::registry::ports(
+      &serde_json::from_str(out.trim()).ok()?,
+    ))
+  }
+
   /// Tags `local` as `target` and pushes it to `registry` with the access token.
   pub async fn push(&self, registry: &str, token: &str, local: &str, target: &str) -> Result<()> {
     let config = tempfile::tempdir()?;

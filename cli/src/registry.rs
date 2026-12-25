@@ -1,5 +1,22 @@
 //! Asks the registry of an image reference whether anyone may pull it, like the cluster would.
-use reqwest::{Client, StatusCode, header};
+use reqwest::{Client, Method, Response, StatusCode, header};
+use serde_json::Value;
+
+/// The TCP ports of an `ExposedPorts` map like `{"80/tcp": {}}`, lowest first.
+pub fn ports(exposed: &Value) -> Vec<u16> {
+  let mut ports: Vec<u16> = exposed
+    .as_object()
+    .into_iter()
+    .flat_map(|map| map.keys())
+    .filter_map(|key| match key.split_once('/') {
+      Some((port, "tcp")) => port.parse().ok(),
+      None => key.parse().ok(),
+      _ => None,
+    })
+    .collect();
+  ports.sort_unstable();
+  ports
+}
 
 /// The parts of an image reference, with the defaults of docker filled in.
 #[derive(Debug, PartialEq)]
@@ -68,32 +85,77 @@ impl Default for Lookup {
 }
 
 impl Lookup {
-  /// The digest of a public image, `None` if it needs a login, is missing or the registry is
-  /// unreachable.
-  pub async fn public_digest(&self, image: &ImageRef) -> Option<String> {
+  /// Sends `method` to `/v2/<path>/<rest>` of the image's registry, with an anonymous token if
+  /// it asks for one. `token` keeps the token for the next requests.
+  async fn send(
+    &self,
+    image: &ImageRef,
+    method: Method,
+    rest: &str,
+    token: &mut Option<String>,
+  ) -> Option<Response> {
     let host = if image.host == "docker.io" {
       &self.hub
     } else {
       &image.host
     };
-    let reference = image.digest.as_deref().unwrap_or(&image.tag);
-    let url = format!(
-      "{}://{host}/v2/{}/manifests/{reference}",
-      self.scheme, image.path
-    );
-    let head = || self.client.head(&url).header(header::ACCEPT, MANIFESTS);
-    let mut res = head().send().await.ok()?;
-    if res.status() == StatusCode::UNAUTHORIZED {
+    let url = format!("{}://{host}/v2/{}/{rest}", self.scheme, image.path);
+    let request = |token: &Option<String>| {
+      let req = self
+        .client
+        .request(method.clone(), &url)
+        .header(header::ACCEPT, MANIFESTS);
+      match token {
+        Some(token) => req.bearer_auth(token),
+        None => req,
+      }
+    };
+    let mut res = request(token).send().await.ok()?;
+    if res.status() == StatusCode::UNAUTHORIZED && token.is_none() {
       // public registries still want an anonymous token
       let challenge = res.headers().get(header::WWW_AUTHENTICATE)?.to_str().ok()?;
-      let token = self.anonymous_token(challenge).await?;
-      res = head().bearer_auth(token).send().await.ok()?;
+      *token = Some(self.anonymous_token(challenge).await?);
+      res = request(token).send().await.ok()?;
     }
-    if !res.status().is_success() {
-      return None;
-    }
+    res.status().is_success().then_some(res)
+  }
+
+  fn reference(image: &ImageRef) -> String {
+    format!(
+      "manifests/{}",
+      image.digest.as_deref().unwrap_or(&image.tag)
+    )
+  }
+
+  /// The digest of a public image, `None` if it needs a login, is missing or the registry is
+  /// unreachable.
+  pub async fn public_digest(&self, image: &ImageRef) -> Option<String> {
+    let res = self
+      .send(image, Method::HEAD, &Self::reference(image), &mut None)
+      .await?;
     let digest = res.headers().get("docker-content-digest")?.to_str().ok()?;
     Some(digest.to_string())
+  }
+
+  /// The TCP ports a public image declares with `EXPOSE`, of its linux/amd64 variant for
+  /// multi-platform images.
+  pub async fn exposed_ports(&self, image: &ImageRef) -> Option<Vec<u16>> {
+    let mut token = None;
+    let get = async |rest: String, token: &mut Option<String>| -> Option<Value> {
+      let res = self.send(image, Method::GET, &rest, token).await?;
+      res.json::<Value>().await.ok()
+    };
+    let mut manifest = get(Self::reference(image), &mut token).await?;
+    if let Some(list) = manifest["manifests"].as_array() {
+      let platform =
+        |m: &&Value| m["platform"]["os"] == "linux" && m["platform"]["architecture"] == "amd64";
+      let entry = list.iter().find(platform).or(list.first())?;
+      let digest = entry["digest"].as_str()?.to_string();
+      manifest = get(format!("manifests/{digest}"), &mut token).await?;
+    }
+    let config = manifest["config"]["digest"].as_str()?.to_string();
+    let config = get(format!("blobs/{config}"), &mut token).await?;
+    Some(ports(&config["config"]["ExposedPorts"]))
   }
 
   async fn anonymous_token(&self, challenge: &str) -> Option<String> {
@@ -204,6 +266,44 @@ pub mod test {
     // a missing tag still asks for a token, which then gets no manifest
     assert_eq!(
       lookup().public_digest(&image(&server, "org/app:v2")).await,
+      None
+    );
+  }
+
+  #[test]
+  fn exposed_port_keys() {
+    let exposed = serde_json::json!({ "8080/tcp": {}, "53/udp": {}, "443/tcp": {}, "9000": {} });
+    assert_eq!(ports(&exposed), [443, 8080, 9000]);
+    assert!(ports(&Value::Null).is_empty());
+  }
+
+  #[tokio::test]
+  async fn exposed_ports_of_a_multi_platform_image() {
+    let server = MockServer::start().await;
+    let json = |body: serde_json::Value| ResponseTemplate::new(200).set_body_json(body);
+    Mock::given(path("/v2/org/app/manifests/v1"))
+      .respond_with(json(serde_json::json!({ "manifests": [
+        { "digest": "sha256:arm", "platform": { "os": "linux", "architecture": "arm64" } },
+        { "digest": "sha256:amd", "platform": { "os": "linux", "architecture": "amd64" } },
+      ] })))
+      .mount(&server)
+      .await;
+    Mock::given(path("/v2/org/app/manifests/sha256:amd"))
+      .respond_with(json(
+        serde_json::json!({ "config": { "digest": "sha256:cfg" } }),
+      ))
+      .mount(&server)
+      .await;
+    Mock::given(path("/v2/org/app/blobs/sha256:cfg"))
+      .respond_with(json(
+        serde_json::json!({ "config": { "ExposedPorts": { "80/tcp": {} } } }),
+      ))
+      .mount(&server)
+      .await;
+    let found = lookup().exposed_ports(&image(&server, "org/app:v1")).await;
+    assert_eq!(found, Some(vec![80]));
+    assert_eq!(
+      lookup().exposed_ports(&image(&server, "org/gone")).await,
       None
     );
   }
