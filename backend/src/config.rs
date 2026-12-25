@@ -70,6 +70,9 @@ pub struct Config {
   pub registry_key_file: String,
   /// The Deployment of the registry, restarted when the key changes.
   pub registry_deployment: String,
+
+  /// Days the access tokens of a `kuiper login` in the browser work.
+  pub cli_token_days: u32,
 }
 
 impl Config {
@@ -105,6 +108,7 @@ impl Default for Config {
       registry_max_reservations: 10,
       registry_key_file: String::new(),
       registry_deployment: "kuiper-registry".to_string(),
+      cli_token_days: 30,
       metrics: MetricsConfig {
         metrics_name: "kuiper".to_string(),
         ..Default::default()

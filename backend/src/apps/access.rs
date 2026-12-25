@@ -1,15 +1,33 @@
 //! Who may see and edit an app: admins every app, other users the apps that list them or one
 //! of their groups.
+use std::marker::PhantomData;
+
+use aide::OperationIo;
+use axum::{RequestPartsExt, extract::FromRequestParts};
+use axum_extra::{
+  TypedHeader,
+  headers::{Authorization, authorization::Bearer},
+};
 use centaurus::{
-  backend::auth::permission::Permission,
+  backend::{
+    auth::{
+      jwt_auth::JwtAuth,
+      permission::{NoPerm, Permission},
+    },
+    request::extract::StateExtractExt,
+  },
   bail,
   db::{init::Connection, tables::ConnectionExt},
-  error::Result,
+  error::{ErrorReport, Result},
   permission,
 };
+use http::request::Parts;
 use uuid::Uuid;
 
-use crate::k8s::crd::{Access, App};
+use crate::{
+  k8s::crd::{Access, App},
+  registry::token::{TOKEN_PREFIX, TokenRules, authenticate},
+};
 
 permission!(AppCreate, "app:create");
 permission!(AppAdmin, "app:admin");
@@ -66,6 +84,57 @@ impl Caller {
     if !self.can_access(access) {
       access.users.push(self.user);
     }
+  }
+}
+
+/// A web session or an access token in the `Authorization: Bearer` header.
+#[derive(OperationIo)]
+pub struct UserAuth<P: Permission = NoPerm> {
+  pub user_id: Uuid,
+  /// Always unrestricted for web sessions.
+  pub rules: TokenRules,
+  _perm: PhantomData<P>,
+}
+
+impl<P: Permission> UserAuth<P> {
+  /// Whether the rules of the token name `app`, a restricted token sees nothing else.
+  pub fn sees(&self, app: &str) -> bool {
+    ["pull", "push", "delete", "redeploy"]
+      .iter()
+      .any(|a| self.rules.allows(app, a))
+  }
+}
+
+impl<S: Sync, P: Permission> FromRequestParts<S> for UserAuth<P> {
+  type Rejection = ErrorReport;
+
+  async fn from_request_parts(
+    parts: &mut Parts,
+    state: &S,
+  ) -> std::result::Result<Self, Self::Rejection> {
+    let bearer = parts
+      .extract::<TypedHeader<Authorization<Bearer>>>()
+      .await
+      .ok()
+      .filter(|TypedHeader(Authorization(b))| b.token().starts_with(TOKEN_PREFIX));
+    let Some(TypedHeader(Authorization(bearer))) = bearer else {
+      let auth = JwtAuth::<P>::from_request_parts(parts, state).await?;
+      return Ok(Self {
+        user_id: auth.user_id,
+        rules: TokenRules(None),
+        _perm: PhantomData,
+      });
+    };
+    let db = parts.extract_state::<Connection>().await;
+    let Some((caller, rules)) = authenticate(&db, bearer.token()).await? else {
+      bail!(UNAUTHORIZED, "invalid token");
+    };
+    P::check(&db, caller.user, parts).await?;
+    Ok(Self {
+      user_id: caller.user,
+      rules,
+      _perm: PhantomData,
+    })
   }
 }
 

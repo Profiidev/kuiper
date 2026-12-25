@@ -66,4 +66,4 @@ export const noAuthPaths = [
   '/password/reset'
 ];
 
-export const noSidebarPaths = [...noAuthPaths];
+export const noSidebarPaths = [...noAuthPaths, '/auth/cli'];

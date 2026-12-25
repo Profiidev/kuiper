@@ -1,0 +1,86 @@
+name: 'Cli Build and Release'
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build-artifacts:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        name:
+          - linux-x86-64-gnu
+          - linux-arm64-gnu
+          - macos-x86-64
+          - macos-arm64
+        include:
+          - name: linux-x86-64-gnu
+            target: x86_64-unknown-linux-gnu
+            os: ubuntu-latest
+          - name: linux-arm64-gnu
+            target: aarch64-unknown-linux-gnu
+            os: ubuntu-24.04-arm
+          - name: macos-x86-64
+            target: x86_64-apple-darwin
+            os: macos-latest
+          - name: macos-arm64
+            target: aarch64-apple-darwin
+            os: macos-latest
+    name: Build Cli for ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Cache cargo and rust files
+        id: rust_cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          cache-on-failure: true
+          shared-key: 'cli_release_cache-${{ matrix.name }}'
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          target: ${{ matrix.target }}
+          toolchain: stable
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p kuiper
+      - name: Compress artifact
+        run: tar -czvf kuiper-${{ matrix.name }}.tar.gz -C target/${{ matrix.target }}/release kuiper
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: ${{ github.event_name == 'push' }}
+        with:
+          name: kuiper-${{ matrix.name }}
+          path: kuiper-${{ matrix.name }}.tar.gz
+
+  release-artifacts:
+    permissions:
+      id-token: write
+      contents: read
+    needs: build-artifacts
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: profiidev/gluon@8b1f9f7999880d9ce827944899f971d2a9d781ba # v0
+        id: app-token
+        with:
+          url: https://gluon.profidev.io
+      - name: Download artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: kuiper-*
+          merge-multiple: true
+          path: ./release-assets
+      # create-release.yml names the release and writes its notes, this only adds the binaries
+      - name: Upload release assets
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
+        with:
+          files: ./release-assets/*
+          tag_name: ${{ github.ref_name }}
+          token: ${{ steps.app-token.outputs.token }}

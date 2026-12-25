@@ -54,6 +54,10 @@ pub fn router(rate_limiter: &mut RateLimiter) -> ApiRouter {
     .layer(rate_limiter.create_limiter_with(Duration::from_millis(100), 100))
 }
 
+pub fn new_token() -> String {
+  format!("{TOKEN_PREFIX}{}", secrets::random(40))
+}
+
 pub fn hash(token: &str) -> String {
   Sha256::digest(token.as_bytes())
     .iter()

@@ -52,7 +52,7 @@ use crate::{
   registry::{RegistryState, foreign_image},
   utils::Updater,
 };
-use access::{AppCreate, Caller, ProviderView};
+use access::{AppCreate, Caller, ProviderView, UserAuth};
 
 pub mod access;
 mod webhook;
@@ -236,13 +236,13 @@ async fn load(kube: &Kube, db: &Connection, user: Uuid, path: &AppPath) -> Resul
   Ok((app, caller))
 }
 
-async fn list_apps(auth: JwtAuth, db: Connection, kube: Kube) -> Result<Json<Vec<AppInfo>>> {
+async fn list_apps(auth: UserAuth, db: Connection, kube: Kube) -> Result<Json<Vec<AppInfo>>> {
   let caller = Caller::load(&db, auth.user_id).await?;
   let apps = k8s::cached(&kube.stores()?.apps).await?;
   Ok(Json(
     apps
       .iter()
-      .filter(|app| caller.can_access(&app.spec.access))
+      .filter(|app| caller.can_access(&app.spec.access) && auth.sees(&app.name_any()))
       .map(|app| AppInfo::from(&**app))
       .collect(),
   ))
@@ -302,11 +302,14 @@ async fn list_recent_deploys(
 }
 
 async fn get_app(
-  auth: JwtAuth,
+  auth: UserAuth,
   db: Connection,
   kube: Kube,
   Path(path): Path<AppPath>,
 ) -> Result<Json<AppDetails>> {
+  if !auth.sees(&path.name) {
+    bail!(NOT_FOUND, "app not found");
+  }
   let (app, _) = load(&kube, &db, auth.user_id, &path).await?;
   Ok(Json(app.into()))
 }
@@ -363,12 +366,15 @@ fn check_image(registry: &RegistryState, name: &str, image: &str) -> Result<()> 
 }
 
 async fn create_app(
-  auth: JwtAuth<AppCreate>,
+  auth: UserAuth<AppCreate>,
   db: Connection,
   kube: Kube,
   registry: RegistryState,
   Json(req): Json<CreateApp>,
 ) -> Result<Json<Created>> {
+  if auth.rules.0.is_some() {
+    bail!(FORBIDDEN, "a token limited to apps can not create apps");
+  }
   if !valid_name(&req.name) {
     bail!(
       BAD_REQUEST,
@@ -434,13 +440,16 @@ struct UpdateApp {
 }
 
 async fn update_app(
-  auth: JwtAuth,
+  auth: UserAuth,
   db: Connection,
   kube: Kube,
   registry: RegistryState,
   Path(path): Path<AppPath>,
   Json(req): Json<UpdateApp>,
 ) -> Result<Json<AppDetails>> {
+  if auth.rules.0.is_some() {
+    bail!(FORBIDDEN, "a token limited to apps can not change apps");
+  }
   let (_, caller) = load(&kube, &db, auth.user_id, &path).await?;
   check_image(&registry, &path.name, &req.spec.image)?;
   let api: Api<App> = kube.api()?;
@@ -783,7 +792,7 @@ async fn providers_of<P: ProviderKind>(
 
 /// Every provider of the cluster. Apps pick from them by name.
 async fn list_providers(
-  _auth: JwtAuth<ProviderView>,
+  _auth: UserAuth<ProviderView>,
   kube: Kube,
 ) -> Result<Json<Vec<ProviderInfo>>> {
   let s = kube.stores()?;

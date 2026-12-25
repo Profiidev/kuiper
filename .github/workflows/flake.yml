@@ -1,0 +1,34 @@
+name: Flake Build
+
+on:
+  pull_request:
+  release:
+    types:
+      - published
+
+jobs:
+  flake-build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31
+      - name: Install Hibernation CLI to cache the build
+        uses: profiidev/hibernation@9cec325f2f8d8a4518df896ebee4563287d276f7 # v0
+        if: github.event_name != 'pull_request'
+        with:
+          url: ${{ secrets.HIBERNATION_URL }}
+          token: ${{ secrets.HIBERNATION_TOKEN }}
+          signing-key: ${{ secrets.HIBERNATION_SIGNING_KEY }}
+
+      - name: Run build
+        run: nix build . -Lv --print-out-paths --accept-flake-config
+
+      - name: Cache results
+        if: github.event_name != 'pull_request'
+        run: hibernation push projects $(readlink result)

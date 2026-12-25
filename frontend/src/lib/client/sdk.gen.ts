@@ -85,6 +85,9 @@ import type {
   GetAppWebhookData,
   GetAppWebhookErrors,
   GetAppWebhookResponses,
+  GetCliTokenData,
+  GetCliTokenErrors,
+  GetCliTokenResponses,
   GetGeneralSettingsData,
   GetGeneralSettingsErrors,
   GetGeneralSettingsResponses,
@@ -158,6 +161,8 @@ import type {
   MailActiveData,
   MailActiveErrors,
   MailActiveResponses,
+  NewCliCodeData,
+  NewCliCodeResponses,
   RedeployAppData,
   RedeployAppErrors,
   RedeployAppResponses,
@@ -975,6 +980,23 @@ export const getAppWebhook = <ThrowOnError extends boolean = false>(
     GetAppWebhookErrors,
     ThrowOnError
   >({ url: '/api/apps/{name}/webhook', ...options });
+
+export const newCliCode = <ThrowOnError extends boolean = false>(
+  options?: Options<NewCliCodeData, ThrowOnError>
+): RequestResult<NewCliCodeResponses, unknown, ThrowOnError> =>
+  (options?.client ?? client).post<NewCliCodeResponses, unknown, ThrowOnError>({
+    url: '/api/cli',
+    ...options
+  });
+
+export const getCliToken = <ThrowOnError extends boolean = false>(
+  options: Options<GetCliTokenData, ThrowOnError>
+): RequestResult<GetCliTokenResponses, GetCliTokenErrors, ThrowOnError> =>
+  (options.client ?? client).put<
+    GetCliTokenResponses,
+    GetCliTokenErrors,
+    ThrowOnError
+  >({ url: '/api/cli', ...options });
 
 export const triggerWebhook = <ThrowOnError extends boolean = false>(
   options: Options<TriggerWebhookData, ThrowOnError>

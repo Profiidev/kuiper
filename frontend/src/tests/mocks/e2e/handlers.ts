@@ -123,6 +123,7 @@ export const handlers = [
   gen.handleSetAppSecrets(() => j({ keys: ['TOKEN'] })),
   gen.handleGetAppWebhook(() => j(data.webhook)),
   gen.handleRegistryInfo(() => j(data.registryInfo)),
+  gen.handleNewCliCode(() => j({ code: data.cliCode })),
   gen.handleListRegistryImages(() => j(data.registryImages)),
   gen.handleDeleteRegistryImage(() => new HttpResponse(null) as never),
   gen.handleReleaseReservation(() => new HttpResponse(null) as never),

@@ -11,11 +11,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use super::token::{TOKEN_PREFIX, hash};
+use super::token::{hash, new_token};
 use crate::{
   apps::valid_name,
   db::{DBTrait, access_token::AppRule},
-  k8s::secrets,
 };
 
 /// More rules than this are refused, a token for that many apps can as well be unrestricted.
@@ -133,10 +132,6 @@ async fn check_token(
     }
   }
   Ok(name.into())
-}
-
-fn new_token() -> String {
-  format!("{TOKEN_PREFIX}{}", secrets::random(40))
 }
 
 async fn create(
