@@ -18,6 +18,10 @@ test.describe('cli login', () => {
         headers: { 'Access-Control-Allow-Origin': '*' }
       });
     });
+    // Some browsers let the page close itself, keep it open to check it, the unit test covers the call
+    await page.addInitScript(() => {
+      window.close = () => undefined;
+    });
     await gotoReady(page, '/auth/cli');
 
     await expect(page.getByText('The CLI is logged in')).toBeVisible();
