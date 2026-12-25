@@ -7,7 +7,7 @@ use clap::Args;
 use crate::{
   api::{Api, Choice, Network, NewApp, Oidc, ProviderInfo},
   docker::{Docker, tag_of},
-  registry::{ImageRef, Lookup},
+  registry::{Lookup, same_repository},
   ui::Ui,
   wait::wait_ready,
 };
@@ -543,10 +543,9 @@ pub enum Source {
 /// pulled from there and is still public, else the current one of the tag. Images built here are
 /// pushed.
 async fn source(docker: &Docker, lookup: &Lookup, image: &str) -> Result<Source> {
-  let reference = ImageRef::parse(image);
   let name = image.split('@').next().unwrap_or(image);
   let Some(local) = docker.repo_digests(image).await else {
-    return match lookup.public_digest(&reference).await {
+    return match lookup.public_digest(image).await {
       Some(digest) => Ok(Source::Public(format!("{name}@{digest}"))),
       None => {
         bail!("No local image {image}, and no public one anyone may pull");
@@ -554,8 +553,7 @@ async fn source(docker: &Docker, lookup: &Lookup, image: &str) -> Result<Source>
     };
   };
   for pulled in local {
-    let pulled = ImageRef::parse(&pulled);
-    if (&pulled.host, &pulled.path) == (&reference.host, &reference.path)
+    if same_repository(&pulled, image)
       && let Some(digest) = lookup.public_digest(&pulled).await
     {
       return Ok(Source::Public(format!("{name}@{digest}")));
@@ -657,7 +655,7 @@ pub async fn deploy(
       });
       // the port of the image's EXPOSE, so Expose needs no typing
       let exposed = match &source {
-        Source::Public(pinned) => lookup.exposed_ports(&ImageRef::parse(pinned)).await,
+        Source::Public(pinned) => lookup.exposed_ports(pinned).await,
         Source::Local => docker.exposed_ports(&image).await,
       };
       let port = exposed.and_then(|ports| ports.first().copied());
@@ -784,10 +782,7 @@ mod test {
   async fn run(server: &MockServer, docker: &Docker, args: DeployArgs) -> Result<()> {
     let api = Api::new(Url::parse(&server.uri()).unwrap(), "kpr_t".into());
     // Docker Hub is the mock server too
-    let lookup = Lookup {
-      hub: server.address().to_string(),
-      ..crate::registry::test::lookup()
-    };
+    let lookup = crate::registry::test::lookup(Some(server.address().to_string()));
     deploy(
       &api,
       docker,
@@ -1135,18 +1130,32 @@ mod test {
     );
   }
 
+  /// `text` with the names `sha256:pub`, `sha256:old` and `sha256:gone` as real digests.
+  fn real(text: &str) -> String {
+    let mut text = text.to_string();
+    for name in ["pub", "old", "gone"] {
+      text = text.replace(
+        &format!("sha256:{name}"),
+        &crate::registry::test::digest(name.as_bytes()),
+      );
+    }
+    text
+  }
+
   /// Docker Hub, on the mock server, has `traefik/whoami:v1` with digest `sha256:pub`, and the
   /// older `sha256:old`.
   async fn hub(server: &MockServer) {
-    for reference in ["v1", "sha256:pub", "sha256:old"] {
-      let digest = if reference == "v1" {
-        "sha256:pub"
-      } else {
-        reference
-      };
+    for (reference, digest) in [
+      ("v1", "sha256:pub"),
+      ("sha256:pub", "sha256:pub"),
+      ("sha256:old", "sha256:old"),
+    ] {
+      let (reference, digest) = (real(reference), real(digest));
       Mock::given(method("HEAD"))
         .and(path(format!("/v2/traefik/whoami/manifests/{reference}")))
-        .respond_with(ResponseTemplate::new(200).insert_header("docker-content-digest", digest))
+        .respond_with(
+          ResponseTemplate::new(200).insert_header("docker-content-digest", digest.as_str()),
+        )
         .mount(server)
         .await;
     }
@@ -1156,31 +1165,28 @@ mod test {
   async fn sources_of_images() {
     let server = MockServer::start().await;
     hub(&server).await;
-    let lookup = Lookup {
-      hub: server.address().to_string(),
-      ..crate::registry::test::lookup()
-    };
+    let lookup = crate::registry::test::lookup(Some(server.address().to_string()));
     let dir = tempfile::tempdir().unwrap();
     let docker = fake(dir.path(), "none");
-    let pinned = Source::Public("traefik/whoami:v1@sha256:pub".into());
+    let pinned = Source::Public(real("traefik/whoami:v1@sha256:pub"));
     let digests = dir.path().join("digests");
 
     // pulled from the hub and unchanged
-    std::fs::write(&digests, r#"["traefik/whoami@sha256:pub"]"#).unwrap();
+    std::fs::write(&digests, real(r#"["traefik/whoami@sha256:pub"]"#)).unwrap();
     assert_eq!(
       source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
       pinned
     );
     // pulled before the tag moved on
-    std::fs::write(&digests, r#"["traefik/whoami@sha256:old"]"#).unwrap();
+    std::fs::write(&digests, real(r#"["traefik/whoami@sha256:old"]"#)).unwrap();
     assert_eq!(
       source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
-      Source::Public("traefik/whoami:v1@sha256:old".into())
+      Source::Public(real("traefik/whoami:v1@sha256:old"))
     );
     // pushed elsewhere only, or gone from the hub
     std::fs::write(
       &digests,
-      r#"["r.io/whoami@sha256:pub", "traefik/whoami@sha256:gone"]"#,
+      real(r#"["r.io/whoami@sha256:pub", "traefik/whoami@sha256:gone"]"#),
     )
     .unwrap();
     assert_eq!(
@@ -1225,7 +1231,7 @@ mod test {
       .and(path("/api/apps"))
       .and(body_json(json!({
         "name": "web",
-        "spec": { "image": "traefik/whoami:v1@sha256:pub", "env": {} },
+        "spec": { "image": real("traefik/whoami:v1@sha256:pub"), "env": {} },
         "secrets": {},
       })))
       .respond_with(ResponseTemplate::new(200))
@@ -1250,7 +1256,7 @@ mod test {
   async fn existing_apps_get_the_public_image() {
     let server = MockServer::start().await;
     hub(&server).await;
-    let pinned = "traefik/whoami:v1@sha256:pub";
+    let pinned = &real("traefik/whoami:v1@sha256:pub");
     // the same image only asks for a redeploy
     Mock::given(method("GET"))
       .and(path("/api/apps/same"))
