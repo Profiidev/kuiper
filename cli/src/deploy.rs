@@ -260,8 +260,7 @@ fn valid_name(name: &str) -> bool {
     && !name.ends_with('-')
 }
 
-const PORT: &str = "port";
-const HOST: &str = "host";
+const EXPOSE: &str = "expose";
 const ENV: &str = "env";
 const DATABASE: &str = "DatabaseProvider";
 const STORAGE: &str = "StorageProvider";
@@ -272,8 +271,12 @@ const NETWORK: &str = "NetworkPolicyProvider";
 fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) -> Result<()> {
   let ready = |kind| !options(providers, kind, false).is_empty();
   let open: Vec<_> = [
-    (PORT, "Port", "the app listens on", app.port.is_none()),
-    (HOST, "Host", "ingress, cert and DNS", app.host.is_none()),
+    (
+      EXPOSE,
+      "Expose",
+      "port, host, ingress, cert and DNS",
+      app.port.is_none() || app.host.is_none(),
+    ),
     (ENV, "Environment variables", "", args.env.is_empty()),
     (
       DATABASE,
@@ -309,25 +312,27 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) 
   };
   let picked = |key| chosen.contains(&key);
 
-  // a host needs a port to send its traffic to
-  if picked(PORT) || (picked(HOST) && app.port.is_none()) {
-    let port: String = cliclack::input("Port the app listens on")
-      .placeholder("8080")
-      .validate(|s: &String| {
-        if s.parse::<u16>().is_ok_and(|p| p > 0) {
-          Ok(())
-        } else {
-          Err("Enter a port from 1 to 65535")
-        }
-      })
-      .interact()?;
-    app.port = port.parse().ok();
-  }
-  if picked(HOST) {
-    let host: String = cliclack::input("Hostname to expose it on")
-      .placeholder("app.example.com")
-      .interact()?;
-    app.host = Some(host);
+  if picked(EXPOSE) {
+    if app.port.is_none() {
+      let port: String = cliclack::input("Port the app listens on")
+        .placeholder("8080")
+        .validate(|s: &String| {
+          if s.parse::<u16>().is_ok_and(|p| p > 0) {
+            Ok(())
+          } else {
+            Err("Enter a port from 1 to 65535")
+          }
+        })
+        .interact()?;
+      app.port = port.parse().ok();
+    }
+    if app.host.is_none() {
+      let host: String = cliclack::input("Hostname to expose it on")
+        .placeholder("none, only inside the cluster")
+        .required(false)
+        .interact()?;
+      app.host = Some(host).filter(|h| !h.is_empty());
+    }
   }
   if app.host.is_some() {
     for (flag, field, prompt, kind) in [
