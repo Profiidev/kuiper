@@ -337,20 +337,20 @@ fn ask_missing(
 
   if picked(EXPOSE) {
     if app.port.is_none() {
-      let mut input = cliclack::input("Port the app listens on").placeholder("8080");
-      if let Some(port) = exposed {
-        input = input.default_input(&port.to_string());
-      }
-      let port: String = input
-        .validate(|s: &String| {
-          if s.parse::<u16>().is_ok_and(|p| p > 0) {
+      // the placeholder is what an empty answer gives: the image's EXPOSE port
+      let placeholder = exposed.map_or_else(|| "e.g. 8080".into(), |p| p.to_string());
+      let port: String = cliclack::input("Port the app listens on")
+        .placeholder(&placeholder)
+        .required(exposed.is_none())
+        .validate(move |s: &String| {
+          if (s.is_empty() && exposed.is_some()) || s.parse::<u16>().is_ok_and(|p| p > 0) {
             Ok(())
           } else {
             Err("Enter a port from 1 to 65535")
           }
         })
         .interact()?;
-      app.port = port.parse().ok();
+      app.port = port.parse().ok().or(exposed);
     }
     if app.host.is_none() {
       let host: String = cliclack::input("Hostname to expose it on")
@@ -575,7 +575,7 @@ pub async fn deploy(
   let app = match args.app.clone() {
     Some(app) => app,
     None if ui.tty => cliclack::input("Name of the app")
-      .placeholder("my-app")
+      .placeholder("e.g. my-app")
       .validate(|s: &String| {
         if valid_name(s) {
           Ok(())
@@ -596,7 +596,7 @@ pub async fn deploy(
     let image = match given.take() {
       Some(image) => image,
       None if ui.tty => cliclack::input("Image to deploy, local or public")
-        .placeholder("my-app:latest")
+        .placeholder("e.g. my-app:latest")
         .interact()?,
       None => {
         bail!("No image given");

@@ -22,7 +22,7 @@ pub const CODE_SERVER_PORT: u16 = 47391;
 
 pub fn ask_url() -> Result<Url> {
   let url: String = cliclack::input("URL of the Kuiper instance")
-    .placeholder("https://kuiper.example.com")
+    .placeholder("e.g. https://kuiper.example.com")
     .validate(|s: &String| Url::parse(s).map(|_| ()).map_err(|_| "Enter a valid URL"))
     .interact()?;
   Ok(Url::parse(&url)?)
