@@ -47,7 +47,7 @@ pub enum Command {
   /// List the apps.
   Apps,
   /// Push a local image and create the app, or redeploy it if it exists.
-  Deploy(DeployArgs),
+  Deploy(Box<DeployArgs>),
 }
 
 impl Cli {
@@ -88,7 +88,7 @@ impl Cli {
       Command::Deploy(args) => {
         let api = client(ui, url, config, self.config).await?;
         let token = api.token().to_string();
-        deploy(&api, &Docker::default(), &token, ui, args, POLL_INTERVAL).await?;
+        deploy(&api, &Docker::default(), &token, ui, *args, POLL_INTERVAL).await?;
       }
     }
     Ok(())

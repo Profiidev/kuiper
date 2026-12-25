@@ -5,7 +5,7 @@ use centaurus::{bail, error::Result, eyre::ContextCompat};
 use clap::Args;
 
 use crate::{
-  api::{Api, NewApp},
+  api::{Api, Choice, Network, NewApp, Oidc, ProviderInfo},
   docker::{Docker, tag_of},
   ui::Ui,
   wait::wait_ready,
@@ -35,6 +35,45 @@ pub struct DeployArgs {
   /// Number of replicas. Only used when the app is created.
   #[arg(long)]
   pub replicas: Option<u32>,
+  /// Ingress provider of the host, `none` for no ingress. Only used when the app is created.
+  #[arg(long, value_parser = parse_choice)]
+  pub ingress: Option<Choice>,
+  /// Cert provider of the host, `none` for no certificate.
+  #[arg(long, value_parser = parse_choice)]
+  pub cert: Option<Choice>,
+  /// DNS provider of the host, `none` for no DNS record.
+  #[arg(long, value_parser = parse_choice)]
+  pub dns: Option<Choice>,
+  /// Proxy the host's traffic, if the DNS provider supports it.
+  #[arg(long)]
+  pub proxied: Option<bool>,
+  /// Add a database, from the given provider or the default one.
+  #[arg(long, num_args = 0..=1, default_missing_value = "")]
+  pub database: Option<String>,
+  /// Add S3 storage, from the given provider or the default one.
+  #[arg(long, num_args = 0..=1, default_missing_value = "")]
+  pub storage: Option<String>,
+  /// Add an OIDC login, from the given provider or the default one.
+  #[arg(long, num_args = 0..=1, default_missing_value = "")]
+  pub oidc: Option<String>,
+  /// Group that may log in through OIDC, repeatable.
+  #[arg(long)]
+  pub oidc_group: Vec<String>,
+  /// Email of a user that may log in through OIDC, repeatable.
+  #[arg(long)]
+  pub oidc_user: Vec<String>,
+  /// Callback path of the app's own OIDC login, e.g. `/auth/callback`.
+  #[arg(long)]
+  pub oidc_redirect: Option<String>,
+  /// Put a login in front of all hosts.
+  #[arg(long)]
+  pub forward_auth: bool,
+  /// Add a network policy, from the given provider or the default one.
+  #[arg(long, num_args = 0..=1, default_missing_value = "")]
+  pub network: Option<String>,
+  /// TCP port the app may reach on the internet, repeatable.
+  #[arg(long)]
+  pub egress_port: Vec<u16>,
   /// Return right after the deploy was requested.
   #[arg(long)]
   pub no_wait: bool,
@@ -50,7 +89,154 @@ impl DeployArgs {
       || !self.env.is_empty()
       || !self.secrets.is_empty()
       || self.replicas.is_some()
+      || self.ingress.is_some()
+      || self.cert.is_some()
+      || self.dns.is_some()
+      || self.proxied.is_some()
+      || self.database.is_some()
+      || self.storage.is_some()
+      || self.network.is_some()
+      || !self.egress_port.is_empty()
+      || self.wants_oidc()
   }
+
+  fn wants_oidc(&self) -> bool {
+    self.oidc.is_some()
+      || !self.oidc_group.is_empty()
+      || !self.oidc_user.is_empty()
+      || self.oidc_redirect.is_some()
+      || self.forward_auth
+  }
+
+  /// The app the flags describe.
+  fn new_app(&self, name: String, image: String) -> NewApp {
+    NewApp {
+      name,
+      image,
+      port: self.port,
+      host: self.host.clone(),
+      replicas: self.replicas,
+      env: self.env.iter().cloned().collect::<BTreeMap<_, _>>(),
+      secrets: self.secrets.iter().cloned().collect(),
+      ingress: self.ingress.clone().unwrap_or_default(),
+      cert: self.cert.clone().unwrap_or_default(),
+      dns: self.dns.clone().unwrap_or_default(),
+      proxied: self.proxied,
+      database: self.database.as_deref().map(named),
+      storage: self.storage.as_deref().map(named),
+      oidc: self.wants_oidc().then(|| Oidc {
+        provider: named(self.oidc.as_deref().unwrap_or_default()),
+        groups: self.oidc_group.clone(),
+        users: self.oidc_user.clone(),
+        redirect_path: self.oidc_redirect.clone(),
+        forward_auth: self.forward_auth,
+      }),
+      network: (self.network.is_some() || !self.egress_port.is_empty()).then(|| Network {
+        provider: named(self.network.as_deref().unwrap_or_default()),
+        egress_ports: self.egress_port.clone(),
+      }),
+    }
+  }
+}
+
+fn parse_choice(s: &str) -> std::result::Result<Choice, String> {
+  Ok(if s == "none" {
+    Choice::Off
+  } else {
+    Choice::Named(s.into())
+  })
+}
+
+/// A provider flag without a value picks the default one.
+fn named(s: &str) -> Choice {
+  if s.is_empty() {
+    Choice::Default
+  } else {
+    Choice::Named(s.into())
+  }
+}
+
+/// Select items for the ready providers of `kind`, the default one first.
+fn options(providers: &[ProviderInfo], kind: &str, none: bool) -> Vec<(Choice, String)> {
+  let mut ready: Vec<_> = providers
+    .iter()
+    .filter(|p| p.kind == kind && p.ready)
+    .collect();
+  ready.sort_by_key(|p| !p.default);
+  let mut out: Vec<_> = ready
+    .into_iter()
+    .map(|p| {
+      if p.default {
+        (Choice::Default, format!("{} (default)", p.name))
+      } else {
+        (Choice::Named(p.name.clone()), p.name.clone())
+      }
+    })
+    .collect();
+  if none && !out.is_empty() {
+    out.push((Choice::Off, "None".into()));
+  }
+  out
+}
+
+/// Asks for a provider of `kind`, `None` if there is no ready one to pick.
+fn pick(
+  prompt: &str,
+  providers: &[ProviderInfo],
+  kind: &str,
+  none: bool,
+) -> Result<Option<Choice>> {
+  let items: Vec<_> = options(providers, kind, none)
+    .into_iter()
+    .map(|(c, label)| (c, label, ""))
+    .collect();
+  if items.is_empty() {
+    return Ok(None);
+  }
+  Ok(Some(cliclack::select(prompt).items(&items).interact()?))
+}
+
+/// The provider a choice ends up with.
+fn chosen<'a>(
+  providers: &'a [ProviderInfo],
+  kind: &str,
+  choice: &Choice,
+) -> Option<&'a ProviderInfo> {
+  providers.iter().find(|p| {
+    p.kind == kind
+      && match choice {
+        Choice::Default => p.default,
+        Choice::Off => false,
+        Choice::Named(name) => &p.name == name,
+      }
+  })
+}
+
+fn comma_list(s: &str) -> Vec<String> {
+  s.split(',')
+    .map(str::trim)
+    .filter(|s| !s.is_empty())
+    .map(Into::into)
+    .collect()
+}
+
+fn ask_list(prompt: &str) -> Result<Vec<String>> {
+  let input: String = cliclack::input(prompt)
+    .placeholder("comma separated, empty for none")
+    .required(false)
+    .interact()?;
+  Ok(comma_list(&input))
+}
+
+/// The checks the server would fail the app with later.
+fn check(app: &NewApp) -> Result<()> {
+  if let Some(oidc) = &app.oidc
+    && oidc.groups.is_empty()
+    && oidc.users.is_empty()
+  {
+    bail!("OIDC needs at least one group (--oidc-group) or user (--oidc-user) allowed to log in");
+  }
+  Ok(())
 }
 
 pub fn parse_pair(s: &str) -> std::result::Result<(String, String), String> {
@@ -74,7 +260,7 @@ fn valid_name(name: &str) -> bool {
 }
 
 /// Asks for the settings missing from the flags.
-fn ask_missing(app: &mut NewApp, args: &DeployArgs) -> Result<()> {
+fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) -> Result<()> {
   if app.port.is_none() {
     let port: String = cliclack::input("Port the app listens on")
       .placeholder("none")
@@ -96,6 +282,34 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs) -> Result<()> {
       .interact()?;
     app.host = Some(host).filter(|h| !h.is_empty());
   }
+  if app.host.is_some() {
+    for (flag, field, prompt, kind) in [
+      (
+        &args.ingress,
+        &mut app.ingress,
+        "Ingress provider",
+        "IngressProvider",
+      ),
+      (&args.cert, &mut app.cert, "Cert provider", "CertProvider"),
+      (&args.dns, &mut app.dns, "DNS provider", "DnsProvider"),
+    ] {
+      if flag.is_none()
+        && let Some(choice) = pick(prompt, providers, kind, true)?
+      {
+        *field = choice;
+      }
+    }
+    if args.proxied.is_none()
+      && let Some(dns) = chosen(providers, "DnsProvider", &app.dns)
+      && dns.proxy
+    {
+      app.proxied = Some(
+        cliclack::confirm("Proxy the traffic through the DNS provider?")
+          .initial_value(dns.proxied.unwrap_or(false))
+          .interact()?,
+      );
+    }
+  }
   if args.env.is_empty() {
     loop {
       let pair: String = cliclack::input("Environment variable KEY=VALUE")
@@ -114,6 +328,101 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs) -> Result<()> {
       };
       app.env.insert(k, v);
     }
+  }
+  ask_integrations(app, args, providers)
+}
+
+const DATABASE: &str = "DatabaseProvider";
+const STORAGE: &str = "StorageProvider";
+const OIDC: &str = "OidcProvider";
+const NETWORK: &str = "NetworkPolicyProvider";
+
+fn ask_integrations(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) -> Result<()> {
+  let open: Vec<_> = [
+    (DATABASE, "Database", app.database.is_none()),
+    (STORAGE, "S3 storage", app.storage.is_none()),
+    (OIDC, "OIDC login", app.oidc.is_none()),
+    (NETWORK, "Network policy", app.network.is_none()),
+  ]
+  .into_iter()
+  .filter(|(kind, _, open)| *open && !options(providers, kind, false).is_empty())
+  .map(|(kind, label, _)| (kind, label, ""))
+  .collect();
+  let added = if open.is_empty() {
+    Vec::new()
+  } else {
+    cliclack::multiselect("Integrations to add")
+      .items(&open)
+      .required(false)
+      .interact()?
+  };
+  for kind in added {
+    let provider = pick("Provider", providers, kind, false)?.unwrap_or_default();
+    match kind {
+      DATABASE => app.database = Some(provider),
+      STORAGE => app.storage = Some(provider),
+      OIDC => {
+        app.oidc = Some(Oidc {
+          provider,
+          ..Default::default()
+        })
+      }
+      _ => {
+        app.network = Some(Network {
+          provider,
+          ..Default::default()
+        })
+      }
+    }
+  }
+  if let Some(oidc) = &mut app.oidc {
+    if args.oidc_group.is_empty() {
+      oidc.groups = ask_list("Groups that may log in")?;
+    }
+    if args.oidc_user.is_empty() {
+      oidc.users = ask_list("Emails of users that may log in")?;
+    }
+    if args.oidc_redirect.is_none() {
+      let path: String = cliclack::input("Callback path of the app's own OIDC login")
+        .placeholder("none, e.g. /auth/callback")
+        .required(false)
+        .validate(|s: &String| {
+          if s.is_empty() || s.starts_with('/') {
+            Ok(())
+          } else {
+            Err("The path starts with /")
+          }
+        })
+        .interact()?;
+      oidc.redirect_path = Some(path).filter(|p| !p.is_empty());
+    }
+    if !args.forward_auth && app.host.is_some() {
+      oidc.forward_auth = cliclack::confirm("Put a login in front of the host?")
+        .initial_value(false)
+        .interact()?;
+    }
+  }
+  if let Some(network) = &mut app.network
+    && args.egress_port.is_empty()
+  {
+    let ports: String = cliclack::input("Extra TCP ports the app may reach on the internet")
+      .placeholder("comma separated, empty for none")
+      .required(false)
+      .validate(|s: &String| {
+        if comma_list(s)
+          .iter()
+          .all(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
+        {
+          Ok(())
+        } else {
+          Err("Enter ports from 1 to 65535")
+        }
+      })
+      .interact()?;
+    network.egress_ports = comma_list(&ports)
+      .iter()
+      .filter_map(|p| p.parse().ok())
+      .collect();
   }
   Ok(())
 }
@@ -166,18 +475,15 @@ pub async fn deploy(
   let existing = api.app(&app).await?;
 
   let new_app = if existing.is_none() {
-    let mut app = NewApp {
-      name: app.clone(),
-      image: target.clone(),
-      port: args.port,
-      host: args.host.clone(),
-      replicas: args.replicas,
-      env: args.env.iter().cloned().collect::<BTreeMap<_, _>>(),
-      secrets: args.secrets.iter().cloned().collect(),
-    };
+    let mut app = args.new_app(app.clone(), target.clone());
     if ui.tty {
-      ask_missing(&mut app, &args)?;
+      let providers = api.providers().await?.unwrap_or_else(|| {
+        ui.warn("This login may not list the providers, the server defaults apply.");
+        Vec::new()
+      });
+      ask_missing(&mut app, &args, &providers)?;
     }
+    check(&app)?;
     Some(app)
   } else {
     if args.has_spec() {
@@ -459,6 +765,158 @@ mod test {
       .await
       .unwrap_err();
     assert!(err.to_string().contains("registry"), "{err}");
+    assert!(log(dir.path()).is_empty());
+  }
+
+  fn provider(kind: &str, name: &str, default: bool, ready: bool) -> ProviderInfo {
+    ProviderInfo {
+      kind: kind.into(),
+      name: name.into(),
+      default,
+      proxy: false,
+      proxied: None,
+      ready,
+    }
+  }
+
+  #[test]
+  fn provider_options() {
+    let providers = [
+      provider("DnsProvider", "a", false, true),
+      provider("DnsProvider", "down", false, false),
+      provider("DnsProvider", "cf", true, true),
+      provider(DATABASE, "pg", false, false),
+    ];
+    let labels = |none| options(&providers, "DnsProvider", none);
+    assert_eq!(
+      labels(true),
+      [
+        (Choice::Default, "cf (default)".into()),
+        (Choice::Named("a".into()), "a".into()),
+        (Choice::Off, "None".into()),
+      ]
+    );
+    assert_eq!(labels(false).len(), 2);
+    // nothing ready, nothing to ask
+    assert!(options(&providers, DATABASE, true).is_empty());
+    assert_eq!(
+      chosen(&providers, "DnsProvider", &Choice::Default)
+        .unwrap()
+        .name,
+      "cf"
+    );
+    assert!(chosen(&providers, "DnsProvider", &Choice::Off).is_none());
+    assert_eq!(comma_list(" a, ,b "), ["a", "b"]);
+  }
+
+  #[derive(clap::Parser)]
+  struct Flags {
+    #[command(flatten)]
+    args: DeployArgs,
+  }
+
+  fn flags(list: &[&str]) -> DeployArgs {
+    use clap::Parser;
+    Flags::try_parse_from([&["deploy", "web", "img"], list].concat())
+      .unwrap()
+      .args
+  }
+
+  #[test]
+  fn provider_flags() {
+    let app = flags(&[
+      "--port",
+      "80",
+      "--host",
+      "web.example.com",
+      "--ingress",
+      "traefik",
+      "--cert",
+      "none",
+      "--proxied",
+      "false",
+      "--database",
+      "--storage",
+      "minio",
+      "--oidc-group",
+      "Web",
+      "--egress-port",
+      "5432",
+    ])
+    .new_app("web".into(), "i".into());
+    assert_eq!(app.ingress, Choice::Named("traefik".into()));
+    assert_eq!(app.cert, Choice::Off);
+    assert_eq!(app.dns, Choice::Default);
+    assert_eq!(app.proxied, Some(false));
+    assert_eq!(app.database, Some(Choice::Default));
+    assert_eq!(app.storage, Some(Choice::Named("minio".into())));
+    // a group alone asks for OIDC, egress ports for a network policy
+    let oidc = app.oidc.as_ref().unwrap();
+    assert_eq!(
+      (&oidc.provider, &oidc.groups[..]),
+      (&Choice::Default, &["Web".to_string()][..])
+    );
+    assert_eq!(app.network.as_ref().unwrap().egress_ports, [5432]);
+    assert!(check(&app).is_ok());
+
+    let plain = flags(&[]);
+    assert!(!plain.has_spec());
+    let app = plain.new_app("web".into(), "i".into());
+    assert_eq!((app.database, app.oidc, app.network), (None, None, None));
+    assert!(flags(&["--forward-auth"]).has_spec());
+    let err = check(&flags(&["--oidc", "positron"]).new_app("web".into(), "i".into())).unwrap_err();
+    assert!(err.to_string().contains("--oidc-group"), "{err}");
+  }
+
+  #[tokio::test]
+  async fn creates_with_providers_and_checks_oidc() {
+    let server = MockServer::start().await;
+    registry(&server, Some("r.io")).await;
+    Mock::given(method("GET"))
+      .and(path("/api/apps/web"))
+      .respond_with(ResponseTemplate::new(404))
+      .up_to_n_times(1)
+      .mount(&server)
+      .await;
+    Mock::given(method("POST"))
+      .and(path("/api/apps"))
+      .respond_with(ResponseTemplate::new(200))
+      .expect(1)
+      .mount(&server)
+      .await;
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake(dir.path(), "none");
+    let mut args = flags(&[
+      "--port",
+      "80",
+      "--host",
+      "web.example.com",
+      "--dns",
+      "none",
+      "--database",
+      "pg",
+      "--no-wait",
+    ]);
+    args.image = Some("local:v1".into());
+    run(&server, &docker, args).await.unwrap();
+    let create = server
+      .received_requests()
+      .await
+      .unwrap()
+      .into_iter()
+      .find(|r| r.method.as_str() == "POST")
+      .unwrap();
+    let body: Value = serde_json::from_slice(&create.body).unwrap();
+    assert_eq!(body["spec"]["hosts"][0]["dns"], Value::Null);
+    assert_eq!(body["spec"]["database"], json!({ "provider": "pg" }));
+
+    // OIDC without anyone to log in fails before anything is pushed
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake(dir.path(), "none");
+    let mut args = flags(&["--oidc"]);
+    args.app = Some("other".into());
+    let err = run(&server, &docker, args).await.unwrap_err();
+    assert!(err.to_string().contains("OIDC"), "{err}");
     assert!(log(dir.path()).is_empty());
   }
 

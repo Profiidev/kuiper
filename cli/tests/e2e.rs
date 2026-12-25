@@ -14,7 +14,7 @@ mod common;
 
 use std::process::{Command, Output};
 
-use cluster::{Options, Zot, step};
+use cluster::{Options, Zot, provider, step};
 use common::{TestServer, prepare_env};
 use reqwest::StatusCode;
 use serde_json::{Value, json};
@@ -69,7 +69,7 @@ async fn cli_token(server: &TestServer) -> String {
 async fn k8s_cli_deploys_and_redeploys() {
   prepare_env();
   let zot = Zot::prepare();
-  let (_cluster, keep) = cluster::start(Options::default()).await;
+  let (cluster, keep) = cluster::start(Options::default()).await;
   let (server, _) = TestServer::with_admin(TestServer::boot(keep).await).await;
   let _zot = zot.start(server.port).await;
   let url = format!("http://localhost:{}/", server.port);
@@ -84,6 +84,34 @@ async fn k8s_cli_deploys_and_redeploys() {
       .success()
   );
   step("logged in");
+
+  // the CLI token may list the providers to pick from
+  cluster
+    .apply(provider(
+      "IngressProvider",
+      "traefik",
+      json!({ "default": true, "traefik": { "ingressClass": "traefik", "entrypoints": ["websecure"] } }),
+    ))
+    .await;
+  let providers: Value = reqwest::Client::new()
+    .get(format!("{url}api/apps/providers"))
+    .bearer_auth(&token)
+    .send()
+    .await
+    .unwrap()
+    .error_for_status()
+    .unwrap()
+    .json()
+    .await
+    .unwrap();
+  assert!(
+    providers
+      .as_array()
+      .unwrap()
+      .iter()
+      .any(|p| p["name"] == "traefik"),
+    "{providers}"
+  );
 
   let image = format!("kuiper-cli-e2e-{}", uuid::Uuid::new_v4());
   let build = TempDir::new().unwrap();
@@ -102,6 +130,12 @@ async fn k8s_cli_deploys_and_redeploys() {
       "A=1",
       "--secret",
       "S=x",
+      "--ingress",
+      "traefik",
+      "--cert",
+      "none",
+      "--dns",
+      "none",
       "--no-wait",
     ],
   );
@@ -111,6 +145,15 @@ async fn k8s_cli_deploys_and_redeploys() {
   assert_eq!(app["spec"]["env"]["A"], "1");
   assert_eq!(app["spec"]["ports"][0]["port"], 80);
   assert_eq!(app["spec"]["hosts"][0]["host"], "demo.test");
+  assert_eq!(app["spec"]["ingress"], "traefik");
+  assert_eq!(app["spec"]["hosts"][0]["cert"], Value::Null);
+  assert!(
+    app["spec"]["hosts"][0]
+      .as_object()
+      .unwrap()
+      .contains_key("dns"),
+    "{app}"
+  );
   let secrets: Value = server.get("/apps/demo/secrets").await.json().await.unwrap();
   assert_eq!(secrets["keys"], json!(["S"]));
   step("created");

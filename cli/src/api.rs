@@ -52,6 +52,65 @@ pub struct Condition {
   pub message: String,
 }
 
+/// A provider an app can pick by name.
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct ProviderInfo {
+  pub kind: String,
+  pub name: String,
+  pub default: bool,
+  /// Apps may choose whether traffic is proxied, DNS providers only.
+  #[serde(default)]
+  pub proxy: bool,
+  /// The proxy setting of hosts that choose none.
+  #[serde(default)]
+  pub proxied: Option<bool>,
+  pub ready: bool,
+}
+
+/// The provider of a field that names one.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub enum Choice {
+  /// The default provider, the field is left out.
+  #[default]
+  Default,
+  /// No provider at all, the field is null.
+  Off,
+  Named(String),
+}
+
+impl Choice {
+  fn json(&self) -> Option<Value> {
+    match self {
+      Choice::Default => None,
+      Choice::Off => Some(Value::Null),
+      Choice::Named(name) => Some(json!(name)),
+    }
+  }
+
+  /// The `provider` of a claim, which has no "none".
+  fn provider(&self) -> Value {
+    match self {
+      Choice::Named(name) => json!({ "provider": name }),
+      _ => json!({}),
+    }
+  }
+}
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Oidc {
+  pub provider: Choice,
+  pub groups: Vec<String>,
+  pub users: Vec<String>,
+  pub redirect_path: Option<String>,
+  pub forward_auth: bool,
+}
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Network {
+  pub provider: Choice,
+  pub egress_ports: Vec<u16>,
+}
+
 /// The settings of a new app, the rest is left to the server defaults.
 #[derive(Debug, Default, PartialEq)]
 pub struct NewApp {
@@ -62,6 +121,15 @@ pub struct NewApp {
   pub replicas: Option<u32>,
   pub env: BTreeMap<String, String>,
   pub secrets: BTreeMap<String, String>,
+  pub ingress: Choice,
+  pub cert: Choice,
+  pub dns: Choice,
+  pub proxied: Option<bool>,
+  /// `None` leaves the integration out.
+  pub database: Option<Choice>,
+  pub storage: Option<Choice>,
+  pub oidc: Option<Oidc>,
+  pub network: Option<Network>,
 }
 
 impl NewApp {
@@ -69,12 +137,47 @@ impl NewApp {
     let mut spec = json!({ "image": self.image, "env": self.env });
     if let Some(port) = self.port {
       spec["ports"] = json!([{ "name": "http", "port": port }]);
+      // the providers of the ingress only matter for a host
       if let Some(host) = &self.host {
-        spec["hosts"] = json!([{ "host": host }]);
+        let mut entry = json!({ "host": host });
+        if let Some(cert) = self.cert.json() {
+          entry["cert"] = cert;
+        }
+        if let Some(dns) = self.dns.json() {
+          entry["dns"] = dns;
+        }
+        if let Some(proxied) = self.proxied {
+          entry["proxied"] = json!(proxied);
+        }
+        spec["hosts"] = json!([entry]);
+        if let Some(ingress) = self.ingress.json() {
+          spec["ingress"] = ingress;
+        }
       }
     }
     if let Some(replicas) = self.replicas {
       spec["replicas"] = json!(replicas);
+    }
+    if let Some(database) = &self.database {
+      spec["database"] = database.provider();
+    }
+    if let Some(storage) = &self.storage {
+      spec["storage"] = storage.provider();
+    }
+    if let Some(oidc) = &self.oidc {
+      let mut claim = oidc.provider.provider();
+      claim["groups"] = json!(oidc.groups);
+      claim["users"] = json!(oidc.users);
+      claim["forwardAuth"] = json!(oidc.forward_auth);
+      if let Some(path) = &oidc.redirect_path {
+        claim["redirectPath"] = json!(path);
+      }
+      spec["oidc"] = claim;
+    }
+    if let Some(network) = &self.network {
+      let mut claim = network.provider.provider();
+      claim["egressPorts"] = json!(network.egress_ports);
+      spec["network"] = claim;
     }
     json!({ "name": self.name, "spec": spec, "secrets": self.secrets })
   }
@@ -154,6 +257,15 @@ impl Api {
 
   pub async fn apps(&self) -> Result<Vec<AppInfo>> {
     self.json("apps").await
+  }
+
+  /// The providers apps may use, `None` if the user may not list them.
+  pub async fn providers(&self) -> Result<Option<Vec<ProviderInfo>>> {
+    let res = self.req(Method::GET, "apps/providers")?.send().await?;
+    if res.status() == StatusCode::FORBIDDEN {
+      return Ok(None);
+    }
+    Ok(Some(check(res).await?.json().await?))
   }
 
   /// `None` if the app does not exist or the token may not see it.
@@ -247,6 +359,72 @@ mod test {
         "secrets": { "S": "x" },
       })
     );
+  }
+
+  #[test]
+  fn new_app_body_with_providers() {
+    let app = NewApp {
+      name: "web".into(),
+      image: "i".into(),
+      port: Some(80),
+      host: Some("web.example.com".into()),
+      ingress: Choice::Named("traefik".into()),
+      cert: Choice::Off,
+      dns: Choice::Default,
+      proxied: Some(true),
+      database: Some(Choice::Default),
+      storage: Some(Choice::Named("minio".into())),
+      oidc: Some(Oidc {
+        provider: Choice::Named("positron".into()),
+        groups: vec!["Web".into()],
+        users: vec![],
+        redirect_path: Some("/cb".into()),
+        forward_auth: true,
+      }),
+      network: Some(Network {
+        provider: Choice::Default,
+        egress_ports: vec![5432],
+      }),
+      ..Default::default()
+    };
+    assert_eq!(
+      app.body()["spec"],
+      json!({
+        "image": "i",
+        "env": {},
+        "ports": [{ "name": "http", "port": 80 }],
+        "hosts": [{ "host": "web.example.com", "cert": null, "proxied": true }],
+        "ingress": "traefik",
+        "database": {},
+        "storage": { "provider": "minio" },
+        "oidc": {
+          "provider": "positron", "groups": ["Web"], "users": [],
+          "redirectPath": "/cb", "forwardAuth": true,
+        },
+        "network": { "egressPorts": [5432] },
+      })
+    );
+  }
+
+  #[tokio::test]
+  async fn providers_are_none_when_forbidden() {
+    let server = MockServer::start().await;
+    Mock::given(path("/api/apps/providers"))
+      .respond_with(ResponseTemplate::new(403))
+      .mount(&server)
+      .await;
+    assert_eq!(api(&server).await.providers().await.unwrap(), None);
+    server.reset().await;
+    Mock::given(path("/api/apps/providers"))
+      .respond_with(ResponseTemplate::new(200).set_body_json(json!([{
+        "kind": "DnsProvider", "name": "cf", "variant": "cloudflare", "default": true,
+        "proxy": true, "proxied": false, "ready": true, "reason": "Ready", "message": "",
+      }])))
+      .mount(&server)
+      .await;
+    let list = api(&server).await.providers().await.unwrap().unwrap();
+    assert_eq!(list[0].name, "cf");
+    assert!(list[0].proxy);
   }
 
   #[tokio::test]

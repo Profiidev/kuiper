@@ -203,7 +203,12 @@ one it fails instead. `deploy <app> <image>` tags the image as `<registry>/<app>
 of the local image, `--tag` to override) and pushes it with a temporary docker config, the token never lands in
 `~/.docker`. A new app takes `--port`, `--host`, `--env`, `--secret` and `--replicas`, and asks
 for a missing port, host and env variables in a terminal; an existing app keeps its settings and
-only gets the new tag. `--no-wait` returns right after the deploy request, `--timeout` (default
+only gets the new tag. In a terminal a new app also picks the ingress, cert and DNS provider of
+its host (or none) and the integrations to add (database, S3 storage, OIDC login, network
+policy), from the ready providers. Flags do the same without prompts: `--ingress`, `--cert`,
+`--dns` take a provider or `none`, `--proxied true|false`, `--database`, `--storage`, `--oidc`,
+`--network` take an optional provider, `--oidc-group`, `--oidc-user`, `--oidc-redirect`,
+`--forward-auth` and `--egress-port` configure OIDC and the network policy. `--no-wait` returns right after the deploy request, `--timeout` (default
 300 seconds) bounds the wait.
 
 The app API takes access tokens as `Authorization: Bearer`: tokens limited to apps list and read

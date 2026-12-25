@@ -789,7 +789,7 @@ async fn providers_of<P: ProviderKind>(
 
 /// Every provider of the cluster. Apps pick from them by name.
 async fn list_providers(
-  _auth: JwtAuth<ProviderView>,
+  _auth: UserAuth<ProviderView>,
   kube: Kube,
 ) -> Result<Json<Vec<ProviderInfo>>> {
   let s = kube.stores()?;
