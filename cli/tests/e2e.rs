@@ -220,6 +220,20 @@ async fn k8s_cli_deploys_and_redeploys() {
     .await
     .unwrap();
   assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+  // the CLI token may change an app, as for a public image, a restricted one may not
+  let current: Value = get("/apps/demo", &token).await.json().await.unwrap();
+  let update = async |token: &str| {
+    http
+      .put(server.url("/apps/demo"))
+      .bearer_auth(token)
+      .json(&json!({ "spec": current["spec"] }))
+      .send()
+      .await
+      .unwrap()
+      .status()
+  };
+  assert_eq!(update(&demo_only).await, StatusCode::FORBIDDEN);
+  assert_eq!(update(&token).await, StatusCode::OK);
   step("restricted tokens");
 
   // the existing app gets the new tag, the pods can not pull it so the wait times out

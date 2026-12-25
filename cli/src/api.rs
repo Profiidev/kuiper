@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 
 use centaurus::{bail, error::Result};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use url::Url;
 
@@ -27,6 +27,8 @@ pub struct AppInfo {
 #[derive(Deserialize, Debug, Default, Clone)]
 pub struct AppDetails {
   #[serde(default)]
+  pub spec: Value,
+  #[serde(default)]
   pub status: AppStatus,
 }
 
@@ -37,6 +39,9 @@ pub struct AppStatus {
   pub conditions: Vec<Condition>,
   #[serde(default)]
   pub redeploy_at: Option<String>,
+  /// Image the operator resolved last.
+  #[serde(default)]
+  pub image: Option<String>,
   #[serde(default)]
   pub urls: Vec<String>,
 }
@@ -188,7 +193,7 @@ struct RegistryInfo {
   host: Option<String>,
 }
 
-fn client() -> Client {
+pub fn client() -> Client {
   Client::builder()
     .user_agent(concat!("kuiper-cli/", env!("CARGO_PKG_VERSION")))
     .build()
@@ -287,14 +292,27 @@ impl Api {
   }
 
   /// Deploys `tag` of the app's registry image again.
-  pub async fn redeploy(&self, name: &str, tag: &str) -> Result<()> {
-    #[derive(Serialize)]
-    struct Body<'a> {
-      tag: &'a str,
-    }
+  /// Asks for a redeploy, `tag` first points the app at that tag of its registry image.
+  pub async fn redeploy(&self, name: &str, tag: Option<&str>) -> Result<()> {
+    let body = match tag {
+      Some(tag) => json!({ "tag": tag }),
+      None => json!({}),
+    };
     let req = self
       .req(Method::POST, &format!("webhook/{name}"))?
-      .json(&Body { tag });
+      .json(&body);
+    check(req.send().await?).await?;
+    Ok(())
+  }
+
+  /// Points the app at `image`, the rest of its spec stays.
+  pub async fn set_image(&self, name: &str, image: &str) -> Result<()> {
+    let mut app: Value = self.json(&format!("apps/{name}")).await?;
+    let mut spec = app["spec"].take();
+    spec["image"] = json!(image);
+    let req = self
+      .req(Method::PUT, &format!("apps/{name}"))?
+      .json(&json!({ "spec": spec }));
     check(req.send().await?).await?;
     Ok(())
   }
@@ -501,7 +519,11 @@ mod test {
       .expect(1)
       .mount(&server)
       .await;
-    api(&server).await.redeploy("web", "v2").await.unwrap();
+    api(&server)
+      .await
+      .redeploy("web", Some("v2"))
+      .await
+      .unwrap();
     let url = Url::parse(&server.uri()).unwrap();
     assert_eq!(Api::request_token(&url, "c1").await.unwrap(), "kpr_new");
   }

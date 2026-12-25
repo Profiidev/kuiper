@@ -198,18 +198,25 @@ named `CLI-<time>` that expires after `CLI_TOKEN_DAYS` (30) days and can be revo
 Registry > Tokens. `login <token>` saves a token without the browser, e.g. in CI. The config
 lives in `~/.local/share/kuiper/config.json`.
 
+`deploy` checks the image right away, a typo is asked again in a terminal. A public image
+(Docker Hub, ghcr.io, any registry that allows anonymous pulls) is not pushed: the app uses it
+pinned to a digest, the one of the local copy if it was pulled from there, else the current one
+of the tag. Images built locally go through the built-in registry. An existing app gets a new
+public image through an update of its spec, the same one only a redeploy.
+
 In a terminal every command asks for what is missing (the URL, the app name, the image), without
 one it fails instead. `deploy <app> <image>` tags the image as `<registry>/<app>:<tag>` (the tag
-of the local image, `--tag` to override) and pushes it with a temporary docker config, the token never lands in
-`~/.docker`. A new app takes `--port`, `--host`, `--env`, `--secret` and `--replicas`, and asks
-for a missing port, host and env variables in a terminal; an existing app keeps its settings and
-only gets the new tag. In a terminal a new app also picks the ingress, cert and DNS provider of
-its host (or none) and the integrations to add (database, S3 storage, OIDC login, network
-policy), from the ready providers. Flags do the same without prompts: `--ingress`, `--cert`,
-`--dns` take a provider or `none`, `--proxied true|false`, `--database`, `--storage`, `--oidc`,
-`--network` take an optional provider, `--oidc-group`, `--oidc-user`, `--oidc-redirect`,
-`--forward-auth` and `--egress-port` configure OIDC and the network policy. `--no-wait` returns right after the deploy request, `--timeout` (default
-300 seconds) bounds the wait.
+of the local image, `--tag` to override) and pushes it with a temporary docker config, the token
+never lands in `~/.docker`. A new app takes `--port`, `--host`, `--env`, `--secret` and `--replicas`; an existing
+app keeps its settings and only gets the new image. In a terminal, after the name and the image,
+a new app gets one multiselect of what to set up (port, host, env variables, database, S3
+storage, OIDC login, network policy, the last four only with a ready provider), and only the
+chosen parts ask further: a host picks its ingress, cert and DNS provider (or none), an
+integration its provider. Flags do the same without prompts: `--ingress`, `--cert`, `--dns` take
+a provider or `none`, `--proxied true|false`, `--database`, `--storage`, `--oidc`, `--network`
+take an optional provider, `--oidc-group`, `--oidc-user`, `--oidc-redirect`, `--forward-auth`
+and `--egress-port` configure OIDC and the network policy. `--no-wait` returns right after the
+deploy request, `--timeout` (default 300 seconds) bounds the wait.
 
 The app API takes access tokens as `Authorization: Bearer`: tokens limited to apps list and read
 only their apps and create none.

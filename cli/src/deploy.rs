@@ -7,6 +7,7 @@ use clap::Args;
 use crate::{
   api::{Api, Choice, Network, NewApp, Oidc, ProviderInfo},
   docker::{Docker, tag_of},
+  registry::{ImageRef, Lookup},
   ui::Ui,
   wait::wait_ready,
 };
@@ -197,7 +198,7 @@ fn pick(
 }
 
 /// The provider a choice ends up with.
-fn chosen<'a>(
+fn chosen_provider<'a>(
   providers: &'a [ProviderInfo],
   kind: &str,
   choice: &Choice,
@@ -259,14 +260,61 @@ fn valid_name(name: &str) -> bool {
     && !name.ends_with('-')
 }
 
-/// Asks for the settings missing from the flags.
+const PORT: &str = "port";
+const HOST: &str = "host";
+const ENV: &str = "env";
+const DATABASE: &str = "DatabaseProvider";
+const STORAGE: &str = "StorageProvider";
+const OIDC: &str = "OidcProvider";
+const NETWORK: &str = "NetworkPolicyProvider";
+
+/// Asks what to set up beyond the flags, then only for the settings of the chosen parts.
 fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) -> Result<()> {
-  if app.port.is_none() {
-    let port: String = cliclack::input("Port the app listens on")
-      .placeholder("none")
+  let ready = |kind| !options(providers, kind, false).is_empty();
+  let open: Vec<_> = [
+    (PORT, "Port", "the app listens on", app.port.is_none()),
+    (HOST, "Host", "ingress, cert and DNS", app.host.is_none()),
+    (ENV, "Environment variables", "", args.env.is_empty()),
+    (
+      DATABASE,
+      "Database",
+      "",
+      app.database.is_none() && ready(DATABASE),
+    ),
+    (
+      STORAGE,
+      "S3 storage",
+      "",
+      app.storage.is_none() && ready(STORAGE),
+    ),
+    (OIDC, "OIDC login", "", app.oidc.is_none() && ready(OIDC)),
+    (
+      NETWORK,
+      "Network policy",
+      "",
+      app.network.is_none() && ready(NETWORK),
+    ),
+  ]
+  .into_iter()
+  .filter(|item| item.3)
+  .map(|(key, label, hint, _)| (key, label, hint))
+  .collect();
+  let chosen = if open.is_empty() {
+    Vec::new()
+  } else {
+    cliclack::multiselect("What to set up")
+      .items(&open)
       .required(false)
+      .interact()?
+  };
+  let picked = |key| chosen.contains(&key);
+
+  // a host needs a port to send its traffic to
+  if picked(PORT) || (picked(HOST) && app.port.is_none()) {
+    let port: String = cliclack::input("Port the app listens on")
+      .placeholder("8080")
       .validate(|s: &String| {
-        if s.is_empty() || s.parse::<u16>().is_ok_and(|p| p > 0) {
+        if s.parse::<u16>().is_ok_and(|p| p > 0) {
           Ok(())
         } else {
           Err("Enter a port from 1 to 65535")
@@ -275,12 +323,11 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) 
       .interact()?;
     app.port = port.parse().ok();
   }
-  if app.port.is_some() && app.host.is_none() {
+  if picked(HOST) {
     let host: String = cliclack::input("Hostname to expose it on")
-      .placeholder("none")
-      .required(false)
+      .placeholder("app.example.com")
       .interact()?;
-    app.host = Some(host).filter(|h| !h.is_empty());
+    app.host = Some(host);
   }
   if app.host.is_some() {
     for (flag, field, prompt, kind) in [
@@ -300,7 +347,7 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) 
       }
     }
     if args.proxied.is_none()
-      && let Some(dns) = chosen(providers, "DnsProvider", &app.dns)
+      && let Some(dns) = chosen_provider(providers, "DnsProvider", &app.dns)
       && dns.proxy
     {
       app.proxied = Some(
@@ -310,7 +357,7 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) 
       );
     }
   }
-  if args.env.is_empty() {
+  if picked(ENV) {
     loop {
       let pair: String = cliclack::input("Environment variable KEY=VALUE")
         .placeholder("empty to continue")
@@ -329,35 +376,17 @@ fn ask_missing(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) 
       app.env.insert(k, v);
     }
   }
-  ask_integrations(app, args, providers)
-}
-
-const DATABASE: &str = "DatabaseProvider";
-const STORAGE: &str = "StorageProvider";
-const OIDC: &str = "OidcProvider";
-const NETWORK: &str = "NetworkPolicyProvider";
-
-fn ask_integrations(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderInfo]) -> Result<()> {
-  let open: Vec<_> = [
-    (DATABASE, "Database", app.database.is_none()),
-    (STORAGE, "S3 storage", app.storage.is_none()),
-    (OIDC, "OIDC login", app.oidc.is_none()),
-    (NETWORK, "Network policy", app.network.is_none()),
-  ]
-  .into_iter()
-  .filter(|(kind, _, open)| *open && !options(providers, kind, false).is_empty())
-  .map(|(kind, label, _)| (kind, label, ""))
-  .collect();
-  let added = if open.is_empty() {
-    Vec::new()
-  } else {
-    cliclack::multiselect("Integrations to add")
-      .items(&open)
-      .required(false)
-      .interact()?
-  };
-  for kind in added {
-    let provider = pick("Provider", providers, kind, false)?.unwrap_or_default();
+  for kind in [DATABASE, STORAGE, OIDC, NETWORK] {
+    if !picked(kind) {
+      continue;
+    }
+    let prompt = match kind {
+      DATABASE => "Database provider",
+      STORAGE => "S3 storage provider",
+      OIDC => "OIDC provider",
+      _ => "Network policy provider",
+    };
+    let provider = pick(prompt, providers, kind, false)?.unwrap_or_default();
     match kind {
       DATABASE => app.database = Some(provider),
       STORAGE => app.storage = Some(provider),
@@ -427,9 +456,44 @@ fn ask_integrations(app: &mut NewApp, args: &DeployArgs, providers: &[ProviderIn
   Ok(())
 }
 
+/// Where the image comes from.
+#[derive(Debug, PartialEq)]
+pub enum Source {
+  /// Anyone may pull it, the app uses it pinned to this digest reference.
+  Public(String),
+  /// Only on this machine, it is pushed to the built-in registry.
+  Local,
+}
+
+/// Public images are used as they are, pinned to a digest: the one of the local image if it was
+/// pulled from there and is still public, else the current one of the tag. Images built here are
+/// pushed.
+async fn source(docker: &Docker, lookup: &Lookup, image: &str) -> Result<Source> {
+  let reference = ImageRef::parse(image);
+  let name = image.split('@').next().unwrap_or(image);
+  let Some(local) = docker.repo_digests(image).await else {
+    return match lookup.public_digest(&reference).await {
+      Some(digest) => Ok(Source::Public(format!("{name}@{digest}"))),
+      None => {
+        bail!("No local image {image}, and no public one anyone may pull");
+      }
+    };
+  };
+  for pulled in local {
+    let pulled = ImageRef::parse(&pulled);
+    if (&pulled.host, &pulled.path) == (&reference.host, &reference.path)
+      && let Some(digest) = lookup.public_digest(&pulled).await
+    {
+      return Ok(Source::Public(format!("{name}@{digest}")));
+    }
+  }
+  Ok(Source::Local)
+}
+
 pub async fn deploy(
   api: &Api,
   docker: &Docker,
+  lookup: &Lookup,
   token: &str,
   ui: Ui,
   args: DeployArgs,
@@ -454,28 +518,64 @@ pub async fn deploy(
   if !valid_name(&app) {
     bail!(NAME_RULE);
   }
-  let image = match args.image.clone() {
-    Some(image) => image,
-    None if ui.tty => cliclack::input("Local image to push")
-      .placeholder("my-app:latest")
-      .interact()?,
-    None => {
-      bail!("No image given");
+  let mut given = args.image.clone();
+  let (image, source) = loop {
+    let image = match given.take() {
+      Some(image) => image,
+      None if ui.tty => cliclack::input("Image to deploy, local or public")
+        .placeholder("my-app:latest")
+        .interact()?,
+      None => {
+        bail!("No image given");
+      }
+    };
+    // checked right away, so a typo does not throw away the answers that follow
+    let step = ui.step(format!("Looking up {image}"));
+    match source(docker, lookup, &image).await {
+      Ok(source) => {
+        step.done(match &source {
+          Source::Public(pinned) => format!("Public image, deploying {pinned}"),
+          Source::Local => format!("Local image {image}"),
+        });
+        break (image, source);
+      }
+      Err(e) if ui.tty => step.fail(&e),
+      Err(e) => {
+        step.fail(&e);
+        return Err(e);
+      }
     }
   };
-  let registry = api
-    .registry_host()
-    .await?
-    .context("The registry of this Kuiper instance is disabled")?;
-  let tag = args
-    .tag
-    .clone()
-    .unwrap_or_else(|| tag_of(&image).to_string());
-  let target = format!("{registry}/{}:{tag}", app);
+  // local images go to the built-in registry first
+  let push = match &source {
+    Source::Local => {
+      let registry = api
+        .registry_host()
+        .await?
+        .context("The registry of this Kuiper instance is disabled")?;
+      let tag = args
+        .tag
+        .clone()
+        .unwrap_or_else(|| tag_of(&image).to_string());
+      let target = format!("{registry}/{app}:{tag}");
+      Some((registry, tag, target))
+    }
+    Source::Public(_) => {
+      if args.tag.is_some() {
+        ui.warn("--tag only names pushed images, a public image is used as it is.");
+      }
+      None
+    }
+  };
+  let deployed = match (&source, &push) {
+    (Source::Public(pinned), _) => pinned.clone(),
+    (_, Some((_, _, target))) => target.clone(),
+    _ => unreachable!(),
+  };
   let existing = api.app(&app).await?;
 
   let new_app = if existing.is_none() {
-    let mut app = args.new_app(app.clone(), target.clone());
+    let mut app = args.new_app(app.clone(), deployed.clone());
     if ui.tty {
       let providers = api.providers().await?.unwrap_or_else(|| {
         ui.warn("This login may not list the providers, the server defaults apply.");
@@ -492,31 +592,44 @@ pub async fn deploy(
     None
   };
 
-  ui.task(
-    format!("Pushing {} as {target}", image),
-    format!("Pushed {target}"),
-    docker.push(&registry, token, &image, &target),
-  )
-  .await?;
+  if let Some((registry, _, target)) = &push {
+    ui.task(
+      format!("Pushing {image} as {target}"),
+      format!("Pushed {target}"),
+      docker.push(registry, token, &image, target),
+    )
+    .await?;
+  }
 
-  let before = match (&existing, &new_app) {
-    (Some(details), _) => {
+  // what the wait looks for: a newer redeploy request or the new image
+  let (before, image_change) = match (&existing, &new_app) {
+    (Some(details), _) if push.is_none() && details.spec["image"] != deployed.as_str() => {
       ui.task(
-        format!("Redeploying {}", app),
-        format!("Redeploy of {} requested", app),
-        api.redeploy(&app, &tag),
+        format!("Updating the image of {app}"),
+        format!("{app} uses {deployed}"),
+        api.set_image(&app, &deployed),
       )
       .await?;
-      Some(details.status.redeploy_at.clone())
+      (None, Some(deployed.as_str()))
+    }
+    (Some(details), _) => {
+      let tag = push.as_ref().map(|(_, tag, _)| tag.as_str());
+      ui.task(
+        format!("Redeploying {app}"),
+        format!("Redeploy of {app} requested"),
+        api.redeploy(&app, tag),
+      )
+      .await?;
+      (Some(details.status.redeploy_at.clone()), None)
     }
     (None, Some(new)) => {
       ui.task(
-        format!("Creating {}", app),
-        format!("Created {}", app),
+        format!("Creating {app}"),
+        format!("Created {app}"),
         api.create_app(new),
       )
       .await?;
-      None
+      (None, None)
     }
     (None, None) => unreachable!(),
   };
@@ -528,7 +641,7 @@ pub async fn deploy(
   }
   let step = ui.step("Waiting for rollout");
   let timeout = Duration::from_secs(args.timeout);
-  match wait_ready(api, &app, before, &step, interval, timeout).await {
+  match wait_ready(api, &app, before, image_change, &step, interval, timeout).await {
     Ok(details) => {
       // a spinner ends on one line, the URLs get their own entry
       step.done(format!("{app} is ready"));
@@ -590,9 +703,15 @@ mod test {
 
   async fn run(server: &MockServer, docker: &Docker, args: DeployArgs) -> Result<()> {
     let api = Api::new(Url::parse(&server.uri()).unwrap(), "kpr_t".into());
+    // Docker Hub is the mock server too
+    let lookup = Lookup {
+      hub: server.address().to_string(),
+      ..crate::registry::test::lookup()
+    };
     deploy(
       &api,
       docker,
+      &lookup,
       "kpr_t",
       Ui { tty: false },
       args,
@@ -765,7 +884,12 @@ mod test {
       .await
       .unwrap_err();
     assert!(err.to_string().contains("registry"), "{err}");
-    assert!(log(dir.path()).is_empty());
+    // only looked up, nothing tagged or pushed
+    assert!(
+      log(dir.path())
+        .iter()
+        .all(|l| l.starts_with("image inspect"))
+    );
   }
 
   fn provider(kind: &str, name: &str, default: bool, ready: bool) -> ProviderInfo {
@@ -800,12 +924,12 @@ mod test {
     // nothing ready, nothing to ask
     assert!(options(&providers, DATABASE, true).is_empty());
     assert_eq!(
-      chosen(&providers, "DnsProvider", &Choice::Default)
+      chosen_provider(&providers, "DnsProvider", &Choice::Default)
         .unwrap()
         .name,
       "cf"
     );
-    assert!(chosen(&providers, "DnsProvider", &Choice::Off).is_none());
+    assert!(chosen_provider(&providers, "DnsProvider", &Choice::Off).is_none());
     assert_eq!(comma_list(" a, ,b "), ["a", "b"]);
   }
 
@@ -917,7 +1041,187 @@ mod test {
     args.app = Some("other".into());
     let err = run(&server, &docker, args).await.unwrap_err();
     assert!(err.to_string().contains("OIDC"), "{err}");
-    assert!(log(dir.path()).is_empty());
+    // only looked up, nothing tagged or pushed
+    assert!(
+      log(dir.path())
+        .iter()
+        .all(|l| l.starts_with("image inspect"))
+    );
+  }
+
+  /// Docker Hub, on the mock server, has `traefik/whoami:v1` with digest `sha256:pub`, and the
+  /// older `sha256:old`.
+  async fn hub(server: &MockServer) {
+    for reference in ["v1", "sha256:pub", "sha256:old"] {
+      let digest = if reference == "v1" {
+        "sha256:pub"
+      } else {
+        reference
+      };
+      Mock::given(method("HEAD"))
+        .and(path(format!("/v2/traefik/whoami/manifests/{reference}")))
+        .respond_with(ResponseTemplate::new(200).insert_header("docker-content-digest", digest))
+        .mount(server)
+        .await;
+    }
+  }
+
+  #[tokio::test]
+  async fn sources_of_images() {
+    let server = MockServer::start().await;
+    hub(&server).await;
+    let lookup = Lookup {
+      hub: server.address().to_string(),
+      ..crate::registry::test::lookup()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake(dir.path(), "none");
+    let pinned = Source::Public("traefik/whoami:v1@sha256:pub".into());
+    let digests = dir.path().join("digests");
+
+    // pulled from the hub and unchanged
+    std::fs::write(&digests, r#"["traefik/whoami@sha256:pub"]"#).unwrap();
+    assert_eq!(
+      source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
+      pinned
+    );
+    // pulled before the tag moved on
+    std::fs::write(&digests, r#"["traefik/whoami@sha256:old"]"#).unwrap();
+    assert_eq!(
+      source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
+      Source::Public("traefik/whoami:v1@sha256:old".into())
+    );
+    // pushed elsewhere only, or gone from the hub
+    std::fs::write(
+      &digests,
+      r#"["r.io/whoami@sha256:pub", "traefik/whoami@sha256:gone"]"#,
+    )
+    .unwrap();
+    assert_eq!(
+      source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
+      Source::Local
+    );
+    // built locally under the same name
+    std::fs::write(&digests, "[]").unwrap();
+    assert_eq!(
+      source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
+      Source::Local
+    );
+    assert_eq!(
+      source(&docker, &lookup, "mine:v1").await.unwrap(),
+      Source::Local
+    );
+    // only public
+    std::fs::remove_file(&digests).unwrap();
+    assert_eq!(
+      source(&docker, &lookup, "traefik/whoami:v1").await.unwrap(),
+      pinned
+    );
+    let err = source(&docker, &lookup, "treafik/whoami")
+      .await
+      .unwrap_err();
+    assert!(
+      err.to_string().contains("No local image treafik/whoami"),
+      "{err}"
+    );
+  }
+
+  #[tokio::test]
+  async fn public_images_are_used_without_a_push() {
+    let server = MockServer::start().await;
+    hub(&server).await;
+    Mock::given(method("GET"))
+      .and(path("/api/apps/web"))
+      .respond_with(ResponseTemplate::new(404))
+      .mount(&server)
+      .await;
+    Mock::given(method("POST"))
+      .and(path("/api/apps"))
+      .and(body_json(json!({
+        "name": "web",
+        "spec": { "image": "traefik/whoami:v1@sha256:pub", "env": {} },
+        "secrets": {},
+      })))
+      .respond_with(ResponseTemplate::new(200))
+      .expect(1)
+      .mount(&server)
+      .await;
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake(dir.path(), "none");
+    std::fs::remove_file(dir.path().join("digests")).unwrap();
+    let mut args = args("web", "traefik/whoami:v1");
+    args.no_wait = true;
+    // no registry info mocked: a public image does not need the built-in registry
+    run(&server, &docker, args).await.unwrap();
+    assert!(
+      log(dir.path())
+        .iter()
+        .all(|l| l.starts_with("image inspect"))
+    );
+  }
+
+  #[tokio::test]
+  async fn existing_apps_get_the_public_image() {
+    let server = MockServer::start().await;
+    hub(&server).await;
+    let pinned = "traefik/whoami:v1@sha256:pub";
+    // the same image only asks for a redeploy
+    Mock::given(method("GET"))
+      .and(path("/api/apps/same"))
+      .respond_with(
+        ResponseTemplate::new(200).set_body_json(json!({ "spec": { "image": pinned } })),
+      )
+      .mount(&server)
+      .await;
+    Mock::given(method("POST"))
+      .and(path("/api/webhook/same"))
+      .and(body_json(json!({})))
+      .respond_with(ResponseTemplate::new(202))
+      .expect(1)
+      .mount(&server)
+      .await;
+    // another one changes the spec, the wait wants the new image
+    Mock::given(method("GET"))
+      .and(path("/api/apps/web"))
+      .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        "spec": { "image": "old", "replicas": 2 },
+        "status": { "image": "old", "conditions": [serde_json::from_str::<Value>(READY).unwrap()] },
+      })))
+      .up_to_n_times(3)
+      .mount(&server)
+      .await;
+    Mock::given(method("PUT"))
+      .and(path("/api/apps/web"))
+      .and(body_json(
+        json!({ "spec": { "image": pinned, "replicas": 2 } }),
+      ))
+      .respond_with(ResponseTemplate::new(200))
+      .expect(1)
+      .mount(&server)
+      .await;
+    Mock::given(method("GET"))
+      .and(path("/api/apps/web"))
+      .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+        "spec": { "image": pinned },
+        "status": { "image": pinned, "conditions": [serde_json::from_str::<Value>(READY).unwrap()] },
+      })))
+      .mount(&server)
+      .await;
+
+    let dir = tempfile::tempdir().unwrap();
+    let docker = fake(dir.path(), "none");
+    std::fs::remove_file(dir.path().join("digests")).unwrap();
+    let mut same = args("same", "traefik/whoami:v1");
+    same.no_wait = true;
+    run(&server, &docker, same).await.unwrap();
+    run(&server, &docker, args("web", "traefik/whoami:v1"))
+      .await
+      .unwrap();
+    assert!(
+      log(dir.path())
+        .iter()
+        .all(|l| l.starts_with("image inspect"))
+    );
   }
 
   #[tokio::test]

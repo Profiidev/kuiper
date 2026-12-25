@@ -10,6 +10,7 @@ use crate::{
   config::Config,
   deploy::{DeployArgs, deploy},
   docker::Docker,
+  registry::Lookup,
   ui::Ui,
 };
 
@@ -88,7 +89,16 @@ impl Cli {
       Command::Deploy(args) => {
         let api = client(ui, url, config, self.config).await?;
         let token = api.token().to_string();
-        deploy(&api, &Docker::default(), &token, ui, *args, POLL_INTERVAL).await?;
+        deploy(
+          &api,
+          &Docker::default(),
+          &Lookup::default(),
+          &token,
+          ui,
+          *args,
+          POLL_INTERVAL,
+        )
+        .await?;
       }
     }
     Ok(())

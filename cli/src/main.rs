@@ -11,6 +11,7 @@ mod config;
 mod deploy;
 mod docker;
 mod prompt;
+mod registry;
 mod ui;
 mod wait;
 

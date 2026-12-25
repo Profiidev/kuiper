@@ -29,7 +29,7 @@ pub fn tag_of(image: &str) -> &str {
 }
 
 impl Docker {
-  async fn run(&self, args: &[&str], stdin: Option<&str>) -> Result<()> {
+  async fn run(&self, args: &[&str], stdin: Option<&str>) -> Result<String> {
     let mut child = Command::new(&self.bin)
       .args(args)
       .stdin(if stdin.is_some() {
@@ -60,7 +60,26 @@ impl Docker {
         stderr.trim()
       );
     }
-    Ok(())
+    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+  }
+
+  /// `name@digest` references of the registries a local image came from, `None` if there is no
+  /// such image.
+  pub async fn repo_digests(&self, image: &str) -> Option<Vec<String>> {
+    let out = self
+      .run(
+        &[
+          "image",
+          "inspect",
+          "--format",
+          "{{json .RepoDigests}}",
+          image,
+        ],
+        None,
+      )
+      .await
+      .ok()?;
+    serde_json::from_str(out.trim()).ok()
   }
 
   /// Tags `local` as `target` and pushes it to `registry` with the access token.
@@ -83,7 +102,10 @@ impl Docker {
       )
       .await?;
     self.run(&["tag", local, target], None).await?;
-    self.run(&["--config", &config, "push", target], None).await
+    self
+      .run(&["--config", &config, "push", target], None)
+      .await?;
+    Ok(())
   }
 }
 
@@ -94,6 +116,7 @@ pub mod test {
   use super::*;
 
   /// A fake docker that logs its args and stdin to `log`, and fails for `fail` as first arg.
+  /// `image inspect` prints the file `digests`, or fails without it.
   pub fn fake(dir: &Path, fail: &str) -> Docker {
     let bin = dir.join("docker");
     let log = dir.join("log");
@@ -104,11 +127,15 @@ pub mod test {
          echo \"$@\" >> '{log}'\n\
          [ \"$1\" = --config ] && cmd=$3 || cmd=$1\n\
          if [ \"$cmd\" = login ]; then echo \"stdin=$(cat)\" >> '{log}'; fi\n\
+         if [ \"$cmd\" = image ]; then [ -f '{digests}' ] && cat '{digests}' && exit 0; echo 'No such image' >&2; exit 1; fi\n\
          if [ \"$cmd\" = '{fail}' ]; then echo 'no such image' >&2; exit 1; fi\n",
-        log = log.display()
+        log = log.display(),
+        digests = dir.join("digests").display(),
       ),
     )
     .unwrap();
+    // a local image built here, from no registry
+    std::fs::write(dir.join("digests"), "[]").unwrap();
     std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
     Docker { bin }
   }

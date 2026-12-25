@@ -17,9 +17,12 @@ pub enum Rollout {
 
 /// The state of the rollout. `before` is the handled redeploy request read before asking for a
 /// redeploy: until it changes the operator did not pick up the request and `Ready` is stale.
-pub fn rollout(app: &AppDetails, before: Option<&Option<String>>) -> Rollout {
+/// Likewise `image`, a new image: `Ready` is stale until the operator resolved it.
+pub fn rollout(app: &AppDetails, before: Option<&Option<String>>, image: Option<&str>) -> Rollout {
   let status = &app.status;
-  if before.is_some_and(|before| *before == status.redeploy_at) {
+  if before.is_some_and(|before| *before == status.redeploy_at)
+    || image.is_some_and(|image| status.image.as_deref() != Some(image))
+  {
     return Rollout::Pending("Waiting for the operator".into());
   }
   let condition = |type_: &str| status.conditions.iter().find(|c| c.type_ == type_);
@@ -48,6 +51,7 @@ pub async fn wait_ready(
   api: &Api,
   name: &str,
   before: Option<Option<String>>,
+  image: Option<&str>,
   step: &Step,
   interval: Duration,
   timeout: Duration,
@@ -58,7 +62,7 @@ pub async fn wait_ready(
     let Some(app) = api.app(name).await? else {
       bail!("The app {name} disappeared");
     };
-    match rollout(&app, before.as_ref()) {
+    match rollout(&app, before.as_ref(), image) {
       Rollout::Ready => return Ok(app),
       Rollout::Pending(state) => {
         if state != last {
@@ -100,10 +104,14 @@ mod test {
   #[test]
   fn states_of_a_rollout() {
     let waiting = Rollout::Pending("Waiting for the operator".into());
-    assert_eq!(rollout(&AppDetails::default(), None), waiting);
-    assert_eq!(rollout(&app(None, json!([])), None), waiting);
+    assert_eq!(rollout(&AppDetails::default(), None, None), waiting);
+    assert_eq!(rollout(&app(None, json!([])), None, None), waiting);
     assert_eq!(
-      rollout(&app(None, json!([ready("False", "Progressing", "")])), None),
+      rollout(
+        &app(None, json!([ready("False", "Progressing", "")])),
+        None,
+        None
+      ),
       Rollout::Pending("Progressing".into())
     );
     assert_eq!(
@@ -112,6 +120,7 @@ mod test {
           None,
           json!([ready("False", "Pending", "no ingress provider")])
         ),
+        None,
         None
       ),
       Rollout::Pending("Pending: no ingress provider".into())
@@ -121,11 +130,11 @@ mod test {
       ready("True", "Ready", ""),
     ]);
     assert_eq!(
-      rollout(&app(None, image_failed), None),
+      rollout(&app(None, image_failed), None, None),
       Rollout::Pending("ResolveFailed: not found".into())
     );
     assert_eq!(
-      rollout(&app(None, json!([ready("True", "Ready", "")])), None),
+      rollout(&app(None, json!([ready("True", "Ready", "")])), None, None),
       Rollout::Ready
     );
   }
@@ -135,18 +144,36 @@ mod test {
     let done = json!([ready("True", "Ready", "")]);
     let old = Some("r1".to_string());
     assert_eq!(
-      rollout(&app(Some("r1"), done.clone()), Some(&old)),
+      rollout(&app(Some("r1"), done.clone()), Some(&old), None),
       Rollout::Pending("Waiting for the operator".into())
     );
     assert_eq!(
-      rollout(&app(None, done.clone()), Some(&None)),
+      rollout(&app(None, done.clone()), Some(&None), None),
       Rollout::Pending("Waiting for the operator".into())
     );
     assert_eq!(
-      rollout(&app(Some("r2"), done.clone()), Some(&old)),
+      rollout(&app(Some("r2"), done.clone()), Some(&old), None),
       Rollout::Ready
     );
-    assert_eq!(rollout(&app(Some("r1"), done), Some(&None)), Rollout::Ready);
+    assert_eq!(
+      rollout(&app(Some("r1"), done.clone()), Some(&None), None),
+      Rollout::Ready
+    );
+  }
+
+  #[test]
+  fn image_changes_wait_for_the_new_image() {
+    let mut app = app(None, json!([ready("True", "Ready", "")]));
+    app.status.image = Some("nginx@sha256:old".into());
+    assert_eq!(
+      rollout(&app, None, Some("nginx@sha256:new")),
+      Rollout::Pending("Waiting for the operator".into())
+    );
+    app.status.image = Some("nginx@sha256:new".into());
+    assert_eq!(
+      rollout(&app, None, Some("nginx@sha256:new")),
+      Rollout::Ready
+    );
   }
 
   async fn server(conditions: serde_json::Value) -> (MockServer, Api) {
@@ -170,6 +197,7 @@ mod test {
       &api,
       "web",
       None,
+      None,
       &step,
       Duration::ZERO,
       Duration::from_secs(5),
@@ -186,6 +214,7 @@ mod test {
     let err = wait_ready(
       &api,
       "web",
+      None,
       None,
       &step,
       Duration::from_millis(10),
@@ -205,9 +234,17 @@ mod test {
     let server = MockServer::start().await;
     let api = Api::new(Url::parse(&server.uri()).unwrap(), "kpr_t".into());
     let step = Ui { tty: false }.step("deploy");
-    let err = wait_ready(&api, "web", None, &step, Duration::ZERO, Duration::ZERO)
-      .await
-      .unwrap_err();
+    let err = wait_ready(
+      &api,
+      "web",
+      None,
+      None,
+      &step,
+      Duration::ZERO,
+      Duration::ZERO,
+    )
+    .await
+    .unwrap_err();
     assert!(err.to_string().contains("disappeared"), "{err}");
   }
 }

@@ -440,13 +440,16 @@ struct UpdateApp {
 }
 
 async fn update_app(
-  auth: JwtAuth,
+  auth: UserAuth,
   db: Connection,
   kube: Kube,
   registry: RegistryState,
   Path(path): Path<AppPath>,
   Json(req): Json<UpdateApp>,
 ) -> Result<Json<AppDetails>> {
+  if auth.rules.0.is_some() {
+    bail!(FORBIDDEN, "a token limited to apps can not change apps");
+  }
   let (_, caller) = load(&kube, &db, auth.user_id, &path).await?;
   check_image(&registry, &path.name, &req.spec.image)?;
   let api: Api<App> = kube.api()?;
