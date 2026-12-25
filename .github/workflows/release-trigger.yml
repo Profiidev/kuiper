@@ -42,6 +42,12 @@ jobs:
           cd ../action && npm version "$NEW_VERSION" --no-git-tag-version
           cd .. && npx -y oxfmt
 
+      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31
+
+      # in the release commit, else the hash update commit runs every workflow a second time
+      - name: Update cargoHash
+        run: bash .github/scripts/update-cargo-hash.sh flake.nix
+
       - name: Create PR
         uses: peter-evans/create-pull-request@197560e40247a4a511e4a792e6dbcfbcabd37b03 # v8
         with:
