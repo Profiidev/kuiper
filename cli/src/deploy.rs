@@ -494,8 +494,9 @@ fn ask_oidc(app: &mut NewApp, args: &DeployArgs) -> Result<()> {
     oidc.redirect_path = Some(path).filter(|p| !p.is_empty());
   }
   if !args.forward_auth && has_host {
+    // without its own OIDC login the app is only protected by the login in front of it
     oidc.forward_auth = cliclack::confirm("Put a login in front of the host?")
-      .initial_value(false)
+      .initial_value(oidc.redirect_path.is_none())
       .interact()?;
   }
   Ok(())
