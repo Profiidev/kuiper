@@ -45,7 +45,7 @@
           # reqwest refuses to build a client without CA certificates, the sandbox has none
           nativeCheckInputs = [ pkgs.cacert ];
 
-          cargoHash = "sha256-eHdHE6Ca6Ixj287lKmCPNTns5qBYtzWDlSuOBLyCSWg=";
+          cargoHash = "sha256-cndCBfq+EylcXt0Q3Yr+BZ8st/K7w8hElZxzcksAN5E=";
 
           meta = {
             description = "A CLI to push images to Kuiper and deploy them as apps";
