@@ -391,7 +391,7 @@ export const accessTokens = [
   },
   {
     created_at: '2026-01-02T00:00:00Z',
-    expires_at: '2027-01-01T00:00:00Z',
+    expires_at: '2099-06-01T00:00:00Z',
     id: '00000000-0000-0000-0000-0000000000ab',
     last_used_at: '2026-01-03T00:00:00Z',
     name: 'ci',

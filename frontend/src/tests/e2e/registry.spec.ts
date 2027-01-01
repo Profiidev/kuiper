@@ -309,7 +309,7 @@ test.describe('registry', () => {
     const body = (await request).postDataJSON();
     expect(body.name).toBe('deploy');
     expect(body.rules).toBeUndefined();
-    expect(new Date(body.expires_at).getFullYear()).toBe(2027);
+    expect(new Date(body.expires_at).getFullYear()).toBe(2099);
     await expect(page.getByText('Token deploy updated')).toBeVisible();
   });
 
