@@ -17,9 +17,9 @@ jobs:
           - macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: cachix/install-nix-action@75c75c31ebece974e48ebc36b4ad125bd97bd97b # v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
       - name: Install Hibernation CLI to cache the build
-        uses: profiidev/hibernation@9cec325f2f8d8a4518df896ebee4563287d276f7 # v0
+        uses: profiidev/hibernation@35bbdd0dd682bc386559398211173f39268ca234 # v0
         if: github.event_name != 'pull_request'
         with:
           url: ${{ secrets.HIBERNATION_URL }}

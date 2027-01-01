@@ -26,7 +26,7 @@ COPY frontend/static ./static
 
 RUN npm run build
 
-FROM ghcr.io/profiidev/images/rust-gnu-builder:main@sha256:19a14c03117adf78e62179ae7bcd5b1e696d5b0f63f4133f10331c7353bd9ba5 AS backend-planner
+FROM ghcr.io/profiidev/images/rust-gnu-builder:main@sha256:86a734eb039323d315430d8ffbe0f70c5f896f57a79b4dddc0d131bdfcd6b652 AS backend-planner
 
 ARG TARGET
 ARG RUSTFLAGS
@@ -44,7 +44,7 @@ RUN \
   --mount=type=cache,target=/app/target \
   cargo chef prepare --recipe-path recipe.json --bin backend
 
-FROM ghcr.io/profiidev/images/rust-gnu-builder:main@sha256:19a14c03117adf78e62179ae7bcd5b1e696d5b0f63f4133f10331c7353bd9ba5 AS backend-builder
+FROM ghcr.io/profiidev/images/rust-gnu-builder:main@sha256:86a734eb039323d315430d8ffbe0f70c5f896f57a79b4dddc0d131bdfcd6b652 AS backend-builder
 
 ARG TARGET
 ARG RUSTFLAGS
